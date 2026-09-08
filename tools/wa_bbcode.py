@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Derive World Anvil BBCode from canon markdown for the Meridia corpus.
+
+canon.md is the working source for an entity. wa-article.bbcode is derived from
+it and is never hand-edited. This script performs that derivation and reports
+which template fields changed, so updating a published article means re-pasting
+only the fields that moved.
+
+Commands
+    selftest              every entity must regenerate its .bbcode byte for byte
+    check   [entity ...]  report drift between canon.md and wa-article.bbcode
+    build   [entity ...]  write wa-article.bbcode from canon.md
+    fields  [entity ...]  list template fields with word counts
+    seed    <entity>      create canon.md from an existing wa-article.bbcode
+
+Markup handled: [b] [i] [ul] [li]. Nothing else is emitted, matching the tag set
+the existing articles use.
+
+Sections excluded from the published copy: Vital Statistics feeds the article
+sidebar, and Supplementary Detail holds working material awaiting a field merge.
+"""
+
+import argparse
+import pathlib
+import re
+import sys
+from collections import OrderedDict
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+REF_MARKER = "# Reference Only (not published)"
+REF_SEPARATOR = "---\n\n" + REF_MARKER
+NON_FIELD = ("Vital Statistics", "Supplementary Detail")
+
+# Published status per the table in CLAUDE.md. Update both together.
+PUBLISHED = {"norland", "southmere", "eastmarch"}
+
+
+# --------------------------------------------------------------------------
+# markup conversion
+# --------------------------------------------------------------------------
+
+def inline_to_md(s):
+    return (s.replace("[b]", "**").replace("[/b]", "**")
+             .replace("[i]", "*").replace("[/i]", "*"))
+
+
+def inline_to_bb(s):
+    """Asterisk runs back to tags, tracking nesting with a stack.
+
+    Naive pair matching mis-closes nested emphasis such as
+    [b]The [i]Codex Physica[/i][/b], which collapses to a run of three.
+    """
+    out, stack, i = [], [], 0
+    while i < len(s):
+        if s[i] != "*":
+            out.append(s[i])
+            i += 1
+            continue
+        j = i
+        while j < len(s) and s[j] == "*":
+            j += 1
+        run = j - i
+        if run >= 3:
+            if stack and stack[-1] == "i":
+                out.append("[/i]")
+                stack.pop()
+                if stack and stack[-1] == "b":
+                    out.append("[/b]")
+                    stack.pop()
+                else:
+                    out.append("[b]")
+                    stack.append("b")
+            else:
+                out.append("[b][i]")
+                stack += ["b", "i"]
+        elif run == 2:
+            if stack and stack[-1] == "b":
+                out.append("[/b]")
+                stack.pop()
+            else:
+                out.append("[b]")
+                stack.append("b")
+        else:
+            if stack and stack[-1] == "i":
+                out.append("[/i]")
+                stack.pop()
+            else:
+                out.append("[i]")
+                stack.append("i")
+        i = j
+    return "".join(out)
+
+
+def bb_to_md(text):
+    """BBCode to markdown, with one blank line guaranteed on each side of a
+    list so CommonMark does not absorb an adjacent paragraph into it."""
+    lines = text.split("\n")
+    out = []
+    for i, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped == "[ul]":
+            if out and out[-1].strip():
+                out.append("")
+            continue
+        if stripped == "[/ul]":
+            if i + 1 < len(lines) and lines[i + 1].strip():
+                out.append("")
+            continue
+        item = re.match(r"^\[li\](.*)\[/li\]$", stripped)
+        out.append("- " + inline_to_md(item.group(1)) if item else inline_to_md(line))
+    return "\n".join(out)
+
+
+def md_to_bb(text):
+    """Markdown back to BBCode. Inverse of bb_to_md."""
+    lines = text.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        if lines[i].startswith("- "):
+            out.append("[ul]")
+            while i < len(lines) and lines[i].startswith("- "):
+                out.append("[li]" + inline_to_bb(lines[i][2:]) + "[/li]")
+                i += 1
+            out.append("[/ul]")
+        else:
+            out.append(inline_to_bb(lines[i]))
+            i += 1
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------
+# file structure
+# --------------------------------------------------------------------------
+
+def split_frontmatter(text):
+    """-> (frontmatter including both fences, remainder)"""
+    if not text.startswith("---\n"):
+        return "", text
+    end = text.index("\n---\n", 4) + len("\n---\n")
+    return text[:end], text[end:]
+
+
+def split_bbcode(text):
+    """-> (frontmatter, head, article, reference)
+
+    head runs from the title through the rule preceding the first field, and is
+    preserved verbatim on rebuild: it describes the WA editor state rather than
+    the article, so it has no canon equivalent.
+    """
+    fm, rest = split_frontmatter(text)
+    first = rest.index("\n## ")
+    head, tail = rest[:first + 1], rest[first + 1:]
+    if REF_SEPARATOR in tail:
+        cut = tail.index(REF_SEPARATOR)
+        return fm, head, tail[:cut], tail[cut + len("---\n\n"):]
+    return fm, head, tail, ""
+
+
+def is_field(name):
+    return not any(name.startswith(p) for p in NON_FIELD)
+
+
+def split_sections(text):
+    """-> OrderedDict of '## ' heading -> body, in document order."""
+    sections = OrderedDict()
+    name, buf = None, []
+    for line in text.split("\n"):
+        if line.startswith("## "):
+            if name is not None:
+                sections[name] = "\n".join(buf)
+            name, buf = line[3:].strip(), []
+        elif name is not None:
+            buf.append(line)
+    if name is not None:
+        sections[name] = "\n".join(buf)
+    return sections
+
+
+def canon_parts(text):
+    """-> (article markdown, reference markdown) from a canon file."""
+    _, body = split_frontmatter(text)
+    reference = ""
+    if REF_MARKER in body:
+        reference = body[body.index(REF_MARKER):]
+        body = body[:body.index(REF_SEPARATOR)] if REF_SEPARATOR in body \
+            else body[:body.index(REF_MARKER)]
+    headings = [m for m in re.finditer(r"^## (.+)$", body, re.M)]
+    fields = [m for m in headings if is_field(m.group(1).strip())]
+    if not fields:
+        raise ValueError("no template fields found in canon")
+    start = fields[0].start()
+    trailing = [m for m in headings if not is_field(m.group(1).strip())
+                and m.start() > start]
+    end = trailing[0].start() if trailing else len(body)
+    return body[start:end], reference
+
+
+def render_bbcode(canon_text, head, frontmatter):
+    article_md, reference_md = canon_parts(canon_text)
+    article = md_to_bb(article_md.rstrip("\n")) + "\n\n"
+    out = frontmatter + head + article
+    if reference_md.strip():
+        out += "---\n\n" + md_to_bb(reference_md.rstrip("\n")) + "\n"
+    return out
+
+
+def derived_frontmatter(canon_text):
+    fm, _ = split_frontmatter(canon_text)
+    return re.sub(r"^status: .*$", "status: derived", fm, flags=re.M)
+
+
+# --------------------------------------------------------------------------
+# entities
+# --------------------------------------------------------------------------
+
+def find_entities():
+    found = OrderedDict()
+    for canon in sorted(REPO.glob("*/*/*/canon.md")):
+        found[canon.parent.name] = canon.parent
+    return found
+
+
+def select(names):
+    known = find_entities()
+    if not names:
+        return [(n, p) for n, p in known.items() if (p / "wa-article.bbcode").exists()]
+    chosen = []
+    for n in names:
+        if n not in known:
+            sys.exit("unknown entity: %s (known: %s)" % (n, ", ".join(known)))
+        chosen.append((n, known[n]))
+    return chosen
+
+
+def read(path):
+    return path.read_text(encoding="utf-8")
+
+
+def write(path, text):
+    with open(str(path), "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(text)
+
+
+# --------------------------------------------------------------------------
+# commands
+# --------------------------------------------------------------------------
+
+def regenerate(folder):
+    """-> (new bbcode text, current bbcode text)"""
+    current = read(folder / "wa-article.bbcode")
+    canon = read(folder / "canon.md")
+    _, head, _, _ = split_bbcode(current)
+    return render_bbcode(canon, head, derived_frontmatter(canon)), current
+
+
+def changed_fields(old_text, new_text):
+    _, _, old_article, old_ref = split_bbcode(old_text)
+    _, _, new_article, new_ref = split_bbcode(new_text)
+    old, new = split_sections(old_article), split_sections(new_article)
+    names = list(OrderedDict.fromkeys(list(old) + list(new)))
+    changed = [n for n in names if old.get(n) != new.get(n)]
+    if old_ref != new_ref:
+        changed.append("(reference section, not published)")
+    return changed
+
+
+def cmd_check(args):
+    drift = False
+    for name, folder in select(args.entity):
+        new, current = regenerate(folder)
+        if new == current:
+            print("%-10s up to date" % name)
+            continue
+        drift = True
+        fields = changed_fields(current, new)
+        flag = "  LIVE ARTICLE" if name in PUBLISHED else ""
+        print("%-10s %d field(s) differ%s" % (name, len(fields), flag))
+        for f in fields:
+            print("               - %s" % f)
+    if drift:
+        print("\nRun 'build' to write the regenerated copies.")
+    return 1 if drift else 0
+
+
+def cmd_build(args):
+    for name, folder in select(args.entity):
+        new, current = regenerate(folder)
+        if new == current:
+            print("%-10s unchanged" % name)
+            continue
+        fields = changed_fields(current, new)
+        write(folder / "wa-article.bbcode", new)
+        print("%-10s written, %d field(s) changed" % (name, len(fields)))
+        for f in fields:
+            print("               - %s" % f)
+        if name in PUBLISHED:
+            print("               re-paste the fields above into the live article")
+    return 0
+
+
+def cmd_fields(args):
+    for name, folder in select(args.entity):
+        canon = read(folder / "canon.md")
+        article, _ = canon_parts(canon)
+        print("%s%s" % (name, "  (published)" if name in PUBLISHED else ""))
+        for field, body in split_sections(article).items():
+            print("    %-28s %5d words" % (field, len(body.split())))
+        print()
+    return 0
+
+
+def cmd_selftest(args):
+    failures = []
+    for name, folder in select([]):
+        new, current = regenerate(folder)
+        ok = new == current
+        print("%-10s %s" % (name, "exact" if ok else "MISMATCH"))
+        if not ok:
+            failures.append(name)
+            for line in changed_fields(current, new):
+                print("           - %s" % line)
+    print()
+    if failures:
+        print("FAILED: %s" % ", ".join(failures))
+        return 1
+    print("all entities regenerate byte for byte")
+    return 0
+
+
+def cmd_seed(args):
+    known = find_entities()
+    name = args.entity[0]
+    folder = known.get(name) or next(
+        (p.parent for p in REPO.glob("*/*/%s/wa-article.bbcode" % name)), None)
+    if folder is None:
+        sys.exit("no wa-article.bbcode found for %s" % name)
+    target = folder / "canon.md"
+    if target.exists():
+        sys.exit("%s already exists; seed refuses to overwrite" % target)
+
+    bb = read(folder / "wa-article.bbcode")
+    fm, _, article, reference = split_bbcode(bb)
+    fm = re.sub(r"^status: .*$", "status: canon", fm, flags=re.M)
+    title = name.capitalize()
+
+    vitals = []
+    origin = folder / "origin.md"
+    if origin.exists():
+        started = False
+        for line in read(origin).replace(u"​", "").split("\n"):
+            s = line.strip()
+            if s == "Basic Info":
+                started = True
+                continue
+            if not started:
+                continue
+            if s in ("Origins", "Overview"):
+                break
+            if ":" in s:
+                k, v = s.split(":", 1)
+                vitals.append("- **%s:** %s" % (k.strip(), v.strip()))
+
+    parts = [fm, "\n# %s — Working Source\n\n" % title,
+             "Authoritative source for %s. Edits land here; `wa-article.bbcode` is "
+             "regenerated\nfrom this file and should not be hand-edited.\n\n"
+             "Section headings below are World Anvil template fields, in editor order,\n"
+             "so each maps to one field on regeneration.\n\n" % title]
+    if vitals:
+        parts.append("## Vital Statistics\n\n" + "\n".join(vitals) + "\n\n")
+    parts.append(bb_to_md(article).rstrip("\n") + "\n\n")
+    if reference.strip():
+        parts.append("---\n\n" + bb_to_md(reference).strip("\n") + "\n")
+    write(target, "".join(parts))
+    print("wrote %s" % target.relative_to(REPO))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="command")
+    for cmd, fn in (("selftest", cmd_selftest), ("check", cmd_check),
+                    ("build", cmd_build), ("fields", cmd_fields), ("seed", cmd_seed)):
+        p = sub.add_parser(cmd)
+        p.add_argument("entity", nargs="*" if cmd != "seed" else 1)
+        p.set_defaults(func=fn)
+    args = parser.parse_args()
+    if not args.command:
+        parser.print_help()
+        return 0
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
