@@ -246,11 +246,32 @@ def write(path, text):
 # commands
 # --------------------------------------------------------------------------
 
+def default_head(folder, canon_text):
+    """Preamble for an entity that has no .bbcode yet.
+
+    On every later build the existing file's preamble is preserved instead, since
+    it records WA editor state and has no canon equivalent.
+    """
+    title = folder.name.capitalize()
+    for line in canon_text.split("\n"):
+        if line.startswith("# ") and "Working Source" in line:
+            title = line[2:].split("—")[0].strip()
+            break
+    return ("\n# %s: World Anvil Article Content\n\n"
+            "Section names are the WA template fields for this entity type, in editor "
+            "order.\n\nFootnotes and Author Notes at the bottom are reference only and "
+            "are not published on the public-facing page.\n\n---\n" % title)
+
+
 def regenerate(folder):
-    """-> (new bbcode text, current bbcode text)"""
-    current = read(folder / "wa-article.bbcode")
+    """-> (new bbcode text, current bbcode text or None on a first build)"""
     canon = read(folder / "canon.md")
-    _, head, _, _ = split_bbcode(current)
+    path = folder / "wa-article.bbcode"
+    if path.exists():
+        current = read(path)
+        _, head, _, _ = split_bbcode(current)
+    else:
+        current, head = None, default_head(folder, canon)
     return render_bbcode(canon, head, derived_frontmatter(canon)), current
 
 
@@ -269,6 +290,10 @@ def cmd_check(args):
     drift = False
     for name, folder in select(args.entity):
         new, current = regenerate(folder)
+        if current is None:
+            drift = True
+            print("%-10s no wa-article.bbcode yet; build would create it" % name)
+            continue
         if new == current:
             print("%-10s up to date" % name)
             continue
@@ -286,6 +311,13 @@ def cmd_check(args):
 def cmd_build(args):
     for name, folder in select(args.entity):
         new, current = regenerate(folder)
+        if current is None:
+            write(folder / "wa-article.bbcode", new)
+            fields = list(split_sections(split_bbcode(new)[2]))
+            print("%-10s created, %d field(s)" % (name, len(fields)))
+            for f in fields:
+                print("               - %s" % f)
+            continue
         if new == current:
             print("%-10s unchanged" % name)
             continue
