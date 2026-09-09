@@ -11,3 +11,8 @@ Thumbs.db
 # Backups
 *.bak
 *.orig
+
+# Cowork delivery artifacts. The desktop app drops files it hands over into this
+# folder, and the connected folder is the repository root, so they land in the
+# working tree. They are deliveries, not corpus content.
+Claude outputs/
