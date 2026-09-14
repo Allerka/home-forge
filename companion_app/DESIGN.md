@@ -204,18 +204,64 @@ paragraph on the CE 980 Ridley entry.
 
 ---
 
-## 9. Open questions
+## 9. Discovery results
 
-Template fields are settled by `TEMPLATES.md`. What remains:
+Phase 1 ran against the live world on 14 September 2026. Meridia is world
+`502ff6e8-1055-4223-bf20-6cff5e2d49db`. Findings, all from granularity-2
+responses:
 
-- Which field on a historical entry holds the date, and whether it wants
-  day-of-year or a month/day pair against a linked calendar.
-- Whether tags are a delimited string or an array in the API payload.
-- What the type and scope drop-downs on a historical entry accept as values.
-- Whether category assignment happens on the article payload or through a
-  separate call.
-- Whether the editor's internal field keys match the API's payload keys.
-- Where wildlife text on nation articles actually lives.
+**`TEMPLATES.md` is accurate.** Every key on a live Organization and Settlement
+response matches the reference, `territory`, `agricultureAndIndustry`,
+`publicAgenda`, `tradeAndTransport`, `technology`, `gazetteer`, `defences` and
+`geography` included. The editor keys and the API payload keys are the same
+names. Nothing in the reference needed correcting.
 
-All six are answered by the granularity-2 fetches in phase 1. Nothing downstream
-should be built on an assumption about them.
+**`templateType` names the template**, lower case, alongside `entityClass` in
+CamelCase. Neither appears on the stubs returned by `POST /world/articles`;
+only `entityClass` does. A template census therefore needs a detail fetch per
+article, and the article list can be grouped by `entityClass` instead.
+
+**The article payload is a flat superset.** All 142 keys come back on every
+article with `null` for the fields that template does not use. An unknown key
+cannot be detected by its absence, so validation against `TEMPLATES.md` on the
+way out stays necessary.
+
+**Wildlife lives in `territory`**, written as a `[b]Wildlife[/b]` subsection.
+Confirmed against Norland. The open question is closed and the corpus already
+matches.
+
+**`tags` is a delimited string**, not an array. Empty on everything so far.
+
+**`state` is a string on the article payload** — `public` or `private` — and
+`isDraft` and `isWip` are separate booleans. Of 154 articles, 129 are public,
+25 private, 96 draft and 150 WIP.
+
+**`category` is a linked object** on the payload rather than a separate call.
+
+**Historical entries** carry the date as separate `year`, `month` and `day`
+string fields, with `endingYear`, `endingMonth`, `endingDay` and a `displayRange`
+boolean for spans. `type` is `historical`. `significance` is an integer. The body
+is `content`; `parsedContent` is the rendered copy. `timelines` is a list. This
+maps onto `chronology.json` directly.
+
+**The site holds far more than the corpus.** 154 articles against a local tree
+covering six entities, including 88 Person articles that exist nowhere else. For
+most of the world the site is the only copy, so "local is authoritative" holds
+only for entities the corpus has actually adopted. Everything else needs pulling
+down before it can be said to be tracked.
+
+**Drift already exists.** Norland's `footnotes` on the site uses `[h1]` and bare
+`-` lines inside a `[ul]`, where the local copy uses `[li]` items. `[h1]` is
+outside the four-tag set the corpus documents.
+
+## 10. Open questions
+
+- **Whether the API accepts mention syntax in a field body.** No article fetched
+  so far contains a mention in any form, so there is no sample to copy. This
+  needs one article with a hand-made mention on the site, fetched back to see how
+  it serialises.
+- **What `month` holds on a historical entry** — an index into the custom
+  calendar, or a name. The sample entry has only a year.
+- **What values `significance` accepts** beyond the observed `2`.
+- **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
+  from the other collection endpoints and the correct call is not yet known.

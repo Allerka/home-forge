@@ -75,8 +75,13 @@ def collection(path, parent_id, extra=None):
 
 
 def template_of(article):
-    """The template field name is not documented. Find it without guessing."""
-    for key in ("templateType", "template", "type", "articleTemplate"):
+    """Read the template name off a detail response.
+
+    Confirmed against the live API: `templateType` carries it in lower case and
+    `entityClass` carries the CamelCase form. Neither is present on the stubs
+    returned by the list endpoint, so this must be given a granularity-2 fetch.
+    """
+    for key in ("templateType", "entityClass"):
         value = article.get(key)
         if isinstance(value, str) and value:
             return key, value
@@ -140,14 +145,21 @@ def main():
 
     key_name = None
     samples = {}
+    seen_classes = set()
     for stub in articles:
-        key, template = template_of(stub)
+        # Stubs carry entityClass but not templateType, so one detail fetch per
+        # entityClass is enough to cover every template without fetching all 154.
+        cls = stub.get("entityClass")
+        if cls in seen_classes:
+            continue
+        seen_classes.add(cls)
+        detail = get("article", id=stub["id"], granularity=2)
+        key, template = template_of(detail)
         if not template:
             continue
         key_name = key_name or key
         if template in samples:
             continue
-        detail = get("article", id=stub["id"], granularity=2)
         samples[template] = detail
         (OUT / f"{template}.json").write_text(
             json.dumps(detail, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -177,18 +189,21 @@ def main():
     else:
         print("No historical entries exist yet. Create one by hand and re-run.")
 
+    # GET /eras?id=<world> returns 404; the era listing is shaped differently from
+    # the other collection endpoints and the correct call is not yet known. Report
+    # the failure and carry on rather than losing the rest of the capture.
     timelines = collection("world/timelines", world_id)
-    meta = {
-        "timelines": [
-            {
-                "id": t["id"],
-                "title": t.get("title"),
-                "eras": collection("eras", world_id, {"timeline": {"id": t["id"]}}),
-            }
-            for t in timelines
-        ],
-        "categories": collection("world/categories", world_id),
-    }
+    entries = []
+    for t in timelines:
+        record = {"id": t["id"], "title": t.get("title")}
+        try:
+            record["eras"] = collection("eras", world_id, {"timeline": {"id": t["id"]}})
+        except requests.HTTPError as exc:
+            record["eras"] = None
+            record["erasError"] = f"{exc.response.status_code} on /eras"
+            print(f"  eras unavailable for timeline {t['id']}: {record['erasError']}")
+        entries.append(record)
+    meta = {"timelines": entries, "categories": collection("world/categories", world_id)}
     (OUT / "_timelines.json").write_text(
         json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8"
     )
