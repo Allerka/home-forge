@@ -262,12 +262,46 @@ has to be confirmed per template on first create rather than derived.
 
 ## 10. Open questions
 
-- **Whether the API accepts mention syntax in a field body.** No article fetched
-  so far contains a mention in any form, so there is no sample to copy. This
-  needs one article with a hand-made mention on the site, fetched back to see how
-  it serialises.
+**Answered since.** The API does accept mention syntax in a field body. The form
+is `@[Display Text](templateType:uuid)`, the display text carries the target
+article's own title, and mentions survive a PATCH intact. 116 of them are live
+across the five nations.
+
+Still open:
+
 - **What `month` holds on a historical entry** — an index into the custom
-  calendar, or a name. The sample entry has only a year.
-- **What values `significance` accepts** beyond the observed `2`.
+  calendar, or a name. The sample entry has only a year. Blocks the chronology
+  import.
+- **What values `significance` accepts** beyond the observed `2`. Blocks the
+  chronology import.
+- **What `templateType` each template wants on a create.** `PUT /article`
+  rejected `militaryconflict` and accepted `militaryConflict`, so the value
+  cannot be derived from the editor's template name. Only that one is confirmed;
+  the other twelve templates in local use are unverified.
+- **Which values the Conflict Type and Battlefield Type drop-downs accept.**
+  Both are left unset on the Bastion Wars article.
 - **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
   from the other collection endpoints and the correct call is not yet known.
+
+## 11. What the app needs before it can be built
+
+Gaps that the tooling has left, in the order they bite:
+
+1. **One template registry.** The canon-heading to API-key mapping exists three
+   times: parsed from `TEMPLATES.md` in `wa_bootstrap`, hardcoded for
+   Organization in `wa_mentions.LABEL_TO_KEY`, and hardcoded for Conflict in
+   `wa_create.CONFLICT_FIELDS`. They will drift. One parsed registry, used by
+   everything.
+2. **Field maps for the other twelve templates.** Push and create work for
+   Organization and Conflict only. The corpus holds 87 Person articles, plus
+   ethnicity, location, rank, language, species, vehicle, settlement, ritual,
+   landmark and formation.
+3. **Round-trip coverage.** 136 of 142 canon files have no derived `.bbcode`, so
+   `wa_bbcode.py selftest` proves the converter on six entities out of 142. An
+   editor that writes these files needs that guarantee across all of them.
+4. **Markup outside the four-tag set.** Four articles carry `[h1]` to `[h4]`,
+   `[br]`, `[p]` or `[url]`, which `md_to_bb` cannot emit. Editing those through
+   a converter that does not know the tags would destroy them.
+5. **A manifest.** `wa_push` currently treats the discovery cache as the record
+   of last-known-remote state. Section 5 calls for a content hash and an
+   observed `updateDate` per entity, which is what tells the app what is dirty.
