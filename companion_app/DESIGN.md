@@ -254,6 +254,12 @@ down before it can be said to be tracked.
 `-` lines inside a `[ul]`, where the local copy uses `[li]` items. `[h1]` is
 outside the four-tag set the corpus documents.
 
+**`templateType` on a create is not always the lower-cased template name.**
+`PUT /article` rejected `militaryconflict` with a 422 naming the field, and
+accepted `militaryConflict`. Every other template in use is a single lower-case
+word, so nothing before this distinguished the two spellings. The accepted value
+has to be confirmed per template on first create rather than derived.
+
 ## 10. Open questions
 
 - **Whether the API accepts mention syntax in a field body.** No article fetched
