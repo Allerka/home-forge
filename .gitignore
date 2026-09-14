@@ -16,3 +16,12 @@ Thumbs.db
 # folder, and the connected folder is the repository root, so they land in the
 # working tree. They are deliveries, not corpus content.
 Claude outputs/
+
+# Secrets. WA_APP_KEY and WA_AUTH_TOKEN live here when not set in the
+# environment. Never committed; a committed token means rotating it.
+.env
+*.env
+
+# Local Python environment and discovery output for the companion app.
+companion_app/.venv/
+companion_app/schemas/

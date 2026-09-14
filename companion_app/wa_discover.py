@@ -5,9 +5,8 @@ Read-only. Issues no PUT, PATCH or DELETE. Enumerates the IDs the publisher
 needs and captures the real field structure of every article template in use.
 
 Setup:
-    pip install requests
-    export WA_APP_KEY=...        # application key
-    export WA_AUTH_TOKEN=...     # user auth token
+    Credentials come from the environment, or from a gitignored .env beside this
+    file holding WA_APP_KEY and WA_AUTH_TOKEN as NAME=value lines. See wa_env.py.
 
 Usage:
     python wa_discover.py                # list worlds
@@ -28,14 +27,13 @@ import time
 
 import requests
 
+from wa_env import credentials
+
 BASE = "https://www.worldanvil.com/api/external/boromir"
 OUT = pathlib.Path("schemas")
 THROTTLE = 0.5
 
-APP_KEY = os.environ.get("WA_APP_KEY")
-AUTH_TOKEN = os.environ.get("WA_AUTH_TOKEN")
-if not APP_KEY or not AUTH_TOKEN:
-    sys.exit("Set WA_APP_KEY and WA_AUTH_TOKEN in your environment first.")
+APP_KEY, AUTH_TOKEN = credentials()
 
 HEADERS = {
     "x-application-key": APP_KEY,

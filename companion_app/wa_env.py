@@ -1,0 +1,43 @@
+"""Credential loading for the World Anvil client.
+
+Reads WA_APP_KEY and WA_AUTH_TOKEN from the process environment, falling back to
+a .env file beside this module. Values are never printed, logged, or written back
+to disk, and never appear in an exception message.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+
+ENV_PATH = pathlib.Path(__file__).resolve().parent / ".env"
+REQUIRED = ("WA_APP_KEY", "WA_AUTH_TOKEN")
+
+
+def load_env(path: pathlib.Path = ENV_PATH) -> None:
+    """Populate os.environ from a .env file. An existing variable always wins."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and not os.environ.get(key):
+            os.environ[key] = value
+
+
+def credentials() -> tuple[str, str]:
+    """Return (app_key, auth_token), or exit with a message naming what is missing."""
+    load_env()
+    missing = [name for name in REQUIRED if not os.environ.get(name)]
+    if missing:
+        raise SystemExit(
+            "Missing credential(s): "
+            + ", ".join(missing)
+            + f"\nSet them in the environment, or write them as NAME=value lines in\n"
+            f"{ENV_PATH}\nThat path is gitignored."
+        )
+    return os.environ["WA_APP_KEY"], os.environ["WA_AUTH_TOKEN"]
