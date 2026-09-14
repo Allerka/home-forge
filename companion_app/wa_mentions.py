@@ -53,17 +53,26 @@ WORD = re.compile(r"\S+")
 EDGE = ".,;:!?()[]{}\"'‘’“”*_—–-"
 
 
-def core(word: str) -> str:
-    return word.strip(EDGE)
+# A possessive clitic is not part of the name. "Aldwin VIII's decision" links
+# the name and leaves the "'s" outside the link as plain text.
+CLITIC = re.compile(r"['’]s?$", re.I)
 
 
 def split_edges(word: str) -> tuple[str, str, str]:
-    """-> (leading punctuation, the word itself, trailing punctuation)."""
+    """-> (leading punctuation, the word itself, trailing clitic and punctuation)."""
     stripped = word.lstrip(EDGE)
     lead = word[: len(word) - len(stripped)]
     body = stripped.rstrip(EDGE)
     trail = stripped[len(body):]
+    clitic = CLITIC.search(body)
+    if clitic and clitic.start() > 0:
+        trail = clitic.group(0) + trail
+        body = body[: clitic.start()]
     return lead, body, trail
+
+
+def core(word: str) -> str:
+    return split_edges(word)[1]
 
 
 def strip_mentions(text: str) -> str:
@@ -115,6 +124,7 @@ def fold(site_text: str, local_text: str) -> tuple[str, list[str], list[str]]:
             mapping[i + k] = j + k
 
     placed, unplaced = [], []
+    placed_by_fallback: set[str] = set()
     edits: list[tuple[int, int, str]] = []
     for start, end, display, kind, uuid in marks:
         target = display.split()
@@ -126,16 +136,30 @@ def fold(site_text: str, local_text: str) -> tuple[str, list[str], list[str]]:
             == [core(t).lower() for t in target]
         )
         if not ok:
-            unplaced.append(f"{display} ({kind})")
-            continue
+            # The passage was rewritten, so the diff cannot pair this occurrence.
+            # Fall back only when the name appears exactly once in the field and
+            # is not already claimed: one candidate means no choice to get wrong.
+            target_lower = [core(t).lower() for t in target]
+            hits = [
+                i for i in range(len(local_words) - len(target) + 1)
+                if [core(local_words[i + k]).lower() for k in range(len(target))]
+                == target_lower
+                and not any(lo <= i < hi for lo, hi, _ in edits)
+            ]
+            if len(hits) != 1:
+                unplaced.append(f"{display} ({kind})")
+                continue
+            span = list(range(hits[0], hits[0] + len(target)))
+            placed_by_fallback.add(display)
         lead = split_edges(local_words[span[0]])[0]
         trail = split_edges(local_words[span[-1]])[2]
-        inner = " ".join(core(local_words[p]) for p in span)
+        inner = display  # the article title, so its capitalisation is kept
         edits.append((
             span[0], span[-1] + 1,
             "%s@[%s](%s:%s)%s" % (lead, inner, kind, uuid, trail),
         ))
-        placed.append(f"{display} ({kind})")
+        note = " [by name, passage rewritten]" if display in placed_by_fallback else ""
+        placed.append(f"{display} ({kind}){note}")
 
     for lo, hi, replacement in sorted(edits, reverse=True):
         local_words[lo:hi] = [replacement]
@@ -192,11 +216,14 @@ def main() -> None:
         if not isinstance(value, str) or "@[" not in value:
             continue
         local_md = sections[label]
-        folded, placed, unplaced = fold(bb_to_md(value), local_md)
+        # Idempotent: drop mentions already folded in, then re-anchor from the
+        # site, so a re-run after the site changes replaces rather than nests.
+        bare = strip_mentions(local_md)
+        folded, placed, unplaced = fold(bb_to_md(value), bare)
         total_placed += ["%s / %s" % (label, p) for p in placed]
         total_unplaced += ["%s / %s" % (label, u) for u in unplaced]
         if placed:
-            updated = updated.replace(local_md, rewrap(local_md, folded), 1)
+            updated = updated.replace(local_md, rewrap(bare, folded), 1)
 
     print("%d mention(s) anchored:" % len(total_placed))
     for item in total_placed:
