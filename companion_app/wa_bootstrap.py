@@ -15,14 +15,17 @@ from __future__ import annotations
 
 import argparse
 import collections
+import sys
 import json
 import pathlib
 import re
 import unicodedata
 
+import wa_templates
+
 REPO = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "tools"))
 CACHE = pathlib.Path(__file__).resolve().parent / "schemas" / "articles"
-TEMPLATES = pathlib.Path(__file__).resolve().parent / "TEMPLATES.md"
 
 # Where each template's articles land. Settled with the author: one folder per
 # entity type, matching the rule that top-level folders are entity-type.
@@ -83,61 +86,17 @@ KNOWN_TAGS = {"b", "/b", "i", "/i", "ul", "/ul", "li", "/li"}
 # ---------------------------------------------------------------- templates
 
 def parse_templates() -> dict[str, list[tuple[str, str, str]]]:
-    """-> {templateType: [(label, key, section)]} in editor order."""
-    text = TEMPLATES.read_text(encoding="utf-8")
-    out: dict[str, list[tuple[str, str, str]]] = {}
-    current = None
-    section = ""
-    for line in text.split("\n"):
-        heading = re.match(r"^## (\w+) — ", line)
-        if heading:
-            current = heading.group(1).lower()
-            out.setdefault(current, [])
-            section = ""
-            continue
-        sub = re.match(r"^### (.+)$", line)
-        if sub:
-            section = sub.group(1).strip()
-            continue
-        if current and line.startswith("|"):
-            cells = [c.strip() for c in line.strip("|").split("|")]
-            if len(cells) < 2:
-                continue
-            label, key = cells[0], cells[1]
-            if not key.startswith("`") or label.lower() == "field":
-                continue
-            out[current].append((label, key.strip("`"), section))
-    return out
+    """Kept for callers; the registry is the source now."""
+    return {
+        name: [(f.label, f.key, f.section) for f in fields]
+        for name, fields in wa_templates.registry().items()
+    }
 
-
-# ---------------------------------------------------------------- conversion
 
 def bb_to_md(text: str) -> str:
-    """BBCode to markdown for the tags the corpus uses.
-
-    Mentions (`@[Text](type:uuid)`) and any tag outside the known set are left
-    exactly as they are. Dropping them would lose data that the site holds and
-    the new local file has no other copy of.
-    """
-    t = text.replace("\r\n", "\n")
-    t = re.sub(r"\[b\](.*?)\[/b\]", r"**\1**", t, flags=re.S)
-    t = re.sub(r"\[i\](.*?)\[/i\]", r"*\1*", t, flags=re.S)
-    t = re.sub(r"\[li\](.*?)\[/li\]", r"- \1", t, flags=re.S)
-    t = t.replace("[ul]\n", "").replace("[ul]", "")
-    t = re.sub(r"\n?\[/ul\]", "\n", t)
-    t = re.sub(r"\n{3,}", "\n\n", t)
-    return t.strip()
-
-
-def is_body(section: str) -> bool:
-    """Whether a reference section heading introduces body fields.
-
-    Several templates list their body table straight after the `## Template`
-    heading with no `### Body` above it, so an empty section means body. The
-    named sections that are not body are Header, Footer and the Sidebar group;
-    the short name widgets under Header belong with the other short values.
-    """
-    return section.strip().lower() in ("", "body")
+    """The shared converter. Mentions and unknown tags pass through untouched."""
+    import wa_bbcode
+    return wa_bbcode.bb_to_md(text).strip()
 
 
 def unknown_tags(text: str) -> set[str]:
@@ -170,7 +129,6 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
         json.loads(p.read_text(encoding="utf-8"))
         for p in sorted(CACHE.glob("*.json"))
     ]
-    fields = parse_templates()
     taken = {p.parent.name for p in REPO.glob("*/*/*/canon.md")}
 
     plan: list[dict] = []
@@ -195,16 +153,19 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
 
         body: list[tuple[str, str]] = []
         sidebar: list[tuple[str, str]] = []
+        footer: list[tuple[str, str]] = []
         unknown: set[str] = set()
-        for label, key, section in fields.get(template, []):
-            value = art.get(key)
+        for field in wa_templates.fields(template):
+            value = art.get(field.key)
             if not isinstance(value, str) or not value.strip():
                 continue
             unknown |= unknown_tags(value)
-            if is_body(section):
-                body.append((label, value))
+            if field.section == "body":
+                body.append((field.label, value))
+            elif field.section == "footer":
+                footer.append((field.label, value))
             else:
-                sidebar.append((label, value))
+                sidebar.append((field.label, value))
 
         prose = sum(len(v) for _, v in body)
         slug = slugify(title)
@@ -222,6 +183,7 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
             "slug": slug,
             "body": body,
             "sidebar": sidebar,
+            "footer": footer,
             "prose": prose,
             "status": "stub" if prose < STUB_THRESHOLD else "canon",
             "unknown": sorted(unknown),
@@ -264,11 +226,70 @@ def render(item: dict) -> str:
     return out.rstrip("\n") + "\n"
 
 
+SEED_MARKER = "Seeded from the World Anvil copy."
+
+
+def seeded_files() -> dict[str, pathlib.Path]:
+    """-> {wa_id: canon path} for files this tool wrote.
+
+    Matched on wa_id, since a slug can be suffixed to avoid a collision and the
+    folder name is not a reliable key. Files without the seed marker are the
+    author's own work and are never touched.
+    """
+    found = {}
+    for canon in sorted(REPO.glob("*/*/*/canon.md")):
+        text = canon.read_text(encoding="utf-8")
+        if SEED_MARKER not in text:
+            continue
+        for line in text.split("\n"):
+            if line.startswith("wa_id:"):
+                found[line.split(":", 1)[1].strip()] = canon
+                break
+    return found
+
+
+def refresh(write: bool) -> list[str]:
+    """Rewrite seeded files from the cache using the current registry.
+
+    The registry gained Article Content and Footnotes for ten templates that
+    describe them in prose instead of a table, so files seeded before that are
+    missing text the site holds.
+    """
+    plan, _ = build_plan()
+    by_id = {item["id"]: item for item in plan}
+    changed = []
+    for wa_id, canon in seeded_files().items():
+        item = by_id.get(wa_id)
+        if item is None:
+            continue
+        item = dict(item, slug=canon.parent.name)
+        new = render(item)
+        if new == canon.read_text(encoding="utf-8"):
+            continue
+        gained = [l for l, _ in item["body"] + item["footer"]]
+        changed.append("%-34s %s" % (canon.parent.name, ", ".join(gained[:6])))
+        if write:
+            canon.write_text(new, encoding="utf-8", newline="\n")
+    return changed
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--only")
+    parser.add_argument("--refresh", action="store_true",
+                        help="rewrite existing seeded files from the cache")
     args = parser.parse_args()
+
+    if args.refresh:
+        changed = refresh(args.write)
+        for line in changed:
+            print("  " + line)
+        print("\n%d seeded file(s) %s"
+              % (len(changed), "rewritten" if args.write else "would change"))
+        if not args.write:
+            print("Dry run. Pass --write to apply.")
+        return
 
     plan, skipped = build_plan()
     if args.only:

@@ -1,0 +1,187 @@
+"""The one place that says which fields a World Anvil template has.
+
+Parsed from `TEMPLATES.md`, which was captured from the article editor and has
+been confirmed against live granularity-2 responses.
+
+`TEMPLATES.md` lists most fields in tables, but describes the wrapper fields in
+prose: "Article Content (`content`), then five groups, then Footnotes
+(`footnotes`)". Ten of the twenty-six templates say it that way, so a parser that
+reads only tables loses `content` and `footnotes` on Person, Species, Ethnicity
+and seven others. Those fields are common to every template, so they are added
+here rather than relied on being written out.
+
+Sections are normalised to: "body", "header", "sidebar", "footer".
+"""
+
+from __future__ import annotations
+
+import pathlib
+import re
+from dataclasses import dataclass
+
+TEMPLATES_MD = pathlib.Path(__file__).resolve().parent / "TEMPLATES.md"
+
+# Every template carries these. Article Content opens the body and Footnotes
+# closes it, except on Military Formation where Footnotes sits in the footer.
+BODY_FIRST = ("Article Content", "content")
+BODY_LAST = ("Footnotes", "footnotes")
+FOOTNOTES_IN_FOOTER = {"formation"}
+
+# The footer is the same on every template. Type links to a Block article.
+FOOTER = (
+    ("Full Width Footer", "fullfooter"),
+    ("Author Notes", "authornotes"),
+)
+
+SECTION_ALIASES = {
+    "body": "body",
+    "header": "header",
+    "footer": "footer",
+    "sidebar top": "sidebar",
+    "sidebar panel": "sidebar",
+    "sidebar bottom": "sidebar",
+    "sidebar": "sidebar",
+}
+
+
+@dataclass(frozen=True)
+class Field:
+    label: str
+    key: str
+    section: str
+
+
+def _normalise(section: str) -> str:
+    """A table with no `###` above it belongs to the body.
+
+    Several templates put their body table straight under the `## Template`
+    heading with no sub-heading, so an empty section means body.
+    """
+    return SECTION_ALIASES.get(section.strip().lower(), "body")
+
+
+def _parse() -> dict[str, list[Field]]:
+    text = TEMPLATES_MD.read_text(encoding="utf-8")
+    out: dict[str, list[Field]] = {}
+    current: str | None = None
+    section = ""
+    for line in text.split("\n"):
+        heading = re.match(r"^## (\w+) — ", line)
+        if heading:
+            current = heading.group(1).lower()
+            out.setdefault(current, [])
+            section = ""
+            continue
+        sub = re.match(r"^### (.+)$", line)
+        if sub:
+            section = sub.group(1).strip()
+            continue
+        if not current or not line.startswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 2:
+            continue
+        label, key = cells[0], cells[1]
+        if not key.startswith("`") or label.lower() == "field":
+            continue
+        out[current].append(Field(label, key.strip("`"), _normalise(section)))
+    return out
+
+
+def _complete(template: str, fields: list[Field]) -> list[Field]:
+    """Add the wrapper fields the reference describes in prose."""
+    keys = {f.key for f in fields}
+    body = [f for f in fields if f.section == "body"]
+    rest = [f for f in fields if f.section != "body"]
+
+    if BODY_FIRST[1] not in keys:
+        body.insert(0, Field(*BODY_FIRST, "body"))
+    if BODY_LAST[1] not in keys:
+        target = "footer" if template in FOOTNOTES_IN_FOOTER else "body"
+        if target == "body":
+            body.append(Field(*BODY_LAST, "body"))
+        else:
+            rest.append(Field(*BODY_LAST, "footer"))
+    for label, key in FOOTER:
+        if key not in keys:
+            rest.append(Field(label, key, "footer"))
+    return body + rest
+
+
+_REGISTRY: dict[str, list[Field]] | None = None
+
+
+def registry() -> dict[str, list[Field]]:
+    global _REGISTRY
+    if _REGISTRY is None:
+        _REGISTRY = {t: _complete(t, f) for t, f in _parse().items()}
+    return _REGISTRY
+
+
+def fields(template: str, section: str | None = None) -> list[Field]:
+    found = registry().get(template.lower(), [])
+    return [f for f in found if section is None or f.section == section]
+
+
+def label_to_key(template: str, section: str | None = None) -> dict[str, str]:
+    return {f.label: f.key for f in fields(template, section)}
+
+
+def key_to_label(template: str, section: str | None = None) -> dict[str, str]:
+    return {f.key: f.label for f in fields(template, section)}
+
+
+# The editor's template name, as TEMPLATES.md spells it, keyed by the lower-case
+# registry name. Needed because the create value is case-sensitive.
+def _editor_names() -> dict[str, str]:
+    text = TEMPLATES_MD.read_text(encoding="utf-8")
+    return {m.group(1).lower(): m.group(1)
+            for m in re.finditer(r"^## (\w+) — ", text, re.M)}
+
+
+def create_type(template: str) -> str:
+    """The value `PUT /article` wants in templateType.
+
+    It is the entityClass with its first character lowered. That holds for all
+    fourteen entityClass values observed in live responses, MilitaryConflict ->
+    militaryConflict among them, which is the only one where the distinction
+    shows: every other template is a single word and the two spellings coincide.
+
+    Confirmed by a create only for militaryConflict. The rest follow the rule,
+    and a create is the only way to confirm one, which is why they are not
+    probed: a successful probe leaves an article behind and this tool never
+    issues DELETE.
+    """
+    name = _editor_names().get(template.lower(), template)
+    return name[0].lower() + name[1:]
+
+
+def publishable(template: str) -> dict[str, str]:
+    """Label to key for everything that gets pasted or pushed.
+
+    Body and footer. Header and sidebar fields are short values and come from
+    the canon file's Vital Statistics block instead.
+    """
+    out = label_to_key(template, "body")
+    out.update(label_to_key(template, "footer"))
+    return out
+
+
+if __name__ == "__main__":
+    reg = registry()
+    print("%-18s %5s %5s %5s %5s" % ("template", "all", "body", "side", "foot"))
+    for name in sorted(reg):
+        print("  %-16s %5d %5d %5d %5d" % (
+            name, len(reg[name]),
+            len(fields(name, "body")), len(fields(name, "sidebar")),
+            len(fields(name, "footer")),
+        ))
+    missing = [n for n in reg if "content" not in {f.key for f in reg[n]}]
+    print("\ntemplates missing content:", missing or "none")
+    missing = [n for n in reg if "footnotes" not in {f.key for f in reg[n]}]
+    print("templates missing footnotes:", missing or "none")
+    print("\ncreate values (templateType for PUT /article):")
+    for name in sorted(reg):
+        value = create_type(name)
+        note = "  <- differs from the registry name" if value != name else ""
+        print("  %-18s %s%s" % (name, value, note))

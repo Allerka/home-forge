@@ -27,7 +27,7 @@ import time
 import requests
 
 from wa_env import credentials
-from wa_mentions import LABEL_TO_KEY
+import wa_templates
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -81,15 +81,25 @@ def normalise(text: str) -> str:
     World Anvil stores list items run together on one line where the generated
     copy puts each on its own. That renders identically, so it is not a change
     worth pushing.
+
+    Whitespace is dropped entirely around the list structure tags, which are
+    block-level and cannot hold a meaningful space. It is only collapsed
+    elsewhere, because a space between two inline tags separates words.
     """
-    return re.sub(r"\s+", " ", text or "").strip()
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return re.sub(r"\s*(\[/?(?:ul|ol|li)\])\s*", r"\1", text)
 
 
 def local_fields(canon_path: pathlib.Path) -> dict[str, str]:
     canon = canon_path.read_text(encoding="utf-8")
     sections = W.split_sections(canon)
+    template = "organization"
+    for line in canon.split("\n"):
+        if line.startswith("wa_template:"):
+            template = line.split(":", 1)[1].strip()
+            break
     out = {}
-    for label, key in LABEL_TO_KEY.items():
+    for label, key in wa_templates.publishable(template).items():
         if label in sections and sections[label].strip():
             out[key] = W.md_to_bb(sections[label].strip())
     return out

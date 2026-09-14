@@ -33,18 +33,16 @@ from wa_bootstrap import bb_to_md  # noqa: E402  handles [li] written inline
 
 MENTION = re.compile(r"@\[([^\]]*)\]\(([a-z]+):([0-9a-f-]{36})\)")
 
-# Canon heading -> API payload key, for the Organization template.
-LABEL_TO_KEY = {
-    "Structure": "structure", "Culture": "culture", "Public Agenda": "publicAgenda",
-    "Assets": "assets", "History": "history", "Disbandment": "disbandment",
-    "Demography and Population": "demographics", "Territories": "territory",
-    "Military": "military", "Technological Level": "technology",
-    "Religion": "religion", "Foreign Relations": "foreignrelations", "Laws": "laws",
-    "Agriculture & Industry": "agricultureAndIndustry",
-    "Trade & Transport": "tradeAndTransport", "Education": "education",
-    "Infrastructure": "infrastructure", "Footnotes": "footnotes",
-    "Author Notes": "authornotes",
-}
+import wa_templates
+
+# Canon heading -> API payload key. The registry is the source; this name is kept
+# because callers use it, and Organization is the default for the five nations.
+LABEL_TO_KEY = wa_templates.publishable("organization")
+
+
+def labels_for(template: str) -> dict[str, str]:
+    return wa_templates.publishable(template)
+
 
 WORD = re.compile(r"\S+")
 

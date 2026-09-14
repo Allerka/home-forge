@@ -29,6 +29,8 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
+import wa_templates  # noqa: E402
+
 BASE = "https://www.worldanvil.com/api/external/boromir"
 
 APP_KEY, AUTH_TOKEN = credentials()
@@ -39,16 +41,6 @@ HEADERS = {
     "User-Agent": "HomeForge (local, 0.1)",
 }
 WRITE_HEADERS = {**HEADERS, "Content-type": "application/json"}
-
-# Conflict template fields, in editor order. Article Content plus the two groups.
-CONFLICT_FIELDS = {
-    "Article Content": "content", "Prelude": "prelude", "Deployment": "deployment",
-    "Battlefield": "battlefield", "Conditions": "conditions",
-    "The Engagement": "engagement", "Outcome": "outcome", "Aftermath": "aftermath",
-    "Historical Significance": "history", "Legacy": "legacy",
-    "In Literature": "literature", "Technological Advancement": "technology",
-    "Footnotes": "footnotes", "Author Notes": "authornotes",
-}
 
 VITAL_TO_KEY = {
     "Start Date": "startingDate", "Ending Date": "endingDate",
@@ -66,19 +58,19 @@ def frontmatter_value(canon: str, key: str) -> str | None:
 def build_payload(canon_path: pathlib.Path, world_id: str) -> dict:
     canon = canon_path.read_text(encoding="utf-8")
     template = frontmatter_value(canon, "wa_template") or ""
-    if template.lower() != "militaryconflict":
-        sys.exit(f"only the Conflict template is mapped here, got {template!r}")
+    if template.lower() not in wa_templates.registry():
+        sys.exit(f"no template named {template!r} in the registry")
 
     sections = W.split_sections(canon)
     payload: dict = {
         "title": canon_path.parent.name.replace("-", " ").title(),
-        "templateType": template,
+        "templateType": wa_templates.create_type(template),
         "world": {"id": world_id},
         "state": "private",
         "isDraft": True,
         "isWip": True,
     }
-    for label, key in CONFLICT_FIELDS.items():
+    for label, key in wa_templates.publishable(template).items():
         body = sections.get(label, "").strip()
         if body:
             payload[key] = W.md_to_bb(body)
