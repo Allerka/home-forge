@@ -25,3 +25,5 @@ Claude outputs/
 # Local Python environment and discovery output for the companion app.
 companion_app/.venv/
 companion_app/schemas/
+__pycache__/
+*.pyc
