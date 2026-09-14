@@ -94,23 +94,72 @@ def inline_to_bb(s):
     return "".join(out)
 
 
+# World Anvil headings map to markdown three levels down. A canon field is a
+# "## " heading, so anything shallower than "### " would be read as a new field.
+HEADING_TO_MD = {"h1": "###", "h2": "####", "h3": "#####", "h4": "######"}
+HEADING_TO_BB = {v: k for k, v in HEADING_TO_MD.items()}
+
+HEADING_BB_RE = re.compile(r"^\[(h[1-4])\](.*)\[/\1\]$")
+HEADING_MD_RE = re.compile(r"^(#{3,6}) (.*)$")
+
+# Tags carrying an id or a payload have no markdown equivalent and pass through
+# untouched in both directions: [familytree:uuid], [img:uuid], [block:uuid].
+PASSTHROUGH_RE = re.compile(r"^\[[a-zA-Z][a-zA-Z0-9]*:[^\]]*\]$")
+
+
+def split_inline_lists(text):
+    """Put [ul]/[ol]/[li] on their own lines.
+
+    Locally generated BBCode already writes them that way. World Anvil stores
+    them run together on one line, so content read back from the site has to be
+    normalised before the line-based conversion below can see it.
+    """
+    text = re.sub(r"\s*\[(/?(?:ul|ol))\]\s*", r"\n[\1]\n", text)
+    text = re.sub(r"\s*\[li\]", "\n[li]", text)
+    text = re.sub(r"\[/li\]\s*", "[/li]\n", text)
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def bb_to_md(text):
     """BBCode to markdown, with one blank line guaranteed on each side of a
     list so CommonMark does not absorb an adjacent paragraph into it."""
+    # World Anvil glues list tags together: "[ul][li]first[/li]" opens a list and
+    # its first item on one line. Normalise whenever any list tag is run into
+    # another, which covers both that and items written end to end.
+    if re.search(r"\[(?:ul|ol)\]\s*\[li\]|\[/li\]\s*\[li\]|\[/li\]\s*\[/(?:ul|ol)\]", text):
+        text = split_inline_lists(text)
     lines = text.split("\n")
     out = []
+    ordered = False
+    counter = 0
     for i, line in enumerate(lines):
         stripped = line.strip()
-        if stripped == "[ul]":
+        if stripped in ("[ul]", "[ol]"):
+            ordered = stripped == "[ol]"
+            counter = 0
             if out and out[-1].strip():
                 out.append("")
             continue
-        if stripped == "[/ul]":
+        if stripped in ("[/ul]", "[/ol]"):
+            ordered = False
             if i + 1 < len(lines) and lines[i + 1].strip():
                 out.append("")
             continue
+        heading = HEADING_BB_RE.match(stripped)
+        if heading:
+            out.append("%s %s" % (HEADING_TO_MD[heading.group(1)],
+                                  inline_to_md(heading.group(2))))
+            continue
+        if PASSTHROUGH_RE.match(stripped):
+            out.append(stripped)
+            continue
         item = re.match(r"^\[li\](.*)\[/li\]$", stripped)
-        out.append("- " + inline_to_md(item.group(1)) if item else inline_to_md(line))
+        if item:
+            counter += 1
+            marker = "%d." % counter if ordered else "-"
+            out.append("%s %s" % (marker, inline_to_md(item.group(1))))
+            continue
+        out.append(inline_to_md(line))
     return "\n".join(out)
 
 
@@ -123,17 +172,36 @@ def md_to_bb(text):
     lines = text.split("\n")
     out, i = [], 0
     while i < len(lines):
-        if lines[i].startswith("- "):
-            out.append("[ul]")
-            while i < len(lines) and lines[i].startswith("- "):
-                out.append("[li]" + inline_to_bb(lines[i][2:]) + "[/li]")
+        line = lines[i]
+        numbered = re.match(r"^\d+\. ", line)
+        if line.startswith("- ") or numbered:
+            tag = "ol" if numbered else "ul"
+            out.append("[%s]" % tag)
+            while i < len(lines):
+                nxt = re.match(r"^\d+\. ", lines[i])
+                if tag == "ul" and not lines[i].startswith("- "):
+                    break
+                if tag == "ol" and not nxt:
+                    break
+                body = lines[i][len(nxt.group(0)):] if nxt else lines[i][2:]
+                out.append("[li]" + inline_to_bb(body) + "[/li]")
                 i += 1
-            out.append("[/ul]")
+            out.append("[/%s]" % tag)
             if i < len(lines) and not lines[i].strip():
                 i += 1
-        else:
-            out.append(inline_to_bb(lines[i]))
+            continue
+        heading = HEADING_MD_RE.match(line)
+        if heading:
+            tag = HEADING_TO_BB[heading.group(1)]
+            out.append("[%s]%s[/%s]" % (tag, inline_to_bb(heading.group(2)), tag))
             i += 1
+            continue
+        if PASSTHROUGH_RE.match(line.strip()):
+            out.append(line.strip())
+            i += 1
+            continue
+        out.append(inline_to_bb(line))
+        i += 1
     return "\n".join(out)
 
 
@@ -317,8 +385,17 @@ def cmd_check(args):
 
 
 def cmd_build(args):
+    skipped = 0
     for name, folder in select(args.entity):
-        new, current = regenerate(folder)
+        try:
+            new, current = regenerate(folder)
+        except ValueError:
+            # A stub carries a name and some sidebar values and no body prose.
+            # There is nothing to publish yet, which is not an error.
+            skipped += 1
+            if args.entity:
+                print("%-10s no body to publish yet" % name)
+            continue
         if current is None:
             write(folder / "wa-article.bbcode", new)
             fields = list(split_sections(split_bbcode(new)[2]))
@@ -336,6 +413,8 @@ def cmd_build(args):
             print("               - %s" % f)
         if name in PUBLISHED:
             print("               re-paste the fields above into the live article")
+    if skipped:
+        print("\n%d entity(ies) have no body to publish yet" % skipped)
     return 0
 
 
