@@ -260,6 +260,23 @@ accepted `militaryConflict`. Every other template in use is a single lower-case
 word, so nothing before this distinguished the two spellings. The accepted value
 has to be confirmed per template on first create rather than derived.
 
+**Timelines, chronicles and the calendar.** Four endpoints not in the documented
+list, all read-only so far:
+
+- `POST /world/calendars` and `GET /calendar?id=<n>`. The world has one calendar,
+  "Common Era", id 100517. Its `months` array holds the ten names in order:
+  Primo, Secundo, Tertio, Quarto, Quinto, Sexto, Septimo, Octavo, Nono, Decimo. Note
+  the id is an integer, where every other entity uses a uuid.
+- `POST /world/chronicles` and `GET /chronicle?id=<uuid>`. One chronicle,
+  "History (Chronicle View)", public and currently holding no entries.
+
+Both existing timelines report `version: "legacy"` and carry no calendar
+reference, which is why a historical entry renders as a bare "3 /2" instead of a
+date. The chronicle is calendar-aware, labelling its year axis in CE. Whether
+entries placed on it render month names is untested, since it is empty.
+
+This also explains the `/eras` 404: eras belong to the newer system.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form
@@ -269,11 +286,14 @@ across the five nations.
 
 Still open:
 
-- **What `month` holds on a historical entry** — an index into the custom
-  calendar, or a name. The sample entry has only a year. Blocks the chronology
-  import.
-- **What values `significance` accepts** beyond the observed `2`. Blocks the
-  chronology import.
+- **The Type drop-down's accepted values.** Every existing entry uses
+  `historical`, which is enough for the chronology, but the full list is not
+  captured.
+- **Whether `month` counts from zero or one.** The calendar lists Primo first,
+  but nothing observed says whether a historical entry's `month: 2` means Secundo
+  or Tertio, and the legacy timeline renders the raw number either way. Getting it
+  wrong shifts all 104 chronology entries by a month, so it is settled by pushing
+  one entry and looking before the batch runs.
 - **What `templateType` each template wants on a create.** `PUT /article`
   rejected `militaryconflict` and accepted `militaryConflict`, so the value
   cannot be derived from the editor's template name. Only that one is confirmed;
