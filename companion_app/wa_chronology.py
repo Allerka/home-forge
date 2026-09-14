@@ -25,6 +25,7 @@ from wa_env import credentials
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
 SOURCE = HERE / "chronology.json"
+OVERLAY = HERE / "chronology-overlay.json"
 STATE = HERE / "chronology-state.json"
 sys.path.insert(0, str(REPO / "tools"))
 
@@ -58,6 +59,23 @@ HEADERS = {
 WRITE_HEADERS = {**HEADERS, "Content-type": "application/json"}
 
 
+def load_entries() -> list[dict]:
+    """The source entries with the overlay applied.
+
+    The overlay holds titles rewritten from machine-cut ones and a significance
+    per entry, kept beside the source so both stay reviewable rather than being
+    baked into the data.
+    """
+    entries = json.loads(SOURCE.read_text(encoding="utf-8"))
+    if OVERLAY.is_file():
+        overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
+        for index, title in overlay.get("titles", {}).items():
+            entries[int(index)]["title"] = title
+        for index, level in overlay.get("significance", {}).items():
+            entries[int(index)]["significance"] = level
+    return entries
+
+
 def load_state() -> dict[str, str]:
     if not STATE.is_file():
         return {}
@@ -73,9 +91,21 @@ def truncated_titles(entries: list[dict]) -> list[int]:
 
     Machine-cut titles would go to the site exactly as they are, so the import
     refuses to run until they are settled.
+
+    A title in the overlay has been looked at by a person, whether it was
+    rewritten or deliberately kept, so it is not flagged again. Without this the
+    check fires on every rewrite that opens with the same words as the sentence
+    it summarises, which is most of them.
     """
+    settled: set[int] = set()
+    if OVERLAY.is_file():
+        overlay = json.loads(OVERLAY.read_text(encoding="utf-8"))
+        settled = {int(i) for i in overlay.get("titles", {})}
+        settled |= {int(i) for i in overlay.get("_reviewed_unchanged", {})}
     bad = []
     for i, entry in enumerate(entries):
+        if i in settled:
+            continue
         title, short = entry["title"], entry.get("short", "")
         if short.startswith(title) and len(short) > len(title):
             if not short[len(title):].startswith("."):
@@ -126,14 +156,30 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--state", default="private", choices=["private", "public"])
+    parser.add_argument("--state", default="public", choices=["private", "public"])
+    parser.add_argument("--review", action="store_true",
+                        help="print titles and significance for checking")
     parser.add_argument("--force-titles", action="store_true",
                         help="import even though some titles stop mid-sentence")
     args = parser.parse_args()
 
-    entries = json.loads(SOURCE.read_text(encoding="utf-8"))
+    entries = load_entries()
     done = load_state()
     pending = [(i, e) for i, e in enumerate(entries) if str(i) not in done]
+
+    if args.review:
+        import collections
+        levels = {0: "Milestone/Era Changing", 1: "Major/Global",
+                  2: "Important/National", 3: "Minor/Regional",
+                  4: "Trivial/Personal", 5: "Not significant"}
+        by = collections.defaultdict(list)
+        for i, e in enumerate(entries):
+            by[e.get("significance", SIGNIFICANCE_DEFAULT)].append((i, e))
+        for level in sorted(by):
+            print("\n%d  %s  (%d)" % (level, levels[level], len(by[level])))
+            for i, e in by[level]:
+                print("   %3d  CE %-5s %s" % (i, e["year"], e["title"][:66]))
+        return 0
 
     bad = truncated_titles(entries)
     if bad and not args.force_titles:
