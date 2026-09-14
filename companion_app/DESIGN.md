@@ -1,0 +1,221 @@
+# Home Forge — Design
+
+A local-first publishing tool for a World Anvil world. Articles, historical
+entries and related content are authored as files on disk and pushed to World
+Anvil through the Boromir (v2) API. Local files are the authoritative copy.
+
+---
+
+## 1. Goals
+
+- Author everything locally in plain text under version control.
+- Publish to World Anvil without touching the web editor.
+- Set template fields, tags, categories and publication state from the source file.
+- Detect when something on the site has drifted from the local copy.
+- Import the existing 104-entry chronology as the first real workload.
+
+**Non-goals for v1:** editing World Anvil content and syncing it back down,
+image management, maps, manuscripts, and any form of automatic merge.
+
+---
+
+## 2. Constraints
+
+**Content format.** World Anvil articles are BBCode with a proprietary mention
+syntax for cross-references. Local files are Markdown, so a converter sits
+between the two. Conversion runs one direction only — local to remote.
+Round-tripping BBCode back to Markdown loses fidelity on WA-specific blocks and
+is not attempted.
+
+**Authentication.** Two secrets are required: an application key (requested
+manually from World Anvil, gated to Grandmaster and above) and a user auth
+token. Both come from the environment. Neither is ever written to disk or
+committed.
+
+**Rate limits.** The API is rate limited. Every write path throttles and the
+push loop is resumable, because a full publish is 100+ sequential requests.
+
+**World export.** The web UI can produce a zip containing the whole world
+serialized as JSON plus an HTML rendering, covering articles in all states
+including drafts and private. It is capped at roughly once per day depending on
+tier, is triggered through a web form rather than the API, and community reports
+say world meta is excluded. Treated as a nightly reconciliation and
+disaster-recovery input, never as the pre-push freshness check.
+
+---
+
+## 3. Local file format
+
+One file per article. Markdown body, YAML frontmatter for everything else. The
+directory tree mirrors the World Anvil folder/category structure.
+
+```
+world/
+  history/
+    ce-0980-battle-of-ridley.md
+  locations/
+    norland.md
+  people/
+    lucilia-norland.md
+```
+
+```yaml
+---
+wa_id: null              # filled in on first successful push; never hand-edited
+template: settlement     # World Anvil article template
+title: Norland
+category: Locations
+tags: [city, norland, capital]
+state: public            # draft | private | public
+fields:                  # template-specific; schema discovered per template
+  founding_date: "14 Octavo, CE 191"
+  population: "~180,000"
+---
+
+Body text in Markdown.
+
+:::bbcode
+[container:sidebar]raw BBCode passthrough[/container]
+:::
+```
+
+The `:::bbcode` fence is the escape hatch for anything Markdown cannot express.
+Its contents pass through the converter untouched.
+
+`fields` is deliberately a nested map rather than flat frontmatter keys, so
+template-specific data stays separated from tool-level metadata and a template
+schema change never collides with a reserved key.
+
+---
+
+## 4. Template schemas
+
+Each World Anvil template — person, settlement, organization, item, historical
+entry and so on — carries a different field set, including sidebar and footer
+panels. The tool needs a schema per template to know which fields exist and what
+values the drop-downs accept.
+
+`TEMPLATES.md` covers this. It was captured from the article editor at World
+Anvil 0.9.15.050 and lists every field, in editor order, for all 25 templates
+behind the 29 article types, with the internal key and input type for each.
+`fields` keys in frontmatter use those internal keys directly.
+
+Three things it does not settle:
+
+- **Editor keys versus API keys.** The reference was read off the editor, not
+  off an API response. The two almost certainly agree, but one spot-check
+  against a granularity-2 article fetch confirms it before anything is built on
+  the assumption.
+- **Article-level metadata.** Tags, publication state, category and folder are
+  not template fields and do not appear in the reference. Those payload keys
+  still come from a live fetch.
+- **Historical entries.** Not an article type, so not covered at all. The
+  chronology import needs its own capture.
+
+Validation on push happens against the reference, so an unknown key in `fields`
+is an error rather than a silently dropped value.
+
+One discrepancy the reference itself flags and leaves open: Organization has no
+Wildlife field, yet nation articles contain wildlife text. That text is sitting
+in some other field and needs tracing before nation articles round-trip
+correctly.
+
+---
+
+## 5. Sync model
+
+One-way push. Local is authoritative. The remote is never merged into local
+automatically.
+
+**Manifest** — one row per tracked file, holding the local path, the remote
+entity id, the entity type, a hash of the last successfully pushed content, and
+the remote `updateDate` observed at that time.
+
+**Push decision** for each file:
+
+1. No `wa_id` in frontmatter and no manifest row → create (`PUT`).
+2. Hash unchanged since last push → skip.
+3. Hash changed, remote `updateDate` matches the manifest → update (`PATCH`).
+4. Hash changed and remote `updateDate` does not match → **stop and report.**
+   Someone edited that article in the web UI. Never overwrite silently. The
+   operator resolves it by hand and re-runs.
+
+**Pull** exists in two forms: a bootstrap that seeds the local tree from the
+world export or the API, and a read-only drift check that compares remote state
+to the manifest and reports differences without writing anything locally.
+
+**Deletion is out of scope.** The tool never issues `DELETE`. Removing a local
+file un-tracks it and leaves the remote article alone.
+
+---
+
+## 6. Application structure
+
+Core logic is a plain Python package with no Django dependency: API client,
+converter, frontmatter parsing, schema validation, sync decisions. Django wraps
+it for storage and the interface.
+
+- **Models:** `TrackedEntity` (the manifest), `PushLog` (per-attempt record with
+  request outcome), `TemplateSchema`.
+- **Management commands:** `wa_status`, `wa_diff`, `wa_push`, `wa_pull`,
+  `wa_discover`.
+- **Interface:** Django admin. It gives a browsable manifest, filtering by dirty
+  or conflicted state, and a per-entity push history without custom UI work. A
+  side-by-side diff view is the one custom admin template worth adding later.
+
+`wa_push` is dry-run by default and requires an explicit flag to write.
+
+---
+
+## 7. Phasing
+
+1. **Discovery.** Auth working, identity and world listing, one article of each
+   template fetched at granularity 2, schemas written. No writes.
+2. **Bootstrap.** Pull existing content down into the local tree. Confirms the
+   converter's input assumptions and gives a real corpus to test against.
+3. **Chronology import.** Push the 104 historical entries. Known data, single
+   entity type, self-contained. This is the first write path and the first real
+   test of the push loop and throttling.
+4. **Articles.** Full template coverage, categories, tags, publication state.
+5. **Cross-references.** Resolve `[[Article Name]]` style links in Markdown into
+   World Anvil mention syntax against the local manifest. Unresolvable names are
+   reported, never silently emitted as plain text.
+6. **Interface polish and nightly reconciliation** against the world export.
+
+---
+
+## 8. Chronology data
+
+`chronology.json` holds 104 entries, sorted, with the Part 1 revisions applied.
+Per entry: `title`, `year`, `month`, `day_start`, `day_end`, `utd_start`,
+`utd_end`, `short`, `full`.
+
+Calendar: ten 28-day months — Primo, Secundo, Tertio, Quarto, Quinto, Sexto, Septimo,
+Octavo, Nono, Decimo — giving a 280-day year. First year is CE 1; there is no
+year zero. Weekdays are undefined in the calendar config. `utd_start` is
+day-of-year, 1 through 280.
+
+`short` is the first sentence, `full` is the entire entry body. Three entries
+span two or three days and carry a `day_end`.
+
+Deferred by decision, not oversight: the CE 492 Joining and the CE 685 Third
+Barbarian Wars outbreak (both lack a day and month), and the optional closing
+paragraph on the CE 980 Ridley entry.
+
+---
+
+## 9. Open questions
+
+Template fields are settled by `TEMPLATES.md`. What remains:
+
+- Which field on a historical entry holds the date, and whether it wants
+  day-of-year or a month/day pair against a linked calendar.
+- Whether tags are a delimited string or an array in the API payload.
+- What the type and scope drop-downs on a historical entry accept as values.
+- Whether category assignment happens on the article payload or through a
+  separate call.
+- Whether the editor's internal field keys match the API's payload keys.
+- Where wildlife text on nation articles actually lives.
+
+All six are answered by the granularity-2 fetches in phase 1. Nothing downstream
+should be built on an assumption about them.
