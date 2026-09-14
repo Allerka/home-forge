@@ -27,3 +27,4 @@ companion_app/.venv/
 companion_app/schemas/
 __pycache__/
 *.pyc
+companion_app/chronology-state.json
