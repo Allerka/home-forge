@@ -33,7 +33,7 @@ REF_SEPARATOR = "---\n\n" + REF_MARKER
 NON_FIELD = ("Vital Statistics", "Supplementary Detail")
 
 # Published status per the table in CLAUDE.md. Update both together.
-PUBLISHED = {"norland", "southmere", "eastmarch"}
+PUBLISHED = {"norland", "southmere", "eastmarch", "westerra", "sunhold"}
 
 
 # --------------------------------------------------------------------------
