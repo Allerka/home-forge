@@ -123,6 +123,10 @@ def split_inline_lists(text):
 def bb_to_md(text):
     """BBCode to markdown, with one blank line guaranteed on each side of a
     list so CommonMark does not absorb an adjacent paragraph into it."""
+    # World Anvil stores CRLF. Carried through unchanged it leaves a carriage
+    # return at the end of every line of a canon file, which is invisible in a
+    # diff and leaves the corpus mixed.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     # World Anvil glues list tags together: "[ul][li]first[/li]" opens a list and
     # its first item on one line. Normalise whenever any list tag is run into
     # another, which covers both that and items written end to end.
