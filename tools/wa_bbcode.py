@@ -113,7 +113,11 @@ def bb_to_md(text):
 
 
 def md_to_bb(text):
-    """Markdown back to BBCode. Inverse of bb_to_md."""
+    """Markdown back to BBCode. Inverse of bb_to_md.
+
+    No blank line is written after [/ul]: World Anvil adds its own break after a
+    list, and a second one leaves an awkward gap. bb_to_md puts the blank line
+    back when reading, since CommonMark needs it."""
     lines = text.split("\n")
     out, i = [], 0
     while i < len(lines):
@@ -123,6 +127,8 @@ def md_to_bb(text):
                 out.append("[li]" + inline_to_bb(lines[i][2:]) + "[/li]")
                 i += 1
             out.append("[/ul]")
+            if i < len(lines) and not lines[i].strip():
+                i += 1
         else:
             out.append(inline_to_bb(lines[i]))
             i += 1
