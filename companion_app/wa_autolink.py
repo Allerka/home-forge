@@ -38,6 +38,9 @@ import wa_bbcode as W  # noqa: E402
 
 from wa_mentions import LABEL_TO_KEY, MENTION  # noqa: E402
 
+# MENTION keeps its kind group lower-case; templateType can be camelCase.
+MENTION_FULL = re.compile(r"@\[([^\]]*)\]\(([A-Za-z]+):([0-9a-f-]{36})\)")
+
 # Author Notes does not display; Footnotes holds titles of works.
 SKIP_FIELDS = {"Author Notes", "Footnotes"}
 
@@ -185,6 +188,48 @@ def link_field(text: str, index, counts, used: set[str], ambiguous: set[str]):
     return text, linked
 
 
+
+# Vital Statistics feeds the sidebar, whose link fields World Anvil fills in
+# itself. Those do not count against the one-link-per-target rule and are never
+# touched here.
+SIDEBAR_SECTION = "Vital Statistics"
+
+
+def dedupe(entity: str, write: bool) -> list[str]:
+    """Unwrap every mention of a target after the first, in document order.
+
+    One link per target per article is the rule. A repeat adds nothing for the
+    reader and clutters the prose, so later ones become plain text again.
+    """
+    canon_path = next(REPO.glob("*/*/%s/canon.md" % entity), None)
+    if canon_path is None:
+        return []
+    canon = canon_path.read_text(encoding="utf-8")
+    seen: set[str] = set()
+    removed: list[str] = []
+    updated = canon
+
+    for label, body in W.split_sections(canon).items():
+        if label == SIDEBAR_SECTION or "@[" not in body:
+            continue
+
+        def keep_first(match: re.Match) -> str:
+            uuid = match.group(3)
+            if uuid in seen:
+                removed.append("%s / %s" % (label, match.group(1)))
+                return match.group(1)
+            seen.add(uuid)
+            return match.group(0)
+
+        new = MENTION_FULL.sub(keep_first, body)
+        if new != body:
+            updated = updated.replace(body, new, 1)
+
+    if write and removed:
+        canon_path.write_text(updated, encoding="utf-8", newline="\n")
+    return removed
+
+
 def process(entity: str, index, counts, write: bool, verbose: bool) -> int:
     canon_path = next(REPO.glob("*/*/%s/canon.md" % entity), None)
     if canon_path is None:
@@ -228,7 +273,21 @@ def main() -> None:
     parser.add_argument("entities", nargs="+")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--dedupe", action="store_true",
+                        help="unwrap repeats of a target instead of adding links")
     args = parser.parse_args()
+
+    if args.dedupe:
+        total = 0
+        for entity in args.entities:
+            removed = dedupe(entity, args.write)
+            total += len(removed)
+            if removed:
+                print("  %-12s %d repeat(s): %s" % (entity, len(removed), "; ".join(removed)))
+        print("\n%d repeat(s) %s" % (total, "removed" if args.write else "found"))
+        if not args.write:
+            print("Dry run. Pass --write to apply.")
+        return
 
     index, counts = build_index()
     SHORT_FORMS.update(short_forms(index))
