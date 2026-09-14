@@ -1,0 +1,313 @@
+"""Seed local canon.md files from the cached World Anvil articles.
+
+Reads the granularity-2 cache written by wa_fetch.py and writes one entity
+folder per article, following the corpus file convention: frontmatter, then one
+`## Field Label` section per non-empty template field in editor order.
+
+Writes nothing outside the target tree and never touches an existing canon.md.
+Dry run by default; pass --write to create files.
+
+Usage:
+    python wa_bootstrap.py [--write] [--only <templateType>]
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import pathlib
+import re
+import unicodedata
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+CACHE = pathlib.Path(__file__).resolve().parent / "schemas" / "articles"
+TEMPLATES = pathlib.Path(__file__).resolve().parent / "TEMPLATES.md"
+
+# Where each template's articles land. Settled with the author: one folder per
+# entity type, matching the rule that top-level folders are entity-type.
+FOLDERS = {
+    "person": "meridia/persons",
+    "organization": "meridia/organizations",
+    "settlement": "meridia/cities",
+    "ethnicity": "meridia/ethnicities",
+    "language": "meridia/languages",
+    "rank": "meridia/titles",
+    "ritual": "meridia/traditions",
+    "location": "meridia/locations",
+    "vehicle": "meridia/vehicles",
+    "landmark": "meridia/landmarks",
+    "formation": "meridia/formations",
+    "species": "meridia/species",
+}
+
+# Articles already resolved into the corpus. Left alone; their ids are reported
+# so the folders that hold them can be adopted by hand.
+ADOPTED = {
+    "69b90ae9-8c19-4ba3-b664-87ddde110090": "meridia/nations/norland",
+    "68e58407-b62e-4a1a-af85-e19c93a533c8": "meridia/nations/eastmarch",
+    "a9e83751-5976-481a-99cc-ef9ba9ae1ae9": "meridia/nations/southmere",
+    "44cb121a-a7fd-4203-84c8-56223c440016": "meridia/nations/westerra",
+    "5dc71fb0-8458-49dc-9b1d-17462814f74a": "meridia/nations/sunhold",
+    "7b6fd457-1bd5-48e4-9b4b-e72e8b367e64": "meridia/cities/rivermouth",
+    "7a6886ae-c9db-4b6d-aaec-2f80470558b8": "starverse/dark-host/basilisk",
+}
+
+# Species placed by what the article says. Bramblehorn is "corrupted and twisted by
+# the Dark Host" and serves in its hierarchy; Zombie is found near sites of
+# Dark Host influence. Both join Basilisk at the Starverse level, since the
+# Dark Host spans both eras. Human and Ellowen are empty stubs with nothing to
+# judge from, so they stay in the Meridia tree until there is text to read.
+SPECIES_HOME = {
+    "bramblehorn": "starverse/dark-host",
+    "zombie": "starverse/dark-host",
+}
+
+# World Anvil's own onboarding articles. Not corpus content.
+SKIP_TEMPLATES = {"article"}
+
+# Faiths filed under religions/ rather than organizations/.
+RELIGION_TITLES = {
+    "upliftism",
+    "universalist",
+    "druids/druidism",
+    "shen'da-o",
+    "the order of dawn",
+}
+
+STUB_THRESHOLD = 200
+
+KNOWN_TAGS = {"b", "/b", "i", "/i", "ul", "/ul", "li", "/li"}
+
+
+# ---------------------------------------------------------------- templates
+
+def parse_templates() -> dict[str, list[tuple[str, str, str]]]:
+    """-> {templateType: [(label, key, section)]} in editor order."""
+    text = TEMPLATES.read_text(encoding="utf-8")
+    out: dict[str, list[tuple[str, str, str]]] = {}
+    current = None
+    section = ""
+    for line in text.split("\n"):
+        heading = re.match(r"^## (\w+) — ", line)
+        if heading:
+            current = heading.group(1).lower()
+            out.setdefault(current, [])
+            section = ""
+            continue
+        sub = re.match(r"^### (.+)$", line)
+        if sub:
+            section = sub.group(1).strip()
+            continue
+        if current and line.startswith("|"):
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            if len(cells) < 2:
+                continue
+            label, key = cells[0], cells[1]
+            if not key.startswith("`") or label.lower() == "field":
+                continue
+            out[current].append((label, key.strip("`"), section))
+    return out
+
+
+# ---------------------------------------------------------------- conversion
+
+def bb_to_md(text: str) -> str:
+    """BBCode to markdown for the tags the corpus uses.
+
+    Mentions (`@[Text](type:uuid)`) and any tag outside the known set are left
+    exactly as they are. Dropping them would lose data that the site holds and
+    the new local file has no other copy of.
+    """
+    t = text.replace("\r\n", "\n")
+    t = re.sub(r"\[b\](.*?)\[/b\]", r"**\1**", t, flags=re.S)
+    t = re.sub(r"\[i\](.*?)\[/i\]", r"*\1*", t, flags=re.S)
+    t = re.sub(r"\[li\](.*?)\[/li\]", r"- \1", t, flags=re.S)
+    t = t.replace("[ul]\n", "").replace("[ul]", "")
+    t = re.sub(r"\n?\[/ul\]", "\n", t)
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t.strip()
+
+
+def is_body(section: str) -> bool:
+    """Whether a reference section heading introduces body fields.
+
+    Several templates list their body table straight after the `## Template`
+    heading with no `### Body` above it, so an empty section means body. The
+    named sections that are not body are Header, Footer and the Sidebar group;
+    the short name widgets under Header belong with the other short values.
+    """
+    return section.strip().lower() in ("", "body")
+
+
+def unknown_tags(text: str) -> set[str]:
+    found = re.findall(r"\[(/?[a-zA-Z][a-zA-Z0-9]*)[\]:]", text)
+    return {t.lower() for t in found if t.lower() not in KNOWN_TAGS}
+
+
+def slugify(title: str) -> str:
+    t = unicodedata.normalize("NFKD", title)
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = re.sub(r"['’]", "", t).lower()
+    t = re.sub(r"[^a-z0-9]+", "-", t).strip("-")
+    return t or "untitled"
+
+
+# ---------------------------------------------------------------- planning
+
+def destination(article: dict) -> str:
+    template = article.get("templateType") or ""
+    title = (article.get("title") or "").strip().lower()
+    if template == "organization" and title in RELIGION_TITLES:
+        return "meridia/religions"
+    if template == "species" and title in SPECIES_HOME:
+        return SPECIES_HOME[title]
+    return FOLDERS.get(template, "")
+
+
+def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
+    articles = [
+        json.loads(p.read_text(encoding="utf-8"))
+        for p in sorted(CACHE.glob("*.json"))
+    ]
+    fields = parse_templates()
+    taken = {p.parent.name for p in REPO.glob("*/*/*/canon.md")}
+
+    plan: list[dict] = []
+    skipped: list[tuple[str, str]] = []
+
+    for art in sorted(articles, key=lambda a: ((a.get("title") or "").lower(), a["id"])):
+        title = (art.get("title") or "").strip()
+        template = art.get("templateType") or "?"
+        if art["id"] in ADOPTED:
+            skipped.append((title or art["id"], "already adopted at " + ADOPTED[art["id"]]))
+            continue
+        if template in SKIP_TEMPLATES:
+            skipped.append((title or art["id"], "World Anvil onboarding article"))
+            continue
+        if not title:
+            skipped.append((art["id"], "untitled " + template + " stub"))
+            continue
+        folder = destination(art)
+        if not folder:
+            skipped.append((title, "no folder mapped for template " + repr(template)))
+            continue
+
+        body: list[tuple[str, str]] = []
+        sidebar: list[tuple[str, str]] = []
+        unknown: set[str] = set()
+        for label, key, section in fields.get(template, []):
+            value = art.get(key)
+            if not isinstance(value, str) or not value.strip():
+                continue
+            unknown |= unknown_tags(value)
+            if is_body(section):
+                body.append((label, value))
+            else:
+                sidebar.append((label, value))
+
+        prose = sum(len(v) for _, v in body)
+        slug = slugify(title)
+        if slug in taken:
+            slug = slug + "-" + template
+        if slug in taken:
+            slug = slug + "-" + art["id"][:6]
+        taken.add(slug)
+
+        plan.append({
+            "id": art["id"],
+            "title": title,
+            "template": template,
+            "folder": folder,
+            "slug": slug,
+            "body": body,
+            "sidebar": sidebar,
+            "prose": prose,
+            "status": "stub" if prose < STUB_THRESHOLD else "canon",
+            "unknown": sorted(unknown),
+            "state": art.get("state"),
+        })
+    return plan, skipped
+
+
+# ---------------------------------------------------------------- writing
+
+def render(item: dict) -> str:
+    lines = [
+        "---",
+        "entity: " + item["slug"],
+        "type: " + item["template"],
+        # The Dark Host spans both eras: it fought the Long War and its
+        # servants are still raiding Meridia a thousand years later.
+        "era: " + ("both" if item["folder"].startswith("starverse/") else "post-fall"),
+        "status: " + item["status"],
+        "wa_id: " + item["id"],
+        "wa_template: " + item["template"],
+        "wa_state: " + str(item["state"]),
+        "---",
+        "",
+        "# " + item["title"] + " — Working Source",
+        "",
+        "Seeded from the World Anvil copy. Section headings below are template fields",
+        "in editor order, so each maps to one field on regeneration.",
+        "",
+        "",
+    ]
+    out = "\n".join(lines)
+    if item["sidebar"]:
+        out += "## Vital Statistics\n\n"
+        for label, value in item["sidebar"]:
+            out += "- **" + label + ":** " + bb_to_md(value) + "\n"
+        out += "\n"
+    for label, value in item["body"]:
+        out += "## " + label + "\n\n" + bb_to_md(value) + "\n\n"
+    return out.rstrip("\n") + "\n"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--only")
+    args = parser.parse_args()
+
+    plan, skipped = build_plan()
+    if args.only:
+        plan = [i for i in plan if i["template"] == args.only]
+
+    by_folder = collections.Counter(i["folder"] for i in plan)
+    print("Planned files by folder:")
+    for folder, total in sorted(by_folder.items()):
+        stubs = sum(1 for i in plan if i["folder"] == folder and i["status"] == "stub")
+        print("  %-26s %4d  (%d stub, %d with content)" % (folder, total, stubs, total - stubs))
+    print("\n%d files planned, %d skipped" % (len(plan), len(skipped)))
+
+    odd = [i for i in plan if i["unknown"]]
+    if odd:
+        print("\n%d article(s) carry markup outside [b] [i] [ul] [li]:" % len(odd))
+        for item in odd:
+            print("  %-30s %s" % (item["slug"], ", ".join(item["unknown"])))
+
+    if skipped:
+        print("\nSkipped:")
+        for title, why in skipped:
+            print("  %-42s %s" % (title[:40], why))
+
+    if not args.write:
+        print("\nDry run. Pass --write to create these files.")
+        return
+
+    written = 0
+    for item in plan:
+        folder = REPO / item["folder"] / item["slug"]
+        canon = folder / "canon.md"
+        if canon.exists():
+            print("  exists, left alone: " + str(canon.relative_to(REPO)))
+            continue
+        folder.mkdir(parents=True, exist_ok=True)
+        canon.write_text(render(item), encoding="utf-8", newline="\n")
+        written += 1
+    print("\nwrote %d canon.md files" % written)
+
+
+if __name__ == "__main__":
+    main()
