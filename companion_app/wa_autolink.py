@@ -48,18 +48,39 @@ SKIP_TITLES = {
 }
 
 
+# Where one title is held by several articles, which kind the prose usually
+# means. Norland is both the nation and its founder, and the nation is referenced
+# far more often. The other reading still has to be linked by hand, which is what
+# the Norland article itself does for the founder.
+PREFERRED = {"norland": "organization"}
+
+
 def build_index() -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
-    """-> ({lowercase title: (title, kind:uuid)}, {lowercase title: article count})."""
-    counts: collections.Counter = collections.Counter()
-    entries: dict[str, tuple[str, str]] = {}
+    """-> ({lowercase title: (title, kind:uuid)}, {lowercase title: article count}).
+
+    A title with a PREFERRED kind resolves to that article and counts as one, so
+    it links like any unambiguous name.
+    """
+    candidates: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
     for path in sorted(CACHE.glob("*.json")):
         article = json.loads(path.read_text(encoding="utf-8"))
         title = (article.get("title") or "").strip()
         kind = article.get("templateType") or ""
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
-        counts[title.lower()] += 1
-        entries[title.lower()] = (title, f"{kind}:{article['id']}")
+        candidates[title.lower()].append((title, kind, article["id"]))
+
+    counts: collections.Counter = collections.Counter()
+    entries: dict[str, tuple[str, str]] = {}
+    for lowered, found in candidates.items():
+        preferred = PREFERRED.get(lowered)
+        if preferred and len(found) > 1:
+            picked = [c for c in found if c[1] == preferred]
+            if len(picked) == 1:
+                found = picked
+        counts[lowered] = len(found)
+        title, kind, article_id = found[0]
+        entries[lowered] = (title, f"{kind}:{article_id}")
     return entries, counts
 
 
