@@ -277,6 +277,25 @@ entries placed on it render month names is untested, since it is empty.
 
 This also explains the `/eras` 404: eras belong to the newer system.
 
+**The chronology is imported.** All 104 entries are live on History (Timeline
+View), created 14 September 2026. Confirmed: 107 entries on the site against 3
+pre-existing, no duplicate ids, and a spot check of four against the source
+matches on title, year, month, day and significance.
+
+Settled in the process:
+
+- `month` counts from one. Month 1 renders as Primo once a calendar is linked.
+- `significance` is an integer indexed from the top of the editor's list, 0
+  Milestone/Era Changing through 5 Not significant.
+- A timeline switched from `legacy` to `horae` changes nothing in the API
+  contract for a historical entry: same date fields, same `timelines` linkage,
+  no calendar reference on the entry itself. `/eras` 404s under both.
+- Linking a calendar to the timeline is what makes month names render. Once
+  linked, the timeline object carries `calendar: {"id": 100517, ...}`.
+- World Anvil's public pages sit behind Cloudflare and return 403 to a plain
+  request, so rendering cannot be checked from here. Anything that depends on
+  how a page looks needs the author to look at it.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form
