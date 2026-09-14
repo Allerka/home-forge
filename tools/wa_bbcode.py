@@ -28,7 +28,9 @@ import sys
 from collections import OrderedDict
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-REF_MARKER = "# Reference Only (not published)"
+# Footnotes and Author Notes are both WA fields and both sit below the rule.
+# Footnotes publishes; Author Notes does not display publicly.
+REF_MARKER = "# Footer Fields"
 REF_SEPARATOR = "---\n\n" + REF_MARKER
 NON_FIELD = ("Vital Statistics", "Supplementary Detail")
 
@@ -288,7 +290,7 @@ def changed_fields(old_text, new_text):
     names = list(OrderedDict.fromkeys(list(old) + list(new)))
     changed = [n for n in names if old.get(n) != new.get(n)]
     if old_ref != new_ref:
-        changed.append("(reference section, not published)")
+        changed.append("(footer fields)")
     return changed
 
 
