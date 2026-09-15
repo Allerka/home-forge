@@ -177,7 +177,7 @@ export function renameEntity(
 
 export function listCategories() {
   return json<{
-    categories: { id: string; title: string }[];
+    categories: { id: string; title: string; path: string; articles: number }[];
     eras: string[];
     statuses: string[];
     editable: string[];

@@ -397,15 +397,41 @@ STATUSES = ("canon", "derived", "frozen", "draft", "stub")
 
 
 def categories() -> list[dict]:
-    """The world's article categories, from the discovery capture."""
-    path = APP / "schemas" / "_timelines.json"
-    if not path.is_file():
-        return []
+    """The world's article categories, as full paths.
+
+    World Anvil categories nest, and two can share a title: `Cities` sits under
+    both Westland and Eastland. A bare title cannot tell those apart, so each is
+    given its path — `Locations / Westland / Cities` — which is unique whatever
+    the author names them.
+    """
     import json
-    data = json.loads(path.read_text(encoding="utf-8"))
+    detailed = APP / "schemas" / "_categories.json"
+    if detailed.is_file():
+        rows = json.loads(detailed.read_text(encoding="utf-8"))
+
+        def path_of(cid: str, seen: tuple[str, ...] = ()) -> str:
+            row = rows.get(cid)
+            if row is None or cid in seen:
+                return ""
+            parent = row.get("parent")
+            above = path_of(parent, seen + (cid,)) if parent else ""
+            return f"{above} / {row['title']}" if above else row["title"]
+
+        return sorted(
+            ({"id": cid, "title": row["title"], "path": path_of(cid),
+              "articles": row.get("articles", 0)} for cid, row in rows.items()),
+            key=lambda c: c["path"].lower(),
+        )
+
+    flat = APP / "schemas" / "_timelines.json"
+    if not flat.is_file():
+        return []
+    data = json.loads(flat.read_text(encoding="utf-8"))
     return sorted(
-        ({"id": c["id"], "title": c.get("title") or ""} for c in data.get("categories", [])),
-        key=lambda c: c["title"].lower(),
+        ({"id": c["id"], "title": c.get("title") or "",
+          "path": c.get("title") or "", "articles": 0}
+         for c in data.get("categories", [])),
+        key=lambda c: c["path"].lower(),
     )
 
 

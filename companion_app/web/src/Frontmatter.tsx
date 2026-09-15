@@ -3,7 +3,7 @@ import type { Detail } from "./api";
 import { listCategories, saveFrontmatter } from "./api";
 
 type Options = {
-  categories: { id: string; title: string }[];
+  categories: { id: string; title: string; path: string; articles: number }[];
   eras: string[];
   statuses: string[];
 };
@@ -123,14 +123,14 @@ export default function Frontmatter({
           >
             <option value="">(none)</option>
             {(options?.categories ?? []).map((c) => (
-              <option key={c.id} value={c.title}>
-                {c.title}
+              <option key={c.id} value={c.path}>
+                {c.path}
               </option>
             ))}
             {current.wa_category &&
-              !(options?.categories ?? []).some((c) => c.title === current.wa_category) && (
+              !(options?.categories ?? []).some((c) => c.path === current.wa_category) && (
                 <option value={current.wa_category}>
-                  {current.wa_category} (no such category on World Anvil)
+                  {current.wa_category} (not a category path on World Anvil)
                 </option>
               )}
           </select>

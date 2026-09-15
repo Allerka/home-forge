@@ -93,11 +93,19 @@ def refetch() -> int:
 
 
 def live_category(wa_id: str) -> str | None:
+    """The article's category as a full path.
+
+    Two categories can share a title, so the path is what identifies one.
+    """
     path = CACHE / f"{wa_id}.json"
     if not path.is_file():
         return None
     value = json.loads(path.read_text(encoding="utf-8")).get("category")
-    return (value or {}).get("title") if isinstance(value, dict) else None
+    if not isinstance(value, dict):
+        return None
+    by_id = {c["id"]: c for c in entities.categories()}
+    found = by_id.get(value.get("id"))
+    return found["path"] if found else value.get("title")
 
 
 def report() -> dict:
