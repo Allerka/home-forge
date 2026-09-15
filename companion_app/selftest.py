@@ -671,6 +671,25 @@ def creating_and_filing_hold() -> None:
     check("a key that is absent reads as nothing",
           wa_create.frontmatter_value(canon, "not_a_key") is None)
 
+    # A create names its template in a case-sensitive string the API rejects if
+    # it is wrong. Every article on the site reports the value it was made with,
+    # so the mapping is checkable for each template in use without creating one.
+    import json
+    reported = {}
+    for cached in (HERE / "schemas" / "articles").glob("*.json"):
+        try:
+            value = json.loads(cached.read_text(encoding="utf-8")).get("templateType")
+        except (OSError, json.JSONDecodeError):
+            continue
+        if value:
+            reported.setdefault(value.lower(), value)
+    wrong = [f"{name}: sends {wa_templates.create_type(name)!r}, site says {reported[name.lower()]!r}"
+             for name in wa_templates.registry()
+             if name.lower() in reported
+             and wa_templates.create_type(name) != reported[name.lower()]]
+    check(f"the create value matches the site for {len(reported)} templates",
+          not wrong, "; ".join(wrong[:3]))
+
     payload = wa_create.build_payload(entities.find("bastion-wars"),
                                       "502ff6e8-1055-4223-bf20-6cff5e2d49db")
     check("a create names its world and template",

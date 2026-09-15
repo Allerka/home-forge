@@ -412,16 +412,21 @@ The five gaps this section previously listed are closed:
   `shenda-o` is a stub. Compiling the prose into Organization fields is the
   author's work; the duplicates can be removed once it is done. selftest names
   both until then.
-- **The chronology is not in the editor.** All 104 entries pushed through the
-  import script and are live, but there is no interface for them, so adding an
-  event or correcting one means the script or the World Anvil timeline view.
-- **Creating through the API is barely exercised.** `wa_create` works for the
-  Conflict template, which is how the Bastion Wars article exists. Nothing has
-  needed it since, and `templateType` is confirmed only for `militaryConflict`,
-  so the first create of each of the other twelve is unverified.
-- **Eight drop-down lists are uncaptured.** They belong to condition, document,
-  material and profession, which have no article in this world and therefore no
-  editor page to read a list from. An uncaptured list warns rather than blocks.
+- **Creating has only been run for one template.** `wa_create` made the Bastion
+  Wars article and nothing has needed it since, so the call itself is exercised
+  once. The `templateType` it sends is no longer the risk: every article on the
+  site reports the value it was made with, and that agrees with `create_type()`
+  for all thirteen templates in use, with no mismatches. The thirteen that
+  disagree with nothing — condition, document, generic, item, law, material,
+  myth, plot, profession, prose, report, spell, technology — have no article on
+  the site and no entity in the corpus, so their value is unverified and
+  unneeded until one is written.
+- **Eight drop-down lists are uncaptured**, for the same reason and the same
+  templates: condition, document, material and profession have no article in
+  this world and therefore no editor page to read a list from. Writing the first
+  article of one of those templates settles both questions at once — the create
+  value it reports back, and the editor page its lists can be read from. An
+  uncaptured list warns rather than blocks in the meantime.
 - **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
   from the other collection endpoints and the correct call is not known.
 - **Rows wanting an article nobody has written.** Norland's Official Languages
@@ -431,6 +436,9 @@ The five gaps this section previously listed are closed:
 
 ## 13. Closed
 
+- **The chronology is in the editor**, parsed from the markdown that owns the
+  dates. 106 entries, all live, none unpushed, and a live entry can be sent
+  again rather than only created.
 - **Sidebar publishing is complete.** Text and drop-down values, single links,
   multi-value links, article types, categories, and the open-ended panel all
   push and are verified on read-back. 382 text rows and 10 links across the
