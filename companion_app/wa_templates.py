@@ -244,6 +244,24 @@ def sidebar_links(template: str) -> dict[str, Field]:
             if f.kind in ("link", "multi") and _own_field(f)}
 
 
+# Header fields this tool will not write, whatever a row says. `title` is the
+# article's name and belongs to renaming, `icon` is a picker rather than text,
+# and `seeded` is Storyteller Seeds, which is author-only.
+HEADER_NOT_PUBLISHED = frozenset({"title", "icon", "seeded"})
+
+
+def publishable_header(template: str) -> dict[str, str]:
+    """Label to key for the short header values a Vital Statistics row can fill.
+
+    The Character naming widgets live here rather than in the body — Honorific,
+    Given Name, Family Name, Maiden Name and the rest — along with
+    Pronunciation, Subheading and Credits. All are carried as plain strings,
+    checked against every article the world holds.
+    """
+    return {f.label: f.key for f in fields(template, "header")
+            if f.key not in HEADER_NOT_PUBLISHED}
+
+
 def publishable(template: str) -> dict[str, str]:
     """Label to key for everything that gets pasted or pushed.
 

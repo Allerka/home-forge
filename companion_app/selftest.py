@@ -163,7 +163,8 @@ def sidebar_kinds_hold() -> None:
         except (OSError, json.JSONDecodeError):
             continue
         template = article.get("templateType") or ""
-        for field in wa_templates.fields(template, "sidebar"):
+        for field in (wa_templates.fields(template, "sidebar")
+                      + wa_templates.fields(template, "header")):
             value = article.get(field.key)
             if isinstance(value, dict):
                 as_object.add((template, field.key))
@@ -173,7 +174,9 @@ def sidebar_kinds_hold() -> None:
     sent_as_text = {
         (template, key)
         for template in wa_templates.registry()
-        for key in wa_templates.publishable_sidebar(template).values()
+        for source in (wa_templates.publishable_sidebar,
+                       wa_templates.publishable_header)
+        for key in source(template).values()
     }
     would_flatten = sorted(f"{t}.{k}" for t, k in sent_as_text & as_object)
     check("no field sent as text carries a link on the site", not would_flatten,

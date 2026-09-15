@@ -151,7 +151,11 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
     """
     import wa_sidebar
 
-    textual = wa_templates.publishable_sidebar(template)
+    # The Character naming fields sit in the header rather than the sidebar, but
+    # a Vital Statistics row is where an author writes them, so they are matched
+    # from the same block.
+    textual = {**wa_templates.publishable_header(template),
+               **wa_templates.publishable_sidebar(template)}
     linkable = wa_templates.sidebar_links(template)
     choices = {f.key: f for f in wa_templates.fields(template, "sidebar") if f.is_choice}
 
