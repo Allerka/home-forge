@@ -70,8 +70,20 @@ export type PublishStatus = {
   changed?: { key: string; local: number; remote: number }[];
   unchanged?: number;
   conflict?: { cached: string; live: string } | null;
+  sidebarLinks?: {
+    label: string;
+    key: string;
+    value: string;
+    wants: string;
+    multi: boolean;
+    target?: { id: string; title: string };
+    problem?: string;
+    live?: string | null;
+    differs?: boolean;
+  }[];
   sidebarLinkFields?: string[];
   sidebarUnknown?: string[];
+  sidebarWarnings?: { label: string; key: string; value: string; note: string }[];
   pushed?: string[];
   failed?: string[];
   verified?: boolean;

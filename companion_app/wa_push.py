@@ -116,30 +116,75 @@ def sidebar_values(canon_path: pathlib.Path,
     wrote before this world was on World Anvil, and where it belongs is theirs
     to decide.
     """
-    canon = canon_path.read_text(encoding="utf-8")
-    textual = wa_templates.publishable_sidebar(template)
-    every = {f.label: f.key for f in wa_templates.fields(template, "sidebar")}
-    rows = W.split_sections(canon).get("Vital Statistics", "")
+    plan = sidebar_plan(canon_path, template)
+    return (plan["text"], [row["label"] for row in plan["links"]], plan["unknown"])
 
-    found: dict[str, str] = {}
-    link_fields: list[str] = []
-    unknown: list[str] = []
+
+def sidebar_rows(canon_path: pathlib.Path) -> list[tuple[str, str]]:
+    """The Vital Statistics block as label/value pairs, in file order."""
+    rows = W.split_sections(canon_path.read_text(encoding="utf-8")).get("Vital Statistics", "")
+    out = []
     for line in rows.split("\n"):
         line = line.strip()
         if not line.startswith("- **") or ":**" not in line:
             continue
         label, _, value = line[4:].partition(":**")
-        label, value = label.strip(), value.strip()
-        if not value:
-            continue
+        if value.strip():
+            out.append((label.strip(), value.strip()))
+    return out
+
+
+def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
+    """What the Vital Statistics block holds, sorted by what can be done with it.
+
+    The three outcomes are different problems. A value whose label names a text
+    or drop-down field can be published as it stands. One naming a link field
+    has to be resolved to an article id first, and each such row carries either
+    the link it resolved to or the reason it did not. One naming nothing at all
+    is a label the author wrote before this world was on World Anvil, and where
+    it belongs is theirs to decide.
+
+    `text` is ready to send as it stands, `links` carry either the article they
+    resolved to or the reason they did not, `unknown` names nothing this tool
+    can fill, and `warnings` flag a drop-down value the rest of the world does
+    not use — World Anvil stores those unchecked, so nothing else catches a typo.
+    """
+    import wa_sidebar
+
+    textual = wa_templates.publishable_sidebar(template)
+    linkable = wa_templates.sidebar_links(template)
+    choices = {f.key: f for f in wa_templates.fields(template, "sidebar") if f.is_choice}
+
+    found: dict[str, str] = {}
+    links: list[dict] = []
+    unknown: list[str] = []
+    warnings: list[dict] = []
+    for label, value in sidebar_rows(canon_path):
         key = _match_key(label, textual)
         if key:
             found[key] = W.md_to_bb(value)
-        elif _match_key(label, every):
-            link_fields.append(label)
-        else:
-            unknown.append(label)
-    return found, link_fields, unknown
+            if key in choices:
+                note = wa_sidebar.unusual_choice(key, value)
+                if note:
+                    warnings.append({"label": label, "key": key,
+                                     "value": value, "note": note})
+            continue
+        link_label = _match_key(label, {k: k for k in linkable})
+        if link_label:
+            field = linkable[link_label]
+            row = {"label": label, "key": field.key, "value": value,
+                   "wants": field.link_class, "multi": field.is_multi}
+            try:
+                row["target"] = wa_sidebar.resolve(field, value)
+            except wa_sidebar.Unresolved as exc:
+                row["problem"] = str(exc)
+            links.append(row)
+            continue
+        # Either a field this tool cannot fill — an image, a panel slot — or a
+        # label naming nothing in the template at all. Both are the author's.
+        unknown.append(label)
+    return {"text": found, "links": links, "unknown": unknown,
+            "warnings": warnings}
 
 
 def local_fields(canon_path: pathlib.Path) -> dict[str, str]:

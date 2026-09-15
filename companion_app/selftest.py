@@ -145,6 +145,50 @@ def saving_is_lossless() -> None:
           ", ".join(sidebar_fails[:5]))
 
 
+def sidebar_kinds_hold() -> None:
+    """The classification a push relies on, checked against the live cache.
+
+    Sending a string to a field that carries a linked object would replace a
+    working link with text. The cache says which keys carry which, so the
+    registry's view of them is checkable rather than assumed.
+    """
+    print("\nsidebar field kinds")
+    import json
+
+    cache = HERE / "schemas" / "articles"
+    as_object, as_string = set(), set()
+    for path in cache.glob("*.json"):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        template = article.get("templateType") or ""
+        for field in wa_templates.fields(template, "sidebar"):
+            value = article.get(field.key)
+            if isinstance(value, dict):
+                as_object.add((template, field.key))
+            elif isinstance(value, str) and value.strip():
+                as_string.add((template, field.key))
+
+    sent_as_text = {
+        (template, key)
+        for template in wa_templates.registry()
+        for key in wa_templates.publishable_sidebar(template).values()
+    }
+    would_flatten = sorted(f"{t}.{k}" for t, k in sent_as_text & as_object)
+    check("no field sent as text carries a link on the site", not would_flatten,
+          ", ".join(would_flatten[:5]))
+
+    linked = {
+        (template, f.key)
+        for template in wa_templates.registry()
+        for f in wa_templates.fields(template, "sidebar") if f.kind in ("link", "multi")
+    }
+    would_object = sorted(f"{t}.{k}" for t, k in linked & as_string)
+    check("no field sent as a link holds plain text on the site", not would_object,
+          ", ".join(would_object[:5]))
+
+
 def derived_copies_match() -> None:
     print("\nderived copies")
     import subprocess
@@ -163,6 +207,7 @@ def main() -> int:
     line_endings_are_uniform()
     every_entity_resolves()
     saving_is_lossless()
+    sidebar_kinds_hold()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))

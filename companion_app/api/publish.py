@@ -74,7 +74,14 @@ def status(slug: str) -> dict:
         if push.normalise(value) != push.normalise(live.get(key) or "")
     ]
     template = entities.summarise(path).template
-    _, link_fields, unknown = push.sidebar_values(path, template)
+    sidebar = push.sidebar_plan(path, template)
+    links, unknown = sidebar["links"], sidebar["unknown"]
+    for row in links:
+        live_value = live.get(row["key"])
+        row["live"] = live_value.get("title") if isinstance(live_value, dict) else None
+        row["differs"] = bool(row.get("target")) and (
+            not isinstance(live_value, dict)
+            or live_value.get("id") != row["target"]["id"])
 
     return {
         "slug": slug,
@@ -85,10 +92,15 @@ def status(slug: str) -> dict:
         "changed": changed,
         "unchanged": len(mine) - len(changed),
         "conflict": conflict,
-        # Vital Statistics rows that cannot be published, and why. Link fields
-        # want an article id; the rest name nothing World Anvil has.
-        "sidebarLinkFields": link_fields,
+        # Vital Statistics rows naming another article, each carrying either
+        # the link it resolved to or the reason it did not. The unknown ones
+        # name nothing World Anvil has.
+        "sidebarLinks": links,
+        "sidebarLinkFields": [row["label"] for row in links if not row.get("target")],
         "sidebarUnknown": unknown,
+        # Drop-down values nothing else in the world uses. World Anvil stores
+        # these unchecked, so a read-back cannot tell a typo from a new option.
+        "sidebarWarnings": sidebar["warnings"],
     }
 
 
@@ -103,13 +115,16 @@ def push(slug: str) -> dict:
             f"(cached {plan['conflict']['cached']}, live {plan['conflict']['live']}). "
             "Re-read it before pushing."
         )
-    if not plan["changed"]:
+    moving = [row for row in plan["sidebarLinks"] if row.get("differs")]
+    if not plan["changed"] and not moving:
         return {**plan, "pushed": [], "verified": True}
 
     module = _push_module()
     path = entities.find(slug)
     mine = module.local_fields(path)
     payload = {row["key"]: mine[row["key"]] for row in plan["changed"]}
+    # A link field takes the article's id, the same shape as a category.
+    payload.update({row["key"]: {"id": row["target"]["id"]} for row in moving})
 
     try:
         module.patch(plan["wa_id"], payload)
@@ -117,10 +132,18 @@ def push(slug: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         raise PublishError(f"the push failed: {exc}") from exc
 
-    failed = [k for k, v in payload.items()
-              if module.normalise(after.get(k) or "") != module.normalise(v)]
+    failed = []
+    for key, value in payload.items():
+        landed = after.get(key)
+        if isinstance(value, dict):
+            if not isinstance(landed, dict) or landed.get("id") != value["id"]:
+                failed.append(key)
+        elif module.normalise(landed or "") != module.normalise(value):
+            failed.append(key)
     (module.CACHE / f"{plan['wa_id']}.json").write_text(
         json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
+    import wa_sidebar
+    wa_sidebar.forget()
 
     record(slug)
     return {**plan, "pushed": sorted(payload), "failed": failed,

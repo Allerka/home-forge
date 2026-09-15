@@ -47,7 +47,17 @@ SECTION_ALIASES = {
 # Input kinds that hold text a person types. Everything else on a sidebar is a
 # link field wanting an article id, an image, or a drop-down whose accepted
 # values have not been captured, and none of those can take prose.
-TEXT_INPUTS = frozenset({"input", "textarea", "number", ""})
+TEXT_INPUTS = frozenset({"input", "textarea", "number", "date", ""})
+
+# A drop-down in the editor, but the API carries the chosen option as a plain
+# string: economicsystem holds "Mixed economy", veterancy holds "Veteran".
+# Confirmed against every choicesList key the world uses.
+CHOICE_INPUTS = frozenset({"choiceslist"})
+
+# `search → Location` names the class of article the field points at. The API
+# carries one as a linked object, `{"id": ...}`, and several as a list of them.
+LINK_PREFIX = "search →"
+MULTI_MARK = "(multi)"
 
 
 @dataclass(frozen=True)
@@ -60,6 +70,42 @@ class Field:
     @property
     def holds_text(self) -> bool:
         return self.input.lower() in TEXT_INPUTS
+
+    @property
+    def is_choice(self) -> bool:
+        return self.input.lower() in CHOICE_INPUTS
+
+    @property
+    def link_class(self) -> str:
+        """The class of article this field points at, empty if it points at none.
+
+        `typeSearch` is the template's own Type field, which points at a World
+        Anvil taxonomy rather than at an article.
+        """
+        if self.input.lower() == "typesearch":
+            return "Type"
+        if not self.input.startswith(LINK_PREFIX):
+            return ""
+        return self.input[len(LINK_PREFIX):].replace(MULTI_MARK, "").strip()
+
+    @property
+    def is_multi(self) -> bool:
+        return MULTI_MARK in self.input
+
+    @property
+    def kind(self) -> str:
+        """How a value for this field has to be sent: text, choice, link, multi.
+
+        Anything else is `other` — an image, a placeholder, a divider — and is
+        not something a Vital Statistics row can fill.
+        """
+        if self.holds_text:
+            return "text"
+        if self.is_choice:
+            return "choice"
+        if self.link_class:
+            return "multi" if self.is_multi else "link"
+        return "other"
 
 
 def _normalise(section: str) -> str:
@@ -175,16 +221,27 @@ def create_type(template: str) -> str:
     return name[0].lower() + name[1:]
 
 
-def publishable_sidebar(template: str) -> dict[str, str]:
-    """Label to key for the sidebar fields that hold typed text.
+def _own_field(f: Field) -> bool:
+    """False for the panel and layout slots, which hold no short value."""
+    return not f.key.startswith(("sidepanel", "sidebar"))
 
-    Link fields are left out. World Anvil returns them as lists of article
-    objects, and writing a string into one would either be refused or would
-    replace a working link with text that only looks like one.
+
+def publishable_sidebar(template: str) -> dict[str, str]:
+    """Label to key for the sidebar fields whose value goes over as a string.
+
+    Typed text and drop-downs both qualify: the editor picks a drop-down from
+    a list, but the API carries the chosen option as a plain string. Link
+    fields are left out, because those want an article id and a title string
+    would replace a working link with text that only looks like one.
     """
     return {f.label: f.key for f in fields(template, "sidebar")
-            if f.holds_text and not f.key.startswith("sidepanel")
-            and not f.key.startswith("sidebar")}
+            if f.kind in ("text", "choice") and _own_field(f)}
+
+
+def sidebar_links(template: str) -> dict[str, Field]:
+    """Label to field for the sidebar fields that point at another article."""
+    return {f.label: f for f in fields(template, "sidebar")
+            if f.kind in ("link", "multi") and _own_field(f)}
 
 
 def publishable(template: str) -> dict[str, str]:

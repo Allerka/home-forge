@@ -236,6 +236,18 @@ matches.
 `isDraft` and `isWip` are separate booleans. Of 154 articles, 129 are public,
 25 private, 96 draft and 150 WIP.
 
+**Sidebar link fields take the same shape as a category**: `PATCH /article` with
+`{"parent": {"id": "<article uuid>"}}`, confirmed by moving Rivermouth's Location
+Under and reading it back. The class named in the editor covers a family rather
+than one class — a `search → Location` field holds Settlement and Landmark
+articles as well as Location ones, which is how Eastmarch's Capital holds Ironhold.
+Every other class in the world matches its name exactly across all 154 articles.
+
+**A `choicesList` field is a plain string on the wire**, not a linked object:
+`economicsystem` holds "Mixed economy", `veterancy` holds "Veteran". World Anvil
+does not check the value against the drop-down's own list, so whatever is sent
+is stored and shown in the editor as an option that does not exist.
+
 **`category` is a linked object** on the payload rather than a separate call.
 Writing it takes the same shape: `PATCH /article?id={id}` with
 `{"category": {"id": "<category uuid>"}}`, confirmed by moving an article and
@@ -363,10 +375,21 @@ The five gaps this section previously listed are closed:
   template, which is how the Bastion Wars article exists. The endpoint is wired
   but no entity has needed it since, and the only two candidates are the pair
   above.
-- **Sidebar values do not publish.** They are edited and saved to canon, but
-  pushing sends body and footer fields only. The World Anvil sidebar fields are
-  mostly link fields expecting article ids rather than text, so writing them
-  needs its own mapping.
+- **Multi-value sidebar fields do not publish.** A field taking several
+  articles — Related Ethnicities, Characters in Location, the twenty-odd
+  `(multi)` fields on a Character — is carried as a list of linked objects, and
+  only single links are written. A Vital Statistics row naming one is reported
+  as unsupported rather than dropped. Nothing in the corpus holds one today.
+- **A drop-down value is published unchecked.** World Anvil stores whatever
+  string a PATCH sends into a choicesList field: `veterancy` accepted
+  "Definitely Not A Veterancy Level" and read it back unchanged. A read-back
+  therefore cannot tell a typo from a new option, so the push warns when no
+  other article in the world uses the value and leaves the decision open.
+- **Article types are only settable once used.** The Type field points at a
+  World Anvil taxonomy object rather than an article, and no endpoint for
+  listing those has been found. The ids available are the ones already sitting
+  on an article, so a type nobody has picked yet has to be set in the editor
+  once before this tool can set it.
 **Closed.** Royal births sit at significance 3 across the chronology, about
 twenty entries, and the author has confirmed that level is right. Category
 moves now push from the editor.

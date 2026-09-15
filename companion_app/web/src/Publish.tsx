@@ -73,6 +73,11 @@ export default function Publish({
     }
   }
 
+  // A push sends differing body fields and any sidebar link whose target has
+  // moved, so both count towards whether there is anything to send.
+  const movingLinks = (plan?.sidebarLinks ?? []).filter((r) => r.differs).length;
+  const pending = (plan?.changed?.length ?? 0) + movingLinks;
+
   return (
     <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
       <div className="flex items-center gap-3">
@@ -136,14 +141,20 @@ export default function Publish({
 
       {plan?.tracked && !plan.conflict && (
         <div className="mt-2 text-xs">
-          {plan.changed && plan.changed.length > 0 ? (
+          {pending > 0 ? (
             <>
               <p className="mb-1 text-slate-700">
-                {plan.changed.length} field
-                {plan.changed.length === 1 ? "" : "s"} differ, {plan.unchanged} match:
+                {plan.changed!.length > 0
+                  ? `${plan.changed!.length} field${plan.changed!.length === 1 ? "" : "s"} differ, ${plan.unchanged} match`
+                  : `Every field matches the live article`}
+                {movingLinks > 0 &&
+                  `${plan.changed!.length > 0 ? ", and " : ", but "}${movingLinks} sidebar link${
+                    movingLinks === 1 ? "" : "s"
+                  } would change`}
+                {plan.changed!.length > 0 ? ":" : "."}
               </p>
               <ul className="mb-2 space-y-0.5 font-mono text-[11px] text-slate-600">
-                {plan.changed.map((c) => (
+                {plan.changed!.map((c) => (
                   <li key={c.key}>
                     {c.key} · live {c.remote} → local {c.local} chars
                   </li>
@@ -154,7 +165,7 @@ export default function Publish({
                 disabled={busy}
                 className="rounded bg-amber-700 px-3 py-1 font-medium text-white disabled:opacity-50"
               >
-                {busy ? "Pushing…" : `Push ${plan.changed.length} field${plan.changed.length === 1 ? "" : "s"}`}
+                {busy ? "Pushing…" : `Push ${pending} change${pending === 1 ? "" : "s"}`}
               </button>
             </>
           ) : (
@@ -165,24 +176,51 @@ export default function Publish({
         </div>
       )}
 
-      {plan?.tracked &&
-        ((plan.sidebarLinkFields?.length ?? 0) > 0 ||
-          (plan.sidebarUnknown?.length ?? 0) > 0) && (
-          <div className="mt-2 text-[11px] text-slate-500">
-            {(plan.sidebarLinkFields?.length ?? 0) > 0 && (
-              <p>
-                Sidebar rows World Anvil links by article rather than text, so
-                they are not sent: {plan.sidebarLinkFields!.join(", ")}
-              </p>
-            )}
-            {(plan.sidebarUnknown?.length ?? 0) > 0 && (
-              <p>
-                Sidebar rows naming no World Anvil field:{" "}
-                {plan.sidebarUnknown!.join(", ")}
-              </p>
-            )}
-          </div>
-        )}
+      {plan?.tracked && (plan.sidebarLinks?.length ?? 0) > 0 && (
+        <div className="mt-2 space-y-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Sidebar rows linking to another article
+          </p>
+          {plan.sidebarLinks!.map((row) => (
+            <div key={row.label} className="flex items-baseline gap-2 text-[11px]">
+              <span className="w-40 shrink-0 truncate text-slate-500">{row.label}</span>
+              <span className="font-medium text-slate-700">{row.value}</span>
+              {row.target ? (
+                row.differs ? (
+                  <span className="text-amber-700">
+                    → links to {row.target.title}
+                    {row.live ? `, replacing ${row.live}` : ", currently empty"}
+                  </span>
+                ) : (
+                  <span className="text-slate-400">· already linked</span>
+                )
+              ) : (
+                <span className="text-slate-500">· {row.problem}</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {plan?.tracked && (plan.sidebarWarnings?.length ?? 0) > 0 && (
+        <div className="mt-2 space-y-1">
+          {plan.sidebarWarnings!.map((w) => (
+            <p
+              key={w.label}
+              className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900"
+            >
+              <strong>{w.label}:</strong> {w.note}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {plan?.tracked && (plan.sidebarUnknown?.length ?? 0) > 0 && (
+        <p className="mt-2 text-[11px] text-slate-500">
+          Sidebar rows naming no World Anvil field:{" "}
+          {plan.sidebarUnknown!.join(", ")}
+        </p>
+      )}
 
       {done && (
         <p className="mt-2 text-xs text-emerald-800">
