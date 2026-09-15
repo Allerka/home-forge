@@ -162,12 +162,16 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
     for label, value in sidebar_rows(canon_path):
         key = _match_key(label, textual)
         if key:
-            found[key] = W.md_to_bb(value)
             if key in choices:
-                note = wa_sidebar.unusual_choice(key, value)
+                severity, note = wa_sidebar.choice_problem(template, key, value)
                 if note:
-                    warnings.append({"label": label, "key": key,
-                                     "value": value, "note": note})
+                    warnings.append({"label": label, "key": key, "value": value,
+                                     "note": note, "severity": severity})
+                # A refused value is left out of `text` entirely, so no caller
+                # can send it by reaching past the warning.
+                if severity == "refuse":
+                    continue
+            found[key] = W.md_to_bb(value)
             continue
         link_label = _match_key(label, {k: k for k in linkable})
         if link_label:

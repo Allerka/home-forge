@@ -380,11 +380,18 @@ The five gaps this section previously listed are closed:
   `(multi)` fields on a Character — is carried as a list of linked objects, and
   only single links are written. A Vital Statistics row naming one is reported
   as unsupported rather than dropped. Nothing in the corpus holds one today.
-- **A drop-down value is published unchecked.** World Anvil stores whatever
-  string a PATCH sends into a choicesList field: `veterancy` accepted
-  "Definitely Not A Veterancy Level" and read it back unchanged. A read-back
-  therefore cannot tell a typo from a new option, so the push warns when no
-  other article in the world uses the value and leaves the decision open.
+- **Drop-down options have to be captured by hand.** World Anvil stores
+  whatever string a PATCH sends into a choicesList field: `veterancy` accepted
+  "Definitely Not A Veterancy Level" and read it back unchanged. No endpoint
+  gives up the options either — `/templates`, `/choices`, `/world/choices`,
+  `/world/organizationtypes` and the rest all 404, and a granularity-3 article
+  carries no field metadata. `schemas/_choices.json` therefore holds the list
+  per template and field, and the editor is the only place to read one from.
+  An entry marked `complete` is enforced: a value outside it is refused and
+  never sent. One that is not is a partial list, seeded from values already on
+  the site — known-good, since the author picked them from the drop-down — and
+  an unrecognised value only warns. 11 fields across the four templates in use
+  are still partial.
 - **Article types are only settable once used.** The Type field points at a
   World Anvil taxonomy object rather than an article, and no endpoint for
   listing those has been found. The ids available are the ones already sitting

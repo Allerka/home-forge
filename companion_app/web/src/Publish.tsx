@@ -207,9 +207,14 @@ export default function Publish({
           {plan.sidebarWarnings!.map((w) => (
             <p
               key={w.label}
-              className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900"
+              className={`rounded border p-2 text-[11px] ${
+                w.severity === "refuse"
+                  ? "border-red-300 bg-red-50 text-red-900"
+                  : "border-amber-300 bg-amber-50 text-amber-900"
+              }`}
             >
-              <strong>{w.label}:</strong> {w.note}
+              <strong>{w.label}</strong>
+              {w.severity === "refuse" && " — not sent"}: {w.note}
             </p>
           ))}
         </div>

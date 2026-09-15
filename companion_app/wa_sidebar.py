@@ -89,40 +89,58 @@ def _index() -> dict[tuple[str, str], list[dict]]:
 def forget() -> None:
     """Drop the cached lookups, so a freshly fetched article is seen."""
     _index.cache_clear()
-    _choices.cache_clear()
+    _choice_lists.cache_clear()
+
+
+CHOICES = HERE / "schemas" / "_choices.json"
 
 
 @functools.lru_cache(maxsize=1)
-def _choices() -> dict[str, set[str]]:
-    """The values each drop-down field already carries somewhere in the world.
+def _choice_lists() -> dict[str, dict]:
+    """The options each drop-down offers, as captured from the editor.
 
-    World Anvil does not validate these. A PATCH sending `veterancy` a string
-    that is on no drop-down list is stored as sent and shows up in the editor
-    as an option that does not exist, so a read-back cannot catch a typo. The
-    values other articles use are the only list available to check against.
+    World Anvil does not check these itself. A PATCH sending `veterancy` a
+    string that is on no drop-down list is stored as sent and shows up in the
+    editor as an option that does not exist, so a read-back cannot catch a
+    typo. No endpoint lists the options either — every plausible path 404s and
+    a granularity-3 article carries no field metadata — so the list has to be
+    captured from the editor by hand.
+
+    An entry marked `complete` is the whole list, and a value outside it is
+    refused. One that is not is a partial list seeded from values already on
+    the site, which are known-good because the author picked them from the
+    drop-down, and an unrecognised value only earns a warning.
     """
-    seen: dict[str, set[str]] = {}
-    for path in CACHE.glob("*.json"):
-        try:
-            article = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        template = article.get("templateType") or ""
-        for field in wa_templates.fields(template, "sidebar"):
-            value = article.get(field.key)
-            if field.is_choice and isinstance(value, str) and value.strip():
-                seen.setdefault(field.key, set()).add(value.strip())
-    return seen
+    if not CHOICES.is_file():
+        return {}
+    try:
+        return json.loads(CHOICES.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
 
 
-def unusual_choice(key: str, value: str) -> str:
-    """A warning when no other article in the world uses this drop-down value."""
-    known = _choices().get(key)
-    if not known or value.strip() in known:
-        return ""
-    return (f"no other article uses {value!r} here. World Anvil stores a "
-            "drop-down value without checking it, so a typo would be published "
-            f"as written. In use elsewhere: {', '.join(sorted(known))}")
+def choice_problem(template: str, key: str, value: str) -> tuple[str, str]:
+    """-> (severity, why) for a drop-down value. Severity is "", warn or refuse.
+
+    Refused values are never sent. World Anvil would take one and store it, so
+    nothing downstream would notice the field now holds something its own
+    editor would never offer.
+    """
+    entry = _choice_lists().get(f"{template}.{key}")
+    if not entry:
+        return "", ""
+    options = entry.get("options") or []
+    if value.strip() in options:
+        return "", ""
+    listed = ", ".join(options) if options else "none captured yet"
+    if entry.get("complete"):
+        return "refuse", (
+            f"{value!r} is not one of the options World Anvil offers here. "
+            f"The field takes: {listed}")
+    return "warn", (
+        f"nothing else in the world uses {value!r} here, and the full list of "
+        "options has not been captured from the editor yet, so this cannot be "
+        f"checked properly. Known to be valid: {listed}")
 
 
 class Unresolved(Exception):
