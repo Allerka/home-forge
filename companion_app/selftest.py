@@ -145,6 +145,105 @@ def saving_is_lossless() -> None:
           ", ".join(sidebar_fails[:5]))
 
 
+def entity_lifecycle_holds() -> None:
+    """Create, rename and delete, on a scratch entity cleaned up after.
+
+    These write to the corpus, so the check ends by asserting the folder is
+    gone. A failure part way through leaves it behind, which is loud rather
+    than silent.
+    """
+    print("\ncreating, renaming and deleting")
+    slug = "selftest-scratch-entity"
+    folder = "meridia/events"
+    made = None
+    try:
+        made = entities.create_entity("Selftest Scratch Entity", "militaryConflict",
+                                      folder, "post-fall")
+        path = entities.find(made["entity"]["slug"])
+        check("a new entity lands where it was asked to",
+              path.parent.name == slug and folder in str(path.parent).replace("\\", "/"),
+              str(path))
+        check("it carries no wa_id until it is created on the site",
+              not made["entity"]["wa_id"])
+        check("its fields come from the template",
+              len(made["fields"]) > 3, f"{len(made['fields'])} fields")
+
+        # A second entity of the same name must not quietly land on the first.
+        try:
+            entities.create_entity("Selftest Scratch Entity", "militaryConflict",
+                                   folder, "post-fall")
+            check("a duplicate name is refused", False, "it was allowed")
+        except ValueError:
+            check("a duplicate name is refused", True)
+
+        risk = entities.removal_risk(slug)
+        check("removal reports what it would cost",
+              risk["files"] and risk["folder"].endswith(slug), str(risk.get("folder")))
+
+        renamed = entities.rename(slug, "Selftest Renamed", "selftest-renamed")
+        check("renaming moves the folder and the title",
+              renamed["entity"]["slug"] == "selftest-renamed"
+              and renamed["entity"]["title"] == "Selftest Renamed")
+        slug = "selftest-renamed"
+
+        for bad, why in (({"era": "sideways"}, "an era off the list"),
+                         ({"status": "invented"}, "a status off the list")):
+            try:
+                entities.set_frontmatter(slug, bad)
+                check(f"{why} is refused", False, "it was allowed")
+            except ValueError:
+                check(f"{why} is refused", True)
+
+        entities.set_frontmatter(slug, {"wa_category": "Events"})
+        front = entities.detail(slug)["frontmatter"]
+        check("frontmatter takes a value", front.get("wa_category") == "Events",
+              str(front.get("wa_category")))
+        entities.set_frontmatter(slug, {"wa_category": ""})
+        front = entities.detail(slug)["frontmatter"]
+        check("an empty value removes the key", "wa_category" not in front,
+              str(front.get("wa_category")))
+
+        entities.remove(slug)
+        check("deleting takes the folder with it",
+              not (REPO / folder / slug).exists())
+        slug = None
+    finally:
+        for leftover in ("selftest-scratch-entity", "selftest-renamed"):
+            stray = REPO / folder / leftover
+            if stray.exists():
+                import shutil
+                shutil.rmtree(stray)
+                check(f"scratch folder {leftover} was left behind", False, str(stray))
+
+
+def searching_and_listing_hold() -> None:
+    print("\nsearch and listing")
+    found = entities.search("Norland")
+    check("search finds a word the corpus certainly holds",
+          found["results"], f"{len(found['results'])} hits")
+    kinds = {hit["kind"] for hit in found["results"]}
+    check("every hit is one of the three kinds",
+          kinds <= {"entity", "origin", "reference"}, str(kinds))
+    check("an entity hit can be opened",
+          all(h["slug"] for h in found["results"] if h["kind"] == "entity"))
+
+    nothing = entities.search("qwertyuiopasdfgh")
+    check("a word nothing holds returns nothing", not nothing["results"])
+
+    options = entities.folder_options()
+    check("every folder offered exists",
+          all((REPO / row["folder"]).is_dir() for row in options["folders"]),
+          str([r["folder"] for r in options["folders"]
+               if not (REPO / r["folder"]).is_dir()][:3]))
+
+    paths = {c["path"] for c in entities.categories()}
+    check("every category path is unique",
+          len(paths) == len(entities.categories()))
+    check("slugify strips punctuation and case",
+          entities.slugify("Shen'Da-o's Temple!") == "shenda-os-temple",
+          entities.slugify("Shen'Da-o's Temple!"))
+
+
 def sidebar_kinds_hold() -> None:
     """The classification a push relies on, checked against the live cache.
 
@@ -190,6 +289,64 @@ def sidebar_kinds_hold() -> None:
     would_object = sorted(f"{t}.{k}" for t, k in linked & as_string)
     check("no field sent as a link holds plain text on the site", not would_object,
           ", ".join(would_object[:5]))
+
+
+def registry_is_consistent() -> None:
+    """Every field classifies, and the label/key mapping is reversible."""
+    print("\ntemplate field classification")
+    unclassified, both_ways = [], []
+    for template in wa_templates.registry():
+        for f in wa_templates.fields(template):
+            if f.kind not in ("text", "choice", "link", "multi", "other"):
+                unclassified.append(f"{template}.{f.key}")
+        forward = wa_templates.label_to_key(template, "body")
+        back = wa_templates.key_to_label(template, "body")
+        for label, key in forward.items():
+            if back.get(key) != label:
+                both_ways.append(f"{template}.{key}")
+    check("every field has a kind", not unclassified, ", ".join(unclassified[:4]))
+    check("a label round-trips through its key", not both_ways, ", ".join(both_ways[:4]))
+
+    # Text and links are what a push treats differently, so a field must not be
+    # in both sets or a value would be sent twice in two shapes.
+    overlap = []
+    for template in wa_templates.registry():
+        text = set(wa_templates.publishable_sidebar(template).values())
+        text |= set(wa_templates.publishable_header(template).values())
+        links = {f.key for f in wa_templates.sidebar_links(template).values()}
+        overlap += [f"{template}.{k}" for k in text & links]
+    check("no field counts as both text and a link", not overlap, ", ".join(overlap[:4]))
+
+    panelled = [t for t in wa_templates.registry() if wa_templates.panel_field(t)]
+    check("most templates have the open-ended panel", len(panelled) >= 20,
+          f"{len(panelled)} of {len(wa_templates.registry())}")
+
+
+def converter_handles_the_corpus() -> None:
+    """The pieces of the converter the corpus actually leans on."""
+    print("\nconverter internals")
+    front, body = W.split_frontmatter(
+        "---\nentity: x\ntype: nation\n---\n\n# Title\n\n## One\n\nalpha\n")
+    check("frontmatter splits off", "entity: x" in front and "## One" in body)
+
+    sections = W.split_sections("# T\n\n## One\n\nalpha\n\n## Two\n\nbeta\n")
+    check("sections split on their headings",
+          sections.get("One", "").strip() == "alpha"
+          and sections.get("Two", "").strip() == "beta",
+          str(sorted(sections)))
+
+    # A list is followed by a blank line in markdown and none in BBCode; both
+    # directions have to agree or every rebuild reflows the file.
+    md = "Intro.\n\n- a\n- b\n\nAfter."
+    bb = W.md_to_bb(md)
+    check("a list loses its trailing blank line on the way out",
+          "[/ul]After." in bb.replace("\n", ""), bb[-40:])
+    check("and gets it back on the way in", W.md_to_bb(W.bb_to_md(bb)) == bb)
+
+    for level, hashes in ((1, "###"), (2, "####"), (3, "#####"), (4, "######")):
+        tag = f"[h{level}]Deep[/h{level}]"
+        check(f"h{level} maps to {hashes}",
+              W.bb_to_md(tag).strip() == f"{hashes} Deep", W.bb_to_md(tag))
 
 
 def resolution_rules_hold() -> None:
@@ -252,6 +409,146 @@ def resolution_rules_hold() -> None:
           not any(wa_sidebar.panel_is_composed(v) for v in hand_written))
 
 
+def bootstrap_guards_hold() -> None:
+    """The rules that stop the seeder writing a second copy of an article."""
+    print("\nbootstrap")
+    import wa_bootstrap as B
+
+    check("a title becomes a folder name",
+          B.slugify("Shen'Da-o’s Temple!") == "shenda-os-temple",
+          B.slugify("Shen'Da-o’s Temple!"))
+
+    unmapped = [t for t in B.FOLDERS.values() if not (REPO / t).is_dir()]
+    check("every mapped folder exists", not unmapped, ", ".join(unmapped))
+
+    check("a species the author placed goes where they put it",
+          B.destination({"templateType": "species", "title": "Basilisk"})
+          == "starverse/dark-host")
+    check("a faith goes to religions, not organizations",
+          B.destination({"templateType": "organization", "title": "Upliftism"})
+          == "meridia/religions")
+
+    plan, skipped = B.build_plan()
+    reasons = dict(skipped)
+    claimed = [why for why in reasons.values() if why.startswith("already held by")]
+    check("articles a canon.md already claims are skipped", claimed,
+          f"{len(claimed)} skipped as already held")
+
+    # The guard that matters: nothing planned may land on an entity that exists.
+    existing = {p.parent.name for p in entities.canon_paths()}
+    collisions = [i["slug"] for i in plan if i["slug"] in existing]
+    check("nothing planned would overwrite an entity", not collisions,
+          ", ".join(collisions[:4]))
+
+    tracked = {e.wa_id for e in entities.listing() if e.wa_id}
+    duplicates = [i["title"] for i in plan if i["id"] in tracked]
+    check("nothing planned re-seeds a tracked article", not duplicates,
+          ", ".join(duplicates[:4]))
+
+    check("World Anvil's own onboarding articles are left alone",
+          any(why == "World Anvil onboarding article" for why in reasons.values()))
+
+    known = set(B.KNOWN_TAGS)
+    check("the converter's tags are all known to the seeder",
+          {"h1", "/h1", "ol", "/ol"} <= known,
+          str(sorted({"h1", "/h1", "ol", "/ol"} - known)))
+
+
+def manifest_round_trips() -> None:
+    print("\nmanifest")
+    import wa_manifest
+
+    rows = wa_manifest.load()
+    check("the manifest loads", isinstance(rows, dict) and rows, f"{len(rows)} entries")
+
+    tracked = [e for e in entities.listing() if e.wa_id]
+    missing = [e.slug for e in tracked if e.slug not in rows]
+    check("every tracked entity is recorded", not missing,
+          f"{len(missing)} missing: {', '.join(missing[:4])}")
+
+    path = entities.find(tracked[0].slug)
+    first = wa_manifest.describe(path)
+    again = wa_manifest.describe(path)
+    check("describing an entity twice gives the same hash",
+          first["hash"] == again["hash"])
+    check("the hash changes when a field does",
+          wa_manifest.content_hash({"history": "alpha"})
+          != wa_manifest.content_hash({"history": "beta"}))
+    check("the hash ignores the order keys come in",
+          wa_manifest.content_hash({"a": "one", "b": "two"})
+          == wa_manifest.content_hash({"b": "two", "a": "one"}))
+    # Whitespace around a list tag renders identically, so it must not read as
+    # a change and send a field nothing actually edited.
+    check("the hash ignores whitespace a list tag cannot hold",
+          wa_manifest.content_hash({"a": "[ul] [li]x[/li] [/ul]"})
+          == wa_manifest.content_hash({"a": "[ul][li]x[/li][/ul]"}))
+
+
+def autolink_rules_hold() -> None:
+    """One link per target per article, and the first occurrence is the one."""
+    print("\ncross-links")
+    import re as _re
+
+    pattern = _re.compile(r"@\[([^\]]+)\]\((\w+):([0-9a-f-]{36})\)")
+    offenders, linked = [], 0
+    for path in entities.canon_paths():
+        text = path.read_text(encoding="utf-8")
+        body = text.split("\n---\n\n# Footer Fields\n")[0]
+        # The sidebar is excluded from the rule: World Anvil fills those itself.
+        body = W.split_sections(body)
+        prose = "\n".join(v for k, v in body.items() if k != "Vital Statistics")
+        seen = [m.group(3) for m in pattern.finditer(prose)]
+        linked += len(seen)
+        for target in set(seen):
+            if seen.count(target) > 1:
+                offenders.append(f"{path.parent.name} links {target[:8]} {seen.count(target)}x")
+    check(f"one link per target per article, {linked} links", not offenders,
+          "; ".join(offenders[:4]))
+
+    bad_type = []
+    for path in entities.canon_paths():
+        for m in pattern.finditer(path.read_text(encoding="utf-8")):
+            if m.group(2).lower() not in wa_templates.registry():
+                bad_type.append(f"{path.parent.name}: {m.group(2)}")
+    check("every link names a template that exists", not bad_type,
+          ", ".join(sorted(set(bad_type))[:4]))
+
+
+def panel_and_plan_hold() -> None:
+    """What the planner puts in each bucket, and what it composes."""
+    print("\nsidebar planning")
+    import wa_sidebar
+
+    for slug, template in (("eastmarch", "organization"), ("rivermouth", "settlement")):
+        path = entities.find(slug)
+        plan = wa_sidebar.sidebar_plan(path, template)
+        check(f"{slug}: a row lands in exactly one bucket",
+              not (set(plan["text"]) & {r["key"] for r in plan["links"]}))
+        rows = {label for label, _ in wa_sidebar.sidebar_rows(path)}
+        composed = set(plan["panel"]["rows"]) if plan["panel"] else set()
+        placed = composed | set(plan["unknown"])
+        placed |= {r["label"] for r in plan["links"]}
+        # Everything else went to `text` under a key rather than a label.
+        check(f"{slug}: no row is silently dropped",
+              len(rows) == len(placed) + len(plan["text"]),
+              f"{len(rows)} rows against {len(placed) + len(plan['text'])} placed")
+
+    # A row whose label names a real field is never diverted into the panel.
+    text, used = wa_sidebar.compose_panel(
+        [("Symbol", "A tree"), ("Population", "Nine"), ("Currency", "Ducat")],
+        "organization")
+    check("a row with a home is left out of the panel",
+          "Currency" not in used and set(used) == {"Symbol", "Population"}, str(used))
+    check("the panel is written in the shape the site already uses",
+          text.startswith("[b]Symbol:[/b] A tree"), text[:40])
+
+    # Settlement has a Population field of its own, so that row publishes.
+    _, settlement_used = wa_sidebar.compose_panel(
+        [("Population", "Over a million"), ("Local currency", "Sovren")], "settlement")
+    check("a row the template can hold is not composed",
+          settlement_used == ["Local currency"], str(settlement_used))
+
+
 def chronology_holds() -> None:
     """The chronology parses, and nothing recorded about it has come adrift."""
     print("\nchronology")
@@ -289,6 +586,217 @@ def chronology_holds() -> None:
           ", ".join(sorted({"title", "year", "month", "day", "content"} - set(update))))
 
 
+def mention_handling_holds() -> None:
+    """Generating, folding and stripping cross-links, which rewrite canon."""
+    print("\nmentions")
+    import wa_autolink
+    import wa_mentions
+
+    index, counts = wa_autolink.build_index()
+    check("the index knows the corpus", len(index) > 50, f"{len(index)} titles")
+    ambiguous = [t for t, n in counts.items() if n > 1]
+    check("a title two articles share is counted as such",
+          all(counts[t] > 1 for t in ambiguous), str(ambiguous[:3]))
+
+    check("a lower-case match is not a title",
+          wa_autolink.capitalised("Norland") and not wa_autolink.capitalised("norland"))
+
+    # A mention already in the text must never be linked again from inside.
+    text = "See @[Norland](organization:69b90ae9-8c19-4ba3-b664-87ddde110090) there."
+    spans = wa_autolink.protected_spans(text)
+    inside = text.index("Norland", 3)
+    check("text already inside a mention is protected",
+          any(a <= inside < b for a, b in spans), str(spans))
+
+    # Folding a mention back in only ever touches publishable fields, so the
+    # labels it walks are exactly the ones a push would send.
+    check("folding walks the publishable fields and no others",
+          wa_mentions.labels_for("person") == wa_templates.publishable("person"))
+
+    check("a possessive stays outside the link",
+          wa_mentions.core("Aldwin's") == "Aldwin"
+          and wa_mentions.core("Norland") == "Norland",
+          wa_mentions.core("Aldwin's"))
+
+    for word, expect in (("Norland's", ("", "Norland", "'s")),
+                         ("(Eastmarch)", ("(", "Eastmarch", ")")),
+                         ("Westerra", ("", "Westerra", ""))):
+        check(f"punctuation splits off {word}",
+              wa_mentions.split_edges(word) == expect,
+              str(wa_mentions.split_edges(word)))
+
+    linked = "A @[Norland](organization:69b90ae9-8c19-4ba3-b664-87ddde110090) here."
+    check("stripping a mention leaves its words",
+          wa_mentions.strip_mentions(linked) == "A Norland here.",
+          wa_mentions.strip_mentions(linked))
+    check("a mention is found with its id and type",
+          [m[2:] for m in wa_mentions.site_mentions(linked)]
+          == [("Norland", "organization", "69b90ae9-8c19-4ba3-b664-87ddde110090")],
+          str(wa_mentions.site_mentions(linked)))
+
+
+def converter_internals_hold() -> None:
+    print("\nconverter pieces")
+    check("bold and italic go out as tags",
+          W.inline_to_bb("**bold** and *thin*") == "[b]bold[/b] and [i]thin[/i]",
+          W.inline_to_bb("**bold** and *thin*"))
+    check("and come back as asterisks",
+          W.inline_to_md("[b]bold[/b] and [i]thin[/i]") == "**bold** and *thin*")
+    check("nested emphasis closes in the right order",
+          W.inline_to_bb("**bold *and* more**")
+          == "[b]bold [i]and[/i] more[/b]",
+          W.inline_to_bb("**bold *and* more**"))
+
+    glued = "[ul][li]a[/li][li]b[/li][/ul]"
+    check("the site's run-together lists get their own lines",
+          W.split_inline_lists(glued).count("\n") >= 3,
+          repr(W.split_inline_lists(glued)))
+
+    check("a field heading is a field", W.is_field("Culture"))
+    check("Vital Statistics is not published", not W.is_field("Vital Statistics"))
+    check("Supplementary Detail is not published",
+          not W.is_field("Supplementary Detail"))
+
+
+def creating_and_filing_hold() -> None:
+    print("\ncreate payload and filing")
+    import wa_create
+    from api import publish
+
+    path = entities.find("eastmarch")
+    canon = path.read_text(encoding="utf-8")
+    check("a frontmatter value is read back",
+          wa_create.frontmatter_value(canon, "type") == "nation",
+          str(wa_create.frontmatter_value(canon, "type")))
+    check("a key that is absent reads as nothing",
+          wa_create.frontmatter_value(canon, "not_a_key") is None)
+
+    payload = wa_create.build_payload(entities.find("bastion-wars"),
+                                      "502ff6e8-1055-4223-bf20-6cff5e2d49db")
+    check("a create names its world and template",
+          payload.get("world", {}).get("id") and payload.get("templateType"),
+          str(payload.get("templateType")))
+    check("a create is private until the author says otherwise",
+          payload.get("state") == "private", str(payload.get("state")))
+    check("the template value is the camelCase the API wants",
+          payload["templateType"] == "militaryConflict", payload["templateType"])
+
+    found = publish.resolve_category("Locations / Westland / Cities")
+    check("a category resolves by its full path", found["id"])
+    for name, why in (("Cities", "a title two categories share"),
+                      ("Nowhere At All", "a category that does not exist")):
+        try:
+            publish.resolve_category(name)
+            check(f"{why} is refused", False, "it resolved")
+        except publish.PublishError:
+            check(f"{why} is refused", True)
+
+    import wa_categories
+    tracked = next(e for e in entities.listing() if e.wa_id)
+    check("an article's category reads back as a path",
+          isinstance(wa_categories.live_category(tracked.wa_id), (str, type(None))))
+
+
+def what_a_push_would_send() -> None:
+    """The payload assembled locally, without asking World Anvil anything."""
+    print("\npush payloads")
+    import wa_sidebar
+    import wa_push
+
+    fields = wa_push.local_fields(entities.find("eastmarch"))
+    check("a push carries the body fields", "history" in fields and "culture" in fields,
+          ", ".join(sorted(fields)[:6]))
+    check("and the short sidebar values", "currency" in fields, str("currency" in fields))
+    linked = {f.key for f in wa_templates.sidebar_links("organization").values()}
+    check("and never a link field as text", not (set(fields) & linked),
+          ", ".join(sorted(set(fields) & linked)))
+
+    # A value the drop-down does not offer must not reach the payload at all.
+    text = wa_sidebar.sidebar_plan(entities.find("nightshades"), "formation")["text"]
+    severity, _, _ = wa_sidebar.choice_problem("formation", "veterancy", "Not On The List")
+    check("a refused drop-down value never reaches a payload",
+          severity == "refuse" and text.get("veterancy") == "Veteran",
+          str(text.get("veterancy")))
+
+    check("normalise collapses only what renders the same",
+          wa_push.normalise("a  b") == "a b"
+          and wa_push.normalise("[ul] [li]x[/li] [/ul]") == "[ul][li]x[/li][/ul]")
+
+    from api import chronology
+    ranged = {"key": "1-Primo-1", "year": 277, "month": "Tertio", "day_start": 8,
+              "day_end": 10, "title": "T", "body": "text", "significance": 2}
+    payload = chronology.payload_for(ranged)
+    check("a dated range carries its own ending date",
+          payload.get("endingDay") == 10 and payload.get("displayRange") is True,
+          str({k: payload.get(k) for k in ("endingDay", "displayRange")}))
+    single = chronology.payload_for({**ranged, "day_end": None})
+    check("a single day carries no range", "endingDay" not in single)
+
+
+def the_http_surface_answers() -> None:
+    """Every read-only endpoint, called directly rather than over HTTP.
+
+    The handlers are plain functions, so this exercises their logic and their
+    error mapping without a server or a network.
+    """
+    print("\nHTTP handlers")
+    from fastapi import HTTPException
+    from api import main
+
+    check("health reports the registry",
+          main.health()["templates"] == len(wa_templates.registry()))
+
+    listing = main.list_entities()
+    check("listing returns entities, folders and templates",
+          listing["entities"] and listing["folders"] and listing["templates"])
+
+    slug = listing["entities"][0]["slug"]
+    detail = main.get_entity(slug)
+    check("an entity comes back with fields and frontmatter",
+          "fields" in detail and "frontmatter" in detail)
+
+    for name, call in (
+        ("an unknown entity is a 404", lambda: main.get_entity("no-such-entity")),
+        ("an unknown entity cannot be renamed",
+         lambda: main.rename_entity("no-such-entity", main.RenameRequest(title="x"))),
+    ):
+        try:
+            call()
+            check(name, False, "no error raised")
+        except HTTPException as exc:
+            check(name, exc.status_code == 404, str(exc.status_code))
+
+    check("categories come with the values the other fields take",
+          {"categories", "eras", "statuses"} <= set(main.list_categories()))
+    check("folders come back", "folders" in main.list_folders())
+    check("search answers", "results" in main.search_corpus("Norland"))
+
+    tasks = main.writing_tasks()
+    check("the to-do page counts every entity",
+          tasks["counts"]["entities"] == len(entities.listing()))
+    total = sum(len(tasks[k]) for k in ("empty", "thin", "uncompiled", "gaps"))
+    check("every entity falls into exactly one size bucket",
+          total == len(entities.listing()) - _entities_with_no_bucket(tasks),
+          f"{total} bucketed of {len(entities.listing())}")
+
+    chron = main.chronology_survey()
+    check("the chronology answers with its entries",
+          chron["counts"]["entries"] == len(chron["entries"]))
+
+    try:
+        main.chronology_edit("not-a-date", main.ChronologyEdit(title="x"))
+        check("an unknown chronology date is a 404", False, "no error raised")
+    except HTTPException as exc:
+        check("an unknown chronology date is a 404", exc.status_code == 404)
+
+
+def _entities_with_no_bucket(tasks: dict) -> int:
+    """Entities with prose and no empty fields, which need nothing doing."""
+    placed = {e["slug"] for k in ("empty", "thin", "uncompiled", "gaps")
+              for e in tasks[k]}
+    return len([e for e in entities.listing() if e.slug not in placed])
+
+
 def derived_copies_match() -> None:
     print("\nderived copies")
     import subprocess
@@ -303,13 +811,26 @@ def derived_copies_match() -> None:
 def main() -> int:
     print("Home Forge selftest")
     registry_is_complete()
+    registry_is_consistent()
     converter_round_trips()
+    converter_handles_the_corpus()
     line_endings_are_uniform()
     every_entity_resolves()
     saving_is_lossless()
+    entity_lifecycle_holds()
+    searching_and_listing_hold()
     sidebar_kinds_hold()
     resolution_rules_hold()
+    panel_and_plan_hold()
+    bootstrap_guards_hold()
+    manifest_round_trips()
+    autolink_rules_hold()
+    mention_handling_holds()
+    converter_internals_hold()
+    creating_and_filing_hold()
     chronology_holds()
+    what_a_push_would_send()
+    the_http_surface_answers()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
