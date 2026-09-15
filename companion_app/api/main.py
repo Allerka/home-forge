@@ -101,6 +101,12 @@ def create_entity(body: NewEntityRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@app.get("/api/search")
+def search_corpus(q: str) -> dict:
+    """Full text across every canon file. Reads on each call; no index."""
+    return entities.search(q)
+
+
 @app.get("/api/folders")
 def list_folders() -> dict:
     """Where a new entity can go, and which template each folder usually holds."""

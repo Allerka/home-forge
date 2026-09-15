@@ -123,3 +123,22 @@ export function createOnWorldAnvil(slug: string, title?: string) {
     },
   );
 }
+
+export type SearchHit = {
+  slug: string | null;
+  title: string;
+  folder: string;
+  template: string;
+  editable: boolean;
+  total: number;
+  matches: { field: string; snippet: string; count: number }[];
+};
+
+export function searchCorpus(q: string) {
+  return json<{
+    query: string;
+    results: SearchHit[];
+    entities: number;
+    truncated: boolean;
+  }>(`/api/search?q=${encodeURIComponent(q)}`);
+}

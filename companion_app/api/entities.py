@@ -106,6 +106,24 @@ def canon_paths() -> list[pathlib.Path]:
     return sorted(REPO.glob("*/*/*/canon.md"))
 
 
+# The corpus roots. companion_app holds the tool's own documentation, which is
+# not worldbuilding and would only clutter a search of it.
+CORPUS_ROOTS = ("meridia", "starverse")
+
+
+def corpus_paths() -> list[pathlib.Path]:
+    """Every markdown file in the corpus, entity or not.
+
+    Searching only canon.md would miss the chronology, the Star League and
+    technology references, and every frozen origin draft — together a good half
+    of what is written.
+    """
+    found: list[pathlib.Path] = []
+    for root in CORPUS_ROOTS:
+        found.extend((REPO / root).rglob("*.md"))
+    return sorted(found)
+
+
 def _read(path: pathlib.Path) -> str:
     return path.read_text(encoding="utf-8")
 
@@ -408,6 +426,82 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
 def preview(slug: str, label: str, value: str) -> str:
     """What this field's text becomes on the way to World Anvil."""
     return W.md_to_bb(value.strip())
+
+
+MENTION = re.compile(r"@\[([^\]]*)\]\([A-Za-z]+:[0-9a-f-]{36}\)")
+
+
+def search(query: str, limit: int = 60) -> dict:
+    """Every entity whose text holds `query`, with the field and a snippet.
+
+    Read on each call. The whole corpus is well under a megabyte and scans in
+    milliseconds, so there is no index to build, and no way for a result to be
+    stale against a file that was just saved.
+
+    Mention markup is reduced to its display text before matching, so searching
+    for a name finds it whether or not it happens to be linked there.
+    """
+    needle = query.strip().lower()
+    if len(needle) < 2:
+        return {"query": query, "results": [], "truncated": False}
+
+    def hits(text: str) -> list[dict]:
+        found = []
+        for label, body in W.split_sections(text).items():
+            plain = MENTION.sub(r"\1", body)
+            lowered = plain.lower()
+            at = lowered.find(needle)
+            if at == -1:
+                continue
+            start = max(0, at - 60)
+            snippet = re.sub(r"\s+", " ", plain[start:at + len(needle) + 90]).strip()
+            found.append({
+                "field": label,
+                "snippet": ("…" if start else "") + snippet + "…",
+                "count": lowered.count(needle),
+            })
+        return found
+
+    results = []
+    for path in corpus_paths():
+        text = _read(path)
+        editable = path.name == "canon.md"
+        matches = hits(text)
+        if not matches:
+            # A file with no `## ` headings still has text worth finding: the
+            # chronology, the Star League material, a frozen origin draft.
+            plain = MENTION.sub(r"\1", text)
+            lowered = plain.lower()
+            at = lowered.find(needle)
+            if at == -1:
+                continue
+            start = max(0, at - 60)
+            snippet = re.sub(r"\s+", " ", plain[start:at + len(needle) + 90]).strip()
+            matches = [{"field": "", "count": lowered.count(needle),
+                        "snippet": ("…" if start else "") + snippet + "…"}]
+
+        if editable:
+            entity = summarise(path)
+            results.append({
+                "slug": entity.slug, "title": entity.title, "folder": entity.folder,
+                "template": entity.template, "editable": True, "matches": matches,
+                "total": sum(m["count"] for m in matches),
+            })
+        else:
+            results.append({
+                "slug": None, "title": path.stem.replace("_", " "),
+                "folder": path.parent.relative_to(REPO).as_posix(),
+                "template": path.name, "editable": False, "matches": matches,
+                "total": sum(m["count"] for m in matches),
+            })
+
+    results.sort(key=lambda r: (-r["total"], r["title"].lower()))
+    return {
+        "query": query,
+        "results": results[:limit],
+        "truncated": len(results) > limit,
+        "entities": len(results),
+    }
 
 
 def dirty() -> dict[str, bool]:

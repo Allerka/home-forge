@@ -4,6 +4,7 @@ import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
+import SearchResults from "./SearchResults";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -28,6 +29,7 @@ function EntityList({
 }) {
   const [query, setQuery] = useState("");
   const [showStubs, setShowStubs] = useState(false);
+  const [fullText, setFullText] = useState(false);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -58,7 +60,7 @@ function EntityList({
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter by name or template"
+          placeholder={fullText ? "Search every article" : "Filter by name or template"}
           className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-slate-500"
         />
         <div className="flex items-center justify-between">
@@ -70,15 +72,32 @@ function EntityList({
             />
             Show stubs ({entities.filter((e) => e.status === "stub").length})
           </label>
-          <button
-            onClick={onNew}
-            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-          >
-            New
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setFullText(!fullText)}
+              title="Search the text of every file, not just names"
+              className={`rounded border px-2 py-0.5 text-xs font-medium ${
+                fullText
+                  ? "border-slate-800 bg-slate-800 text-white"
+                  : "border-slate-300 bg-white hover:bg-slate-100"
+              }`}
+            >
+              Search text
+            </button>
+            <button
+              onClick={onNew}
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              New
+            </button>
+          </div>
         </div>
       </div>
       <div className="flex-1 overflow-y-auto">
+        {fullText && query.trim().length >= 2 ? (
+          <SearchResults query={query} onOpen={onSelect} />
+        ) : (
+          <>
         {grouped.map(([folder, list]) => (
           <div key={folder}>
             <div className="sticky top-0 bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -113,6 +132,8 @@ function EntityList({
         ))}
         {shown.length === 0 && (
           <p className="p-4 text-sm text-slate-500">Nothing matches that filter.</p>
+        )}
+          </>
         )}
       </div>
     </aside>
