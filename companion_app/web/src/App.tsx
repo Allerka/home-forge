@@ -307,7 +307,16 @@ export default function App() {
   }
 
   const fields = detail
-    ? detail.fields.filter((f) => !onlyFilled || f.value.trim() || edits[f.label])
+    ? detail.fields.filter(
+        (f) =>
+          !onlyFilled ||
+          f.value.trim() ||
+          edits[f.label] ||
+          // The sidebar's open-ended blocks stay visible even when empty.
+          // They are few, they lead the article, and a field nobody can see
+          // is a field nobody can fill.
+          f.section === "sidebar",
+      )
     : [];
 
   return (
