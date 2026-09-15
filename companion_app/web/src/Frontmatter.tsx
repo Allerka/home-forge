@@ -1,0 +1,171 @@
+import { useEffect, useState } from "react";
+import type { Detail } from "./api";
+import { listCategories, saveFrontmatter } from "./api";
+
+type Options = {
+  categories: { id: string; title: string }[];
+  eras: string[];
+  statuses: string[];
+};
+
+/**
+ * The frontmatter keys a person owns. entity follows the folder name and rename
+ * moves it; wa_id, wa_template and wa_state are set by adoption, creation and
+ * World Anvil, so they are shown but not editable.
+ */
+export default function Frontmatter({
+  detail,
+  onSaved,
+}: {
+  detail: Detail;
+  onSaved: (next: Detail) => void;
+}) {
+  const [options, setOptions] = useState<Options | null>(null);
+  const [draft, setDraft] = useState<Record<string, string> | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listCategories().then(setOptions).catch((e) => setError(String(e)));
+  }, []);
+
+  const current = { ...detail.frontmatter, ...(draft ?? {}) };
+  const dirty = draft !== null && Object.keys(draft).length > 0;
+
+  function edit(key: string, value: string) {
+    setDraft({ ...(draft ?? {}), [key]: value });
+  }
+
+  async function save() {
+    if (!draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await saveFrontmatter(detail.entity.slug, draft));
+      setDraft(null);
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const readOnly = [
+    ["entity", detail.frontmatter.entity ?? detail.entity.slug],
+    ["wa_template", detail.frontmatter.wa_template ?? "—"],
+    ["wa_id", detail.frontmatter.wa_id ?? "not on World Anvil"],
+    ["wa_state", detail.frontmatter.wa_state ?? "—"],
+  ] as const;
+
+  return (
+    <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
+      <div className="mb-2 flex items-center gap-3">
+        <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+          Frontmatter
+        </h3>
+        {dirty && (
+          <>
+            <button
+              onClick={save}
+              disabled={busy}
+              className="rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-white disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save frontmatter"}
+            </button>
+            <button
+              onClick={() => setDraft(null)}
+              className="text-xs text-slate-500 underline"
+            >
+              discard
+            </button>
+          </>
+        )}
+      </div>
+
+      {error && <p className="mb-2 text-xs text-red-700">{error}</p>}
+
+      <div className="grid grid-cols-4 gap-x-4 gap-y-2 text-xs">
+        <label>
+          <span className="mb-0.5 block text-slate-500">era</span>
+          <select
+            value={current.era ?? "post-fall"}
+            onChange={(e) => edit("era", e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+          >
+            {(options?.eras ?? ["post-fall"]).map((e) => (
+              <option key={e}>{e}</option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          <span className="mb-0.5 block text-slate-500">status</span>
+          <select
+            value={current.status ?? "canon"}
+            onChange={(e) => edit("status", e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+          >
+            {(options?.statuses ?? ["canon"]).map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="col-span-2">
+          <span className="mb-0.5 block text-slate-500">
+            wa_category
+            <span className="ml-1 text-slate-400">· not pushed yet</span>
+          </span>
+          <select
+            value={current.wa_category ?? ""}
+            onChange={(e) => edit("wa_category", e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+          >
+            <option value="">(none)</option>
+            {(options?.categories ?? []).map((c) => (
+              <option key={c.id} value={c.title}>
+                {c.title}
+              </option>
+            ))}
+            {current.wa_category &&
+              !(options?.categories ?? []).some((c) => c.title === current.wa_category) && (
+                <option value={current.wa_category}>
+                  {current.wa_category} (no such category on World Anvil)
+                </option>
+              )}
+          </select>
+        </label>
+
+        <label className="col-span-2">
+          <span className="mb-0.5 block text-slate-500">type</span>
+          <input
+            value={current.type ?? ""}
+            onChange={(e) => edit("type", e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+          />
+        </label>
+
+        <label className="col-span-2">
+          <span className="mb-0.5 block text-slate-500">
+            nations <span className="text-slate-400">· cross-border entities</span>
+          </span>
+          <input
+            value={current.nations ?? ""}
+            placeholder="[norland, eastmarch]"
+            onChange={(e) => edit("nations", e.target.value)}
+            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 font-mono"
+          />
+        </label>
+      </div>
+
+      <dl className="mt-2 grid grid-cols-4 gap-x-4 text-[11px] text-slate-500">
+        {readOnly.map(([key, value]) => (
+          <div key={key} className="truncate">
+            <dt className="inline text-slate-400">{key}: </dt>
+            <dd className="inline font-mono">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

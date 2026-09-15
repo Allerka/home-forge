@@ -174,3 +174,20 @@ export function renameEntity(
     body: JSON.stringify(body),
   });
 }
+
+export function listCategories() {
+  return json<{
+    categories: { id: string; title: string }[];
+    eras: string[];
+    statuses: string[];
+    editable: string[];
+  }>("/api/categories");
+}
+
+export function saveFrontmatter(slug: string, values: Record<string, string>) {
+  return json<Detail>(`/api/entities/${slug}/frontmatter`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ values }),
+  });
+}

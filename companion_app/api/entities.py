@@ -387,6 +387,67 @@ def create_entity(title: str, template: str, folder: str,
     return detail(slug)
 
 
+# Frontmatter a person edits. The rest is machine-managed: entity follows the
+# folder name and rename moves it, wa_id and wa_template are set on adoption or
+# creation, wa_state reports what World Anvil holds.
+EDITABLE_FRONTMATTER = ("type", "era", "status", "wa_category", "nations")
+
+ERAS = ("pre-fall", "post-fall", "both")
+STATUSES = ("canon", "derived", "frozen", "draft", "stub")
+
+
+def categories() -> list[dict]:
+    """The world's article categories, from the discovery capture."""
+    path = APP / "schemas" / "_timelines.json"
+    if not path.is_file():
+        return []
+    import json
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return sorted(
+        ({"id": c["id"], "title": c.get("title") or ""} for c in data.get("categories", [])),
+        key=lambda c: c["title"].lower(),
+    )
+
+
+def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
+    """Change the frontmatter keys a person owns, leaving the rest alone.
+
+    A key set to an empty string is removed, so a value can be cleared rather
+    than left as a blank that reads like a deliberate setting.
+    """
+    path = find(slug)
+    text = _read(path)
+    if not text.startswith("---"):
+        raise ValueError(f"{slug} has no frontmatter block")
+    close = text.find("\n---", 3)
+    if close == -1:
+        raise ValueError(f"{slug} has an unterminated frontmatter block")
+
+    lines = text[4:close].split("\n")
+    for key, value in values.items():
+        if key not in EDITABLE_FRONTMATTER:
+            raise ValueError(f"{key!r} is not a field this tool edits")
+        value = value.strip()
+        if key == "era" and value and value not in ERAS:
+            raise ValueError(f"era must be one of {', '.join(ERAS)}")
+        if key == "status" and value and value not in STATUSES:
+            raise ValueError(f"status must be one of {', '.join(STATUSES)}")
+
+        at = next((i for i, l in enumerate(lines)
+                   if l.split(":", 1)[0].strip() == key), None)
+        if value and at is not None:
+            lines[at] = f"{key}: {value}"
+        elif value:
+            lines.append(f"{key}: {value}")
+        elif at is not None:
+            lines.pop(at)
+
+    updated = "---\n" + "\n".join(lines) + text[close:]
+    if updated != text:
+        path.write_text(updated, encoding="utf-8", newline="\n")
+    return detail(slug)
+
+
 def _uncommitted(folder: pathlib.Path) -> list[str]:
     """Files under `folder` git has never seen, or holds changes for.
 

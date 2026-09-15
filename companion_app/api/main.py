@@ -101,6 +101,32 @@ def create_entity(body: NewEntityRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+class FrontmatterRequest(BaseModel):
+    values: dict[str, str]
+
+
+@app.put("/api/entities/{slug}/frontmatter")
+def save_frontmatter(slug: str, body: FrontmatterRequest) -> dict:
+    """Change the frontmatter keys a person owns. Local only."""
+    try:
+        return entities.set_frontmatter(slug, body.values)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/categories")
+def list_categories() -> dict:
+    """World Anvil's article categories, and the values the other fields take."""
+    return {
+        "categories": entities.categories(),
+        "eras": list(entities.ERAS),
+        "statuses": list(entities.STATUSES),
+        "editable": list(entities.EDITABLE_FRONTMATTER),
+    }
+
+
 class RenameRequest(BaseModel):
     title: str | None = None
     slug: str | None = None

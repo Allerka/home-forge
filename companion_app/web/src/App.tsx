@@ -6,6 +6,7 @@ import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
 import SearchResults from "./SearchResults";
 import EntityActions from "./EntityActions";
+import Frontmatter from "./Frontmatter";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -367,6 +368,8 @@ export default function App() {
                   void getEntity(detail.entity.slug).then(setDetail);
                 }}
               />
+
+              <Frontmatter detail={detail} onSaved={setDetail} />
 
               <Sidebar
                 slug={detail.entity.slug}
