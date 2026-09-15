@@ -318,7 +318,10 @@ Settled in the process:
 
 **An article's `state` is the inner door, not the outer one.** The world object
 carries its own `state`, and Meridia is `private`, so nothing is readable
-without a login whatever an individual article says. Setting an article to
+without a login whatever an individual article says. World Anvil's own
+configuration guide puts it plainly: a public world may hold private content,
+but "a private world can't have public content", access being given through
+subscriber groups instead. Setting an article to
 `public` therefore changes what would be visible if the world were opened, and
 changes nothing today. The world also carries `articlesPrivateOnCreation`
 (false here, so a new article is not forced private), `activateVisibilityToggle`
