@@ -3,6 +3,7 @@ import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
+import NewEntity from "./NewEntity";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -17,11 +18,13 @@ function EntityList({
   selected,
   unsaved,
   onSelect,
+  onNew,
 }: {
   entities: Entity[];
   selected: string | null;
   unsaved: string | null;
   onSelect: (slug: string) => void;
+  onNew: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [showStubs, setShowStubs] = useState(false);
@@ -58,14 +61,22 @@ function EntityList({
           placeholder="Filter by name or template"
           className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-slate-500"
         />
-        <label className="flex items-center gap-2 text-xs text-slate-600">
-          <input
-            type="checkbox"
-            checked={showStubs}
-            onChange={(e) => setShowStubs(e.target.checked)}
-          />
-          Show stubs ({entities.filter((e) => e.status === "stub").length})
-        </label>
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={showStubs}
+              onChange={(e) => setShowStubs(e.target.checked)}
+            />
+            Show stubs ({entities.filter((e) => e.status === "stub").length})
+          </label>
+          <button
+            onClick={onNew}
+            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+          >
+            New
+          </button>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto">
         {grouped.map(([folder, list]) => (
@@ -170,6 +181,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyFilled, setOnlyFilled] = useState(true);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     listEntities()
@@ -247,7 +259,21 @@ export default function App() {
       <EntityList entities={entities} selected={slug}
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
+        onNew={() => setCreating(true)}
       />
+
+      {creating && (
+        <NewEntity
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCreating(false);
+            setEdits({});
+            setDetail(created);
+            setSlug(created.entity.slug);
+            void listEntities().then((r) => setEntities(r.entities));
+          }}
+        />
+      )}
 
       <main className="flex flex-1 flex-col overflow-hidden">
         {error && (

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import pathlib
+import re
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -190,6 +191,54 @@ def _section_span(text: str, label: str) -> tuple[int, int] | None:
     return start, (min(found) + 1 if found else len(text))
 
 
+FOOTER_MARKER = "\n---\n\n# Footer Fields\n"
+
+
+def _insert_section(text: str, label: str, template: str) -> str:
+    """Add an empty `## label` in the position the template gives it.
+
+    Most canon files carry headings only for the fields that have text, so a
+    field being written for the first time has nowhere to go. Appending would
+    put it out of template order, which is the order a person pastes in, so it
+    goes where the template says it belongs.
+    """
+    order = [f.label for f in wa_templates.fields(template)
+             if f.section in ("body", "footer")]
+    if label not in order:
+        return text
+    position = order.index(label)
+    is_footer = any(f.label == label and f.section == "footer"
+                    for f in wa_templates.fields(template))
+
+    marker = text.find(FOOTER_MARKER)
+    body_limit = marker if marker != -1 else len(text)
+
+    at = None
+    for later in order[position + 1:]:
+        span = _section_span(text, later)
+        if span:
+            at = text.rfind("\n## " + later + "\n", 0, span[0]) + 1
+            break
+    if at is None:
+        for earlier in reversed(order[:position]):
+            span = _section_span(text, earlier)
+            if span:
+                at = span[1]
+                break
+    if at is None:
+        at = body_limit
+
+    # A body field must land above the footer rule, a footer field below it.
+    if not is_footer:
+        at = min(at, body_limit)
+    elif marker != -1:
+        at = max(at, marker + len(FOOTER_MARKER))
+
+    # Four newlines: one closes the heading line, one separates it from the text,
+    # and two leave the blank line before whatever heading follows.
+    return text[:at] + "## " + label + "\n\n\n\n" + text[at:]
+
+
 def rewrite(slug: str, values: dict[str, str]) -> dict:
     """Replace the named sections in canon.md, leaving everything else alone.
 
@@ -202,10 +251,16 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
     text = _read(path)
     updated = text
 
+    template = _template_of(_frontmatter(text))
     for label, value in values.items():
         span = _section_span(updated, label)
         if span is None:
-            continue
+            if not value.strip():
+                continue
+            updated = _insert_section(updated, label, template)
+            span = _section_span(updated, label)
+            if span is None:
+                continue
         start, end = span
         body = updated[start:end]
         if not value.strip():
@@ -224,6 +279,93 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
 
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
+    return detail(slug)
+
+
+def folder_options() -> dict:
+    """Folders a new entity can go in, with the template each mostly holds.
+
+    Taken from what is already filed there, so the suggestion follows the corpus
+    rather than a list that would drift away from it.
+    """
+    import collections
+    seen: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    for entity in listing():
+        seen[entity.folder][entity.template] += 1
+    # The corpus roots only. A bare two-level glob also finds .git internals and
+    # the app's own directories.
+    folders = []
+    for root in ("meridia", "starverse"):
+        for path in sorted((REPO / root).glob("*")):
+            if not path.is_dir() or path.name.startswith((".", "_")):
+                continue
+            name = path.relative_to(REPO).as_posix()
+            common = seen.get(name)
+            folders.append({
+                "folder": name,
+                "count": sum(common.values()) if common else 0,
+                "template": common.most_common(1)[0][0] if common else None,
+            })
+    return {
+        "folders": folders,
+        "templates": sorted(wa_templates.registry()),
+    }
+
+
+def slugify(title: str) -> str:
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", title)
+    plain = "".join(c for c in plain if not unicodedata.combining(c))
+    plain = re.sub(r"['’]", "", plain).lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+def create_entity(title: str, template: str, folder: str,
+                  era: str = "post-fall") -> dict:
+    """Write a new canon.md and return it in the shape the editor wants.
+
+    The file starts with frontmatter and an empty Vital Statistics block.
+    Template fields are added as they are first written, so a new Person does
+    not open as forty-seven empty boxes.
+    """
+    title = title.strip()
+    if not title:
+        raise ValueError("an entity needs a title")
+    if template.lower() not in wa_templates.registry():
+        raise ValueError(f"no template named {template!r}")
+
+    target = REPO / folder
+    if not target.is_dir():
+        raise ValueError(f"no folder named {folder!r}")
+
+    slug = slugify(title)
+    if not slug:
+        raise ValueError(f"{title!r} does not reduce to a usable folder name")
+    taken = {p.parent.name for p in canon_paths()}
+    if slug in taken:
+        raise ValueError(f"an entity named {slug!r} already exists")
+
+    canon = target / slug / "canon.md"
+    canon.parent.mkdir(parents=True)
+    canon.write_text(
+        "---\n"
+        f"entity: {slug}\n"
+        f"type: {template}\n"
+        f"era: {era}\n"
+        "status: draft\n"
+        f"wa_template: {template}\n"
+        "---\n"
+        "\n"
+        f"# {title} — Working Source\n"
+        "\n"
+        "Authoritative source for this entity. Edits land here; the World Anvil\n"
+        "copy is regenerated from it and should not be hand-edited.\n"
+        "\n"
+        "## Vital Statistics\n"
+        "\n"
+        "\n",
+        encoding="utf-8", newline="\n",
+    )
     return detail(slug)
 
 

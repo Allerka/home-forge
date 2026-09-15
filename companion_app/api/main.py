@@ -85,6 +85,28 @@ def preview_field(slug: str, body: PreviewRequest) -> dict:
     return {"bbcode": entities.preview(slug, body.label, body.value)}
 
 
+class NewEntityRequest(BaseModel):
+    title: str
+    template: str
+    folder: str
+    era: str = "post-fall"
+
+
+@app.post("/api/entities")
+def create_entity(body: NewEntityRequest) -> dict:
+    """Write a new canon.md. Local only; publishing it is a separate step."""
+    try:
+        return entities.create_entity(body.title, body.template, body.folder, body.era)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/folders")
+def list_folders() -> dict:
+    """Where a new entity can go, and which template each folder usually holds."""
+    return entities.folder_options()
+
+
 class SidebarRequest(BaseModel):
     rows: list[dict[str, str]]
 

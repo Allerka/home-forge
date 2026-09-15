@@ -92,3 +92,23 @@ export function saveSidebar(slug: string, rows: { label: string; value: string }
     body: JSON.stringify({ rows }),
   });
 }
+
+export function listFolders() {
+  return json<{
+    folders: { folder: string; count: number; template: string | null }[];
+    templates: string[];
+  }>("/api/folders");
+}
+
+export function createEntity(body: {
+  title: string;
+  template: string;
+  folder: string;
+  era: string;
+}) {
+  return json<Detail>("/api/entities", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
