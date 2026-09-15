@@ -129,7 +129,8 @@ export type SearchHit = {
   title: string;
   folder: string;
   template: string;
-  editable: boolean;
+  kind: "entity" | "origin" | "reference";
+  compiled?: boolean;
   total: number;
   matches: { field: string; snippet: string; count: number }[];
 };

@@ -50,25 +50,38 @@ export default function SearchResults({
     );
   }
 
-  const editable = hits.filter((h) => h.editable);
-  const reference = hits.filter((h) => !h.editable);
+  const groups = [
+    { label: "Articles", note: "", rows: hits.filter((h) => h.kind === "entity") },
+    {
+      label: "Superseded drafts",
+      note: "Seed drafts kept for reference. Where one disagrees with canon, canon wins.",
+      rows: hits.filter((h) => h.kind === "origin"),
+    },
+    {
+      label: "Reference files",
+      note: "Not entities, so they cannot be opened here.",
+      rows: hits.filter((h) => h.kind === "reference"),
+    },
+  ];
 
   return (
     <div className="pb-4">
-      {[
-        { label: "Articles", rows: editable },
-        { label: "Reference files, not editable here", rows: reference },
-      ].map(({ label, rows }) =>
+      {groups.map(({ label, note, rows }) =>
         rows.length === 0 ? null : (
           <div key={label}>
             <div className="sticky top-0 bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               {label} ({rows.length})
             </div>
+            {note && (
+              <p className="bg-slate-50 px-3 py-1 text-[11px] leading-snug text-slate-500">
+                {note}
+              </p>
+            )}
             {rows.map((hit) => (
               <div
                 key={hit.folder + hit.title}
                 className={`border-b border-slate-200 px-3 py-2 ${
-                  hit.editable ? "cursor-pointer hover:bg-slate-100" : ""
+                  hit.slug ? "cursor-pointer hover:bg-slate-100" : ""
                 }`}
                 onClick={() => hit.slug && onOpen(hit.slug)}
               >
@@ -79,7 +92,12 @@ export default function SearchResults({
                   </span>
                 </div>
                 <div className="truncate text-[11px] text-slate-400">
-                  {hit.editable ? hit.template : hit.folder}
+                  {hit.kind === "entity" ? hit.template : hit.folder}
+                  {hit.kind === "origin" && !hit.compiled && (
+                    <span className="ml-1 text-amber-700">
+                      · never compiled into an article
+                    </span>
+                  )}
                 </div>
                 {hit.matches.slice(0, 2).map((m, i) => (
                   <p key={i} className="mt-1 text-[11px] leading-snug text-slate-600">

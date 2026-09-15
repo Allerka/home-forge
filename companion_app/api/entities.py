@@ -470,7 +470,14 @@ def search(query: str, limit: int = 60) -> dict:
         if not matches:
             # A file with no `## ` headings still has text worth finding: the
             # chronology, the Star League material, a frozen origin draft.
-            plain = MENTION.sub(r"\1", text)
+            # Frontmatter is skipped, or the first hit on an entity's own name
+            # is the `entity:` line rather than anything anyone wrote.
+            body = text
+            if body.startswith("---"):
+                close = body.find("\n---", 3)
+                if close != -1:
+                    body = body[close + 4:]
+            plain = MENTION.sub(r"\1", body)
             lowered = plain.lower()
             at = lowered.find(needle)
             if at == -1:
@@ -480,19 +487,33 @@ def search(query: str, limit: int = 60) -> dict:
             matches = [{"field": "", "count": lowered.count(needle),
                         "snippet": ("…" if start else "") + snippet + "…"}]
 
+        total = sum(m["count"] for m in matches)
         if editable:
             entity = summarise(path)
             results.append({
                 "slug": entity.slug, "title": entity.title, "folder": entity.folder,
-                "template": entity.template, "editable": True, "matches": matches,
-                "total": sum(m["count"] for m in matches),
+                "template": entity.template, "kind": "entity", "matches": matches,
+                "total": total,
+            })
+        elif path.name == "origin.md":
+            # A superseded seed draft. Worth finding, because it often holds
+            # material that never reached canon, and worth flagging, because
+            # canon wins wherever the two disagree.
+            sibling = path.parent / "canon.md"
+            name = _title(_read(sibling), path.parent.name) if sibling.is_file() \
+                else path.parent.name.replace("-", " ").title()
+            results.append({
+                "slug": path.parent.name if sibling.is_file() else None,
+                "title": name, "folder": path.parent.relative_to(REPO).as_posix(),
+                "template": "superseded draft", "kind": "origin",
+                "compiled": sibling.is_file(), "matches": matches, "total": total,
             })
         else:
             results.append({
                 "slug": None, "title": path.stem.replace("_", " "),
                 "folder": path.parent.relative_to(REPO).as_posix(),
-                "template": path.name, "editable": False, "matches": matches,
-                "total": sum(m["count"] for m in matches),
+                "template": path.name, "kind": "reference", "matches": matches,
+                "total": total,
             })
 
     results.sort(key=lambda r: (-r["total"], r["title"].lower()))
