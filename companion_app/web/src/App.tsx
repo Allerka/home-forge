@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
+import Publish from "./Publish";
+import Sidebar from "./Sidebar";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -247,21 +249,18 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-y-auto">
-              {detail.sidebar.length > 0 && (
-                <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
-                  <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                    Vital Statistics · sidebar
-                  </h3>
-                  <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-                    {detail.sidebar.map((row) => (
-                      <div key={row.label} className="flex gap-2">
-                        <dt className="shrink-0 text-slate-500">{row.label}</dt>
-                        <dd className="truncate">{row.value}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              )}
+              <Publish
+                slug={detail.entity.slug}
+                onPushed={() =>
+                  listEntities().then((r) => setEntities(r.entities))
+                }
+              />
+
+              <Sidebar
+                slug={detail.entity.slug}
+                rows={detail.sidebar}
+                onSaved={setDetail}
+              />
 
               {fields.map((f) => (
                 <FieldEditor

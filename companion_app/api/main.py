@@ -22,7 +22,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import entities  # noqa: E402
+from api import entities, publish  # noqa: E402
 import wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
@@ -83,6 +83,55 @@ def save_entity(slug: str, body: SaveRequest) -> dict:
 @app.post("/api/entities/{slug}/preview")
 def preview_field(slug: str, body: PreviewRequest) -> dict:
     return {"bbcode": entities.preview(slug, body.label, body.value)}
+
+
+class SidebarRequest(BaseModel):
+    rows: list[dict[str, str]]
+
+
+class CreateRequest(BaseModel):
+    title: str | None = None
+
+
+@app.put("/api/entities/{slug}/sidebar")
+def save_sidebar(slug: str, body: SidebarRequest) -> dict:
+    try:
+        return entities.rewrite_sidebar(slug, body.rows)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
+@app.get("/api/entities/{slug}/publish")
+def publish_status(slug: str) -> dict:
+    """What a push would send. Reads the live article; writes nothing."""
+    try:
+        return publish.status(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/entities/{slug}/publish")
+def publish_push(slug: str) -> dict:
+    """Send the differing fields to World Anvil."""
+    try:
+        return publish.push(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/entities/{slug}/create")
+def publish_create(slug: str, body: CreateRequest) -> dict:
+    """Create the entity on World Anvil as a private draft."""
+    try:
+        return publish.create(slug, body.title)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @app.get("/api/templates/{template}")

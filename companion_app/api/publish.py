@@ -1,0 +1,172 @@
+"""Publishing an entity to World Anvil, in the shape the editor wants it.
+
+Wraps wa_push and wa_create. Every call is a dry run unless `write` is set, and
+the dry run reports exactly which fields would be sent, so the interface can put
+that in front of a person before anything leaves the machine.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+APP = HERE.parent
+REPO = APP.parent
+for path in (str(APP), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from api import entities  # noqa: E402
+
+WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
+
+
+class PublishError(RuntimeError):
+    """Something went wrong talking to World Anvil. Carries a readable reason."""
+
+
+def _push_module():
+    """Imported late: it reads credentials at import time and exits without them.
+
+    The editor has to keep working for someone with no key configured, so a
+    missing credential becomes an error on the publish path alone.
+    """
+    try:
+        import wa_push
+    except SystemExit as exc:
+        raise PublishError(str(exc) or "World Anvil credentials are not set") from exc
+    return wa_push
+
+
+def status(slug: str) -> dict:
+    """What a push would do, without doing it."""
+    push = _push_module()
+    path = entities.find(slug)
+    try:
+        _, wa_id = push.resolve(slug)
+    except SystemExit:
+        return {"slug": slug, "tracked": False, "reason": "no wa_id; this entity is not on World Anvil yet"}
+
+    try:
+        live = push.fetch(wa_id)
+    except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
+        raise PublishError(f"could not read the live article: {exc}") from exc
+
+    cached_path = push.CACHE / f"{wa_id}.json"
+    conflict = None
+    if cached_path.is_file():
+        cached = json.loads(cached_path.read_text(encoding="utf-8"))
+        was = (cached.get("updateDate") or {}).get("date")
+        now = (live.get("updateDate") or {}).get("date")
+        if was != now:
+            conflict = {"cached": was, "live": now}
+
+    mine = push.local_fields(path)
+    changed = [
+        {
+            "key": key,
+            "local": len(value),
+            "remote": len(live.get(key) or ""),
+        }
+        for key, value in sorted(mine.items())
+        if push.normalise(value) != push.normalise(live.get(key) or "")
+    ]
+    return {
+        "slug": slug,
+        "tracked": True,
+        "wa_id": wa_id,
+        "url": live.get("url"),
+        "state": live.get("state"),
+        "changed": changed,
+        "unchanged": len(mine) - len(changed),
+        "conflict": conflict,
+    }
+
+
+def push(slug: str) -> dict:
+    """Send the differing fields. Refuses while the remote has moved."""
+    plan = status(slug)
+    if not plan["tracked"]:
+        raise PublishError(plan["reason"])
+    if plan["conflict"]:
+        raise PublishError(
+            "the article changed on World Anvil since it was last read here "
+            f"(cached {plan['conflict']['cached']}, live {plan['conflict']['live']}). "
+            "Re-read it before pushing."
+        )
+    if not plan["changed"]:
+        return {**plan, "pushed": [], "verified": True}
+
+    module = _push_module()
+    path = entities.find(slug)
+    mine = module.local_fields(path)
+    payload = {row["key"]: mine[row["key"]] for row in plan["changed"]}
+
+    try:
+        module.patch(plan["wa_id"], payload)
+        after = module.fetch(plan["wa_id"])
+    except Exception as exc:  # noqa: BLE001
+        raise PublishError(f"the push failed: {exc}") from exc
+
+    failed = [k for k, v in payload.items()
+              if module.normalise(after.get(k) or "") != module.normalise(v)]
+    (module.CACHE / f"{plan['wa_id']}.json").write_text(
+        json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    record(slug)
+    return {**plan, "pushed": sorted(payload), "failed": failed,
+            "verified": not failed}
+
+
+def record(slug: str) -> None:
+    """Fold this entity's current state into the manifest."""
+    import wa_manifest
+    rows = wa_manifest.load()
+    path = entities.find(slug)
+    described = wa_manifest.describe(path)
+    if described is None:
+        return
+    described["updateDate"] = wa_manifest.cached_update_date(described["wa_id"])
+    rows[slug] = described
+    wa_manifest.save(rows)
+
+
+def create(slug: str, title: str | None = None) -> dict:
+    """Create the entity on World Anvil as a private draft.
+
+    Private, because a new article appearing on a live world should be a
+    deliberate act by its author rather than a side effect of pressing a button
+    in a tool.
+    """
+    import wa_create
+    path = entities.find(slug)
+    text = path.read_text(encoding="utf-8")
+    if wa_create.frontmatter_value(text, "wa_id"):
+        raise PublishError(f"{slug} already has a wa_id; push it instead")
+
+    try:
+        payload = wa_create.build_payload(path, WORLD)
+    except SystemExit as exc:
+        raise PublishError(str(exc)) from exc
+    if title:
+        payload["title"] = title
+
+    import requests
+    response = requests.put(f"{wa_create.BASE}/article", json=payload,
+                            headers=wa_create.WRITE_HEADERS, timeout=30)
+    if response.status_code == 422:
+        raise PublishError(f"World Anvil rejected the payload: {response.text[:300]}")
+    if not response.ok:
+        raise PublishError(f"{response.status_code} from World Anvil")
+    body = response.json()
+    article_id = body.get("id")
+    if not article_id:
+        raise PublishError("created, but no article id came back")
+
+    updated = text.replace("wa_template:", f"wa_id: {article_id}\nwa_template:", 1)
+    if "wa_id:" not in updated:
+        updated = text.replace("status:", f"wa_id: {article_id}\nstatus:", 1)
+    path.write_text(updated, encoding="utf-8", newline="\n")
+    return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}

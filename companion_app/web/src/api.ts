@@ -59,3 +59,34 @@ export function previewField(slug: string, label: string, value: string) {
     body: JSON.stringify({ label, value }),
   });
 }
+
+export type PublishStatus = {
+  slug: string;
+  tracked: boolean;
+  reason?: string;
+  wa_id?: string;
+  url?: string;
+  state?: string;
+  changed?: { key: string; local: number; remote: number }[];
+  unchanged?: number;
+  conflict?: { cached: string; live: string } | null;
+  pushed?: string[];
+  failed?: string[];
+  verified?: boolean;
+};
+
+export function publishStatus(slug: string) {
+  return json<PublishStatus>(`/api/entities/${slug}/publish`);
+}
+
+export function publishPush(slug: string) {
+  return json<PublishStatus>(`/api/entities/${slug}/publish`, { method: "POST" });
+}
+
+export function saveSidebar(slug: string, rows: { label: string; value: string }[]) {
+  return json<Detail>(`/api/entities/${slug}/sidebar`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows }),
+  });
+}

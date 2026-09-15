@@ -9,7 +9,7 @@ export default defineConfig({
     // The API runs separately; proxying keeps the frontend on one origin so
     // there is nothing to configure when it is served from the backend later.
     proxy: {
-      "/api": { target: "http://127.0.0.1:8765", changeOrigin: true },
+      "/api": { target: "http://127.0.0.1:8766", changeOrigin: true },
     },
   },
 });

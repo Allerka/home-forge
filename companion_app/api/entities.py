@@ -199,6 +199,42 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
     return detail(slug)
 
 
+def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
+    """Replace the Vital Statistics block with these label/value pairs.
+
+    The block feeds World Anvil's sidebar, whose fields are short values rather
+    than prose, so it is written as a bullet list and edited as a table. Rows
+    with an empty label are dropped; a row with an empty value is kept, since a
+    label with nothing against it is a note that the value is still wanted.
+    """
+    path = find(slug)
+    text = _read(path)
+    span = _section_span(text, SIDEBAR_SECTION)
+    lines = ["- **%s:** %s" % (r.get("label", "").strip(), r.get("value", "").strip())
+             for r in rows if r.get("label", "").strip()]
+    block = "\n".join(lines)
+
+    if span is None:
+        if not block:
+            return detail(slug)
+        # No block yet: open one directly above the first template field.
+        first = text.find("\n## ")
+        if first == -1:
+            return detail(slug)
+        insert = "\n## %s\n\n%s\n" % (SIDEBAR_SECTION, block)
+        updated = text[:first] + insert + text[first:]
+    else:
+        start, end = span
+        body = text[start:end]
+        lead = body[: len(body) - len(body.lstrip("\n"))]
+        trail = body[len(body.rstrip("\n")):] or "\n\n"
+        updated = text[:start] + lead + block + trail + text[end:]
+
+    if updated != text:
+        path.write_text(updated, encoding="utf-8", newline="\n")
+    return detail(slug)
+
+
 def preview(slug: str, label: str, value: str) -> str:
     """What this field's text becomes on the way to World Anvil."""
     return W.md_to_bb(value.strip())
