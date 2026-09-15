@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Detail } from "./api";
-import { listCategories, saveFrontmatter } from "./api";
+import type { CategoryStatus, Detail } from "./api";
+import { categoryStatus, listCategories, pushCategory, saveFrontmatter } from "./api";
 
 type Options = {
   categories: { id: string; title: string; path: string; articles: number }[];
@@ -24,10 +24,39 @@ export default function Frontmatter({
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [filing, setFiling] = useState<CategoryStatus | null>(null);
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => {
     listCategories().then(setOptions).catch((e) => setError(String(e)));
   }, []);
+
+  // Where World Anvil actually has the article. Re-read after a save, since
+  // saving is what changes the value this compares against.
+  const savedCategory = detail.frontmatter.wa_category ?? "";
+  useEffect(() => {
+    setFiling(null);
+    if (!detail.entity.wa_id) return;
+    let live = true;
+    categoryStatus(detail.entity.slug)
+      .then((s) => live && setFiling(s))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [detail.entity.slug, detail.entity.wa_id, savedCategory]);
+
+  async function move() {
+    setMoving(true);
+    setError(null);
+    try {
+      setFiling(await pushCategory(detail.entity.slug));
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setMoving(false);
+    }
+  }
 
   const current = { ...detail.frontmatter, ...(draft ?? {}) };
   const dirty = draft !== null && Object.keys(draft).length > 0;
@@ -112,9 +141,30 @@ export default function Frontmatter({
         </label>
 
         <label className="col-span-2">
-          <span className="mb-0.5 block text-slate-500">
+          <span className="mb-0.5 flex items-baseline gap-1 text-slate-500">
             wa_category
-            <span className="ml-1 text-slate-400">· not pushed yet</span>
+            {!detail.entity.wa_id ? (
+              <span className="text-slate-400">· local only, not on World Anvil</span>
+            ) : draft?.wa_category !== undefined ? (
+              <span className="text-slate-400">· save before moving it</span>
+            ) : filing?.problem ? (
+              <span className="text-red-700">· {filing.problem}</span>
+            ) : filing?.differs ? (
+              <>
+                <span className="text-amber-700">
+                  · World Anvil has it in {filing.live || "no category"}
+                </span>
+                <button
+                  onClick={move}
+                  disabled={moving}
+                  className="rounded bg-slate-800 px-1.5 py-px text-[11px] font-medium text-white disabled:opacity-50"
+                >
+                  {moving ? "Moving…" : "Move it"}
+                </button>
+              </>
+            ) : filing ? (
+              <span className="text-slate-400">· filed here on World Anvil</span>
+            ) : null}
           </span>
           <select
             value={current.wa_category ?? ""}

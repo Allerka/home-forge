@@ -211,6 +211,28 @@ def publish_push(slug: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/entities/{slug}/category")
+def category_status(slug: str) -> dict:
+    """Where the file files this article, and where World Anvil has it."""
+    try:
+        return publish.category_status(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/entities/{slug}/category")
+def category_push(slug: str) -> dict:
+    """Move the article on World Anvil to the category frontmatter names."""
+    try:
+        return publish.push_category(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/entities/{slug}/create")
 def publish_create(slug: str, body: CreateRequest) -> dict:
     """Create the entity on World Anvil as a private draft."""

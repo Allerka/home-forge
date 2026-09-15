@@ -177,3 +177,102 @@ def create(slug: str, title: str | None = None) -> dict:
         updated = text.replace("status:", f"wa_id: {article_id}\nstatus:", 1)
     path.write_text(updated, encoding="utf-8", newline="\n")
     return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}
+
+
+def _category_by_path() -> dict:
+    return {c["path"]: c for c in entities.categories()}
+
+
+def resolve_category(name: str) -> dict:
+    """Find the category a frontmatter value names.
+
+    The value is a full path — `Locations / Westland / Cities` — because two
+    categories can share a title. A bare title is still accepted for the older
+    files that carry one, but only while it names exactly one category.
+    """
+    by_path = _category_by_path()
+    if name in by_path:
+        return by_path[name]
+
+    matches = [c for c in by_path.values() if c["title"] == name]
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        raise PublishError(
+            f"{len(matches)} categories are titled {name!r} "
+            f"({', '.join(sorted(c['path'] for c in matches))}). "
+            "Give the full path instead."
+        )
+    raise PublishError(f"World Anvil has no category at {name!r}")
+
+
+def category_status(slug: str) -> dict:
+    """Where the file says the article is filed, and where it actually is."""
+    push_module = _push_module()
+    path = entities.find(slug)
+    local = entities._frontmatter(path.read_text(encoding="utf-8")).get("wa_category") or ""
+
+    try:
+        _, wa_id = push_module.resolve(slug)
+    except SystemExit:
+        return {"slug": slug, "tracked": False, "local": local,
+                "reason": "no wa_id; this entity is not on World Anvil yet"}
+
+    try:
+        live_raw = push_module.fetch(wa_id).get("category")
+    except Exception as exc:  # noqa: BLE001 - surfaced verbatim
+        raise PublishError(f"could not read the live article: {exc}") from exc
+
+    live_id = live_raw.get("id") if isinstance(live_raw, dict) else None
+    known = {c["id"]: c for c in entities.categories()}
+    live = known[live_id]["path"] if live_id in known else (
+        live_raw.get("title") if isinstance(live_raw, dict) else "")
+
+    target, problem = None, None
+    if local:
+        try:
+            target = resolve_category(local)
+        except PublishError as exc:
+            problem = str(exc)
+
+    return {
+        "slug": slug, "tracked": True, "wa_id": wa_id,
+        "local": local, "live": live or "", "liveId": live_id,
+        "differs": bool(target) and target["id"] != live_id,
+        "problem": problem,
+    }
+
+
+def push_category(slug: str) -> dict:
+    """File the article on World Anvil where the frontmatter says it belongs.
+
+    This sends the category alone, so no remote prose is at stake and a body
+    edited in the editor since the last read is not a reason to refuse.
+    """
+    plan = category_status(slug)
+    if not plan["tracked"]:
+        raise PublishError(plan["reason"])
+    if plan["problem"]:
+        raise PublishError(plan["problem"])
+    if not plan["local"]:
+        raise PublishError(
+            "wa_category is empty, and World Anvil has no way to say 'no category' "
+            "here. Pick Staging Area to send it back to the holding pen."
+        )
+    if not plan["differs"]:
+        return {**plan, "moved": False, "verified": True}
+
+    module = _push_module()
+    target = resolve_category(plan["local"])
+    try:
+        module.patch(plan["wa_id"], {"category": {"id": target["id"]}})
+        after = module.fetch(plan["wa_id"])
+    except Exception as exc:  # noqa: BLE001
+        raise PublishError(f"the move failed: {exc}") from exc
+
+    landed = (after.get("category") or {}).get("id") if isinstance(after.get("category"), dict) else None
+    (module.CACHE / f"{plan['wa_id']}.json").write_text(
+        json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    return {**plan, "live": target["path"], "liveId": landed, "differs": False,
+            "moved": True, "verified": landed == target["id"]}

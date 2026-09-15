@@ -191,3 +191,23 @@ export function saveFrontmatter(slug: string, values: Record<string, string>) {
     body: JSON.stringify({ values }),
   });
 }
+
+export type CategoryStatus = {
+  slug: string;
+  tracked: boolean;
+  reason?: string;
+  local: string;
+  live?: string;
+  differs?: boolean;
+  problem?: string | null;
+  moved?: boolean;
+  verified?: boolean;
+};
+
+export function categoryStatus(slug: string) {
+  return json<CategoryStatus>(`/api/entities/${slug}/category`);
+}
+
+export function pushCategory(slug: string) {
+  return json<CategoryStatus>(`/api/entities/${slug}/category`, { method: "POST" });
+}

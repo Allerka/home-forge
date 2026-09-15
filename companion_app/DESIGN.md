@@ -237,6 +237,14 @@ matches.
 25 private, 96 draft and 150 WIP.
 
 **`category` is a linked object** on the payload rather than a separate call.
+Writing it takes the same shape: `PATCH /article?id={id}` with
+`{"category": {"id": "<category uuid>"}}`, confirmed by moving an article and
+reading it back. The id alone is enough; the title and slug are ignored on the
+way in. Categories nest through `parent`, which is only visible at granularity
+2, and two can carry the same title, so frontmatter stores the full path
+(`Locations / Westland / Cities`) and the id is resolved from it at push time.
+There is no discovered way to say "no category" — World Anvil's own holding pen
+is the Staging Area category, which is named like any other.
 
 **Historical entries** carry the date as separate `year`, `month` and `day`
 string fields, with `endingYear`, `endingMonth`, `endingDay` and a `displayRange`
