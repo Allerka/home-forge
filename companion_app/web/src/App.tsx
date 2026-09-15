@@ -5,6 +5,7 @@ import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
 import SearchResults from "./SearchResults";
+import EntityActions from "./EntityActions";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -326,6 +327,20 @@ export default function App() {
               >
                 {detail.entity.status}
               </span>
+              <EntityActions
+                detail={detail}
+                onRenamed={(next) => {
+                  setDetail(next);
+                  setSlug(next.entity.slug);
+                  void listEntities().then((r) => setEntities(r.entities));
+                }}
+                onRemoved={() => {
+                  setDetail(null);
+                  setSlug(null);
+                  setEdits({});
+                  void listEntities().then((r) => setEntities(r.entities));
+                }}
+              />
               <label className="flex items-center gap-1.5 text-xs text-slate-600">
                 <input
                   type="checkbox"

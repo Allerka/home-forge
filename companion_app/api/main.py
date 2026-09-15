@@ -101,6 +101,40 @@ def create_entity(body: NewEntityRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+class RenameRequest(BaseModel):
+    title: str | None = None
+    slug: str | None = None
+
+
+@app.get("/api/entities/{slug}/removal")
+def removal_risk(slug: str) -> dict:
+    """What deleting this entity would cost. Deletes nothing."""
+    try:
+        return entities.removal_risk(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
+@app.delete("/api/entities/{slug}")
+def delete_entity(slug: str) -> dict:
+    """Delete the local folder. The World Anvil article is left untouched."""
+    try:
+        return entities.remove(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
+@app.patch("/api/entities/{slug}")
+def rename_entity(slug: str, body: RenameRequest) -> dict:
+    """Change the title, the folder name, or both. Local only."""
+    try:
+        return entities.rename(slug, body.title, body.slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @app.get("/api/search")
 def search_corpus(q: str) -> dict:
     """Full text across every canon file. Reads on each call; no index."""

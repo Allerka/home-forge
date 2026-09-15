@@ -143,3 +143,34 @@ export function searchCorpus(q: string) {
     truncated: boolean;
   }>(`/api/search?q=${encodeURIComponent(q)}`);
 }
+
+export type RemovalRisk = {
+  slug: string;
+  title: string;
+  folder: string;
+  files: string[];
+  words: number;
+  wa_id: string | null;
+  uncommitted: string[];
+};
+
+export function removalRisk(slug: string) {
+  return json<RemovalRisk>(`/api/entities/${slug}/removal`);
+}
+
+export function removeEntity(slug: string) {
+  return json<RemovalRisk & { removed: boolean }>(`/api/entities/${slug}`, {
+    method: "DELETE",
+  });
+}
+
+export function renameEntity(
+  slug: string,
+  body: { title?: string; slug?: string },
+) {
+  return json<Detail>(`/api/entities/${slug}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}

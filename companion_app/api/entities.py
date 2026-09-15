@@ -387,6 +387,100 @@ def create_entity(title: str, template: str, folder: str,
     return detail(slug)
 
 
+def _uncommitted(folder: pathlib.Path) -> list[str]:
+    """Files under `folder` git has never seen, or holds changes for.
+
+    Deleting something git has a copy of is undoable. Deleting work that was
+    never committed is not, and that is the difference worth warning about.
+    """
+    import subprocess
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=all", "--",
+             folder.relative_to(REPO).as_posix()],
+            cwd=REPO, capture_output=True, text=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ["git could not be consulted; treat this as unrecoverable"]
+    return [line[3:] for line in result.stdout.split("\n") if line.strip()]
+
+
+def removal_risk(slug: str) -> dict:
+    """What deleting this entity would cost, without deleting it."""
+    path = find(slug)
+    entity = summarise(path)
+    folder = path.parent
+    files = sorted(p.name for p in folder.iterdir() if p.is_file())
+    return {
+        "slug": slug,
+        "title": entity.title,
+        "folder": folder.relative_to(REPO).as_posix(),
+        "files": files,
+        "words": entity.words,
+        "wa_id": entity.wa_id,
+        "uncommitted": _uncommitted(folder),
+    }
+
+
+def remove(slug: str) -> dict:
+    """Delete the entity's folder and its manifest row.
+
+    Local only. The World Anvil article is left exactly as it is: this tool
+    never issues DELETE against the API, so an entity that was published stays
+    published and simply stops being tracked here.
+    """
+    risk = removal_risk(slug)
+    import shutil
+    shutil.rmtree(REPO / risk["folder"])
+
+    rows = wa_manifest.load()
+    if rows.pop(slug, None) is not None:
+        wa_manifest.save(rows)
+    return {**risk, "removed": True}
+
+
+def rename(slug: str, title: str | None = None,
+           new_slug: str | None = None) -> dict:
+    """Change an entity's title, its folder name, or both.
+
+    Local only. A published article keeps the title it has on World Anvil;
+    `title` there is a header field this tool does not push.
+    """
+    path = find(slug)
+    text = _read(path)
+    entity = summarise(path)
+    target_slug = (new_slug or slug).strip()
+
+    if new_slug and target_slug != slug:
+        if target_slug != slugify(target_slug):
+            raise ValueError(f"{target_slug!r} is not a usable folder name")
+        if target_slug in {p.parent.name for p in canon_paths()}:
+            raise ValueError(f"an entity named {target_slug!r} already exists")
+
+    if title and title.strip() and title.strip() != entity.title:
+        heading = f"# {entity.title} — Working Source"
+        if heading in text:
+            text = text.replace(heading, f"# {title.strip()} — Working Source", 1)
+        else:
+            text = re.sub(r"^# .+$", f"# {title.strip()}", text, count=1, flags=re.M)
+
+    if target_slug != slug:
+        text = re.sub(r"^entity: .+$", f"entity: {target_slug}", text,
+                      count=1, flags=re.M)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+    if target_slug != slug:
+        path.parent.rename(path.parent.parent / target_slug)
+        rows = wa_manifest.load()
+        row = rows.pop(slug, None)
+        if row is not None:
+            row["path"] = f"{entity.folder}/{target_slug}/canon.md"
+            rows[target_slug] = row
+            wa_manifest.save(rows)
+
+    return detail(target_slug)
+
+
 def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
     """Replace the Vital Statistics block with these label/value pairs.
 
