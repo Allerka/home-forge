@@ -549,6 +549,52 @@ def panel_and_plan_hold() -> None:
           settlement_used == ["Local currency"], str(settlement_used))
 
 
+def open_blocks_are_editable() -> None:
+    """The sidebar's free-text blocks, which were invisible to the editor."""
+    print("\nopen-ended sidebar blocks")
+    import json
+
+    missing = [t for t in wa_templates.registry()
+               if wa_templates.panel_field(t)
+               and "Sidebar Panel Top" not in wa_templates.publishable(t)]
+    check("a template's blocks are publishable", not missing, ", ".join(missing[:4]))
+
+    # The registry is the capture; the site is the truth. A block an article
+    # actually carries but the registry does not list cannot be edited at all,
+    # which is how Species articles hid an image apiece.
+    gaps = set()
+    for path in (HERE / "schemas" / "articles").glob("*.json"):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        template = (article.get("templateType") or "").lower()
+        if template not in wa_templates.registry():
+            continue
+        known = {f.key for f in wa_templates.fields(template)}
+        for key in wa_templates.OPEN_BLOCK_KEYS:
+            value = article.get(key)
+            if isinstance(value, str) and value.strip() and key not in known:
+                gaps.add(f"{template}.{key}")
+    check("no article carries a block the registry does not list", not gaps,
+          ", ".join(sorted(gaps)))
+
+    # Writing one for the first time has to reach the file. The inserter used
+    # to order by body and footer alone and silently left a block unwritten.
+    slug = "eastmarch"
+    path = entities.find(slug)
+    before = path.read_bytes()
+    try:
+        entities.rewrite(slug, {"Sidebar Top": "Selftest probe."})
+        got = next(f["value"] for f in entities.detail(slug)["fields"]
+                   if f["label"] == "Sidebar Top")
+        check("a block written for the first time lands", got == "Selftest probe.",
+              repr(got))
+    finally:
+        path.write_bytes(before)
+    check("and the file is left as it was", path.read_bytes() == before)
+
+
 def chronology_holds() -> None:
     """The chronology parses, and nothing recorded about it has come adrift."""
     print("\nchronology")
@@ -841,6 +887,7 @@ def main() -> int:
     sidebar_kinds_hold()
     resolution_rules_hold()
     panel_and_plan_hold()
+    open_blocks_are_editable()
     bootstrap_guards_hold()
     manifest_round_trips()
     autolink_rules_hold()

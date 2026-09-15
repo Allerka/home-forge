@@ -179,7 +179,11 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
             if not isinstance(value, str) or not value.strip():
                 continue
             unknown |= unknown_tags(value)
-            if field.section == "body":
+            # An open-ended block holds markup rather than a short value, so it
+            # is seeded as its own section like a body field. Left in the
+            # sidebar list it would become a Vital Statistics row holding a
+            # whole image tag or a paragraph of BBCode.
+            if field.section == "body" or field.key in wa_templates.OPEN_BLOCK_KEYS:
                 body.append((field.label, value))
             elif field.section == "footer":
                 footer.append((field.label, value))

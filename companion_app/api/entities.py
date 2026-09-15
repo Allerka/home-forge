@@ -163,9 +163,19 @@ def detail(slug: str) -> dict:
     entity = summarise(path)
     sections = W.split_sections(text)
 
+    # The sidebar's open-ended blocks are edited here rather than as Vital
+    # Statistics rows: they hold prose and markup, not a short value. Sidebar
+    # Top leads, since it is what a reader meets before the article itself.
+    blocks = wa_templates.open_blocks(entity.template)
+    order = {key: i for i, key in enumerate(wa_templates.OPEN_BLOCK_KEYS)}
+    ordered = (sorted((s for s in wa_templates.fields(entity.template)
+                       if s.label in blocks), key=lambda s: order[s.key])
+               + [s for s in wa_templates.fields(entity.template)
+                  if s.section in ("body", "footer")])
+
     fields: list[Field] = []
-    for spec in wa_templates.fields(entity.template):
-        if spec.section not in ("body", "footer"):
+    for spec in ordered:
+        if spec.label not in blocks and spec.section not in ("body", "footer"):
             continue
         # Read through the same boundary the writer uses. A plain section split
         # runs the last body field through the `---` rule and the Footer Fields
@@ -220,8 +230,11 @@ def _insert_section(text: str, label: str, template: str) -> str:
     put it out of template order, which is the order a person pastes in, so it
     goes where the template says it belongs.
     """
-    order = [f.label for f in wa_templates.fields(template)
-             if f.section in ("body", "footer")]
+    # The same order the editor lists and a push sends: the sidebar's
+    # open-ended blocks, then the body, then the footer. Built from body and
+    # footer alone, this silently returned the text unchanged for a block,
+    # so writing one for the first time did nothing at all.
+    order = list(wa_templates.publishable(template))
     if label not in order:
         return text
     position = order.index(label)

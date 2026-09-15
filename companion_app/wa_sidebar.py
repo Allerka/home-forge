@@ -472,10 +472,21 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
         # label naming nothing in the template at all. Both are the author's.
         unknown.append(label)
 
+    # An author who has written the block themselves owns it. Composing over
+    # their text would throw it away, and claiming their rows were placed when
+    # they were not would hide work still to do.
+    field = wa_templates.panel_field(template)
+    written = ""
+    if field:
+        written = W.split_sections(canon_path.read_text(encoding="utf-8")).get(
+            field.label, "").strip()
+
     panel_text, composed = compose_panel(sidebar_rows(canon_path), template)
     panel = None
-    if composed and wa_templates.panel_field(template):
+    if composed and field and not written:
         panel = {"key": wa_templates.PANEL_KEY, "text": panel_text, "rows": composed}
+    else:
+        composed = []
     unknown = [u for u in unknown if u not in composed]
 
     return {"text": found, "links": links, "unknown": unknown,

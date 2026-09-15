@@ -153,8 +153,21 @@ def _parse() -> dict[str, list[Field]]:
     return out
 
 
+# Fields the live site carries that TEMPLATES.md does not list. Not guesses:
+# every Species article in the world stores an image in Sidebar Top — Bramblehorn,
+# Zombie and Basilisk each have one — and the capture simply missed the field.
+# World Anvil's own `article` template uses it the same way, but that template
+# is not in the registry and none of its articles are corpus content.
+MISSING_FROM_CAPTURE = {
+    "species": [Field("Sidebar Top", "sidebarcontent", "sidebar", "textarea")],
+}
+
+
 def _complete(template: str, fields: list[Field]) -> list[Field]:
     """Add the wrapper fields the reference describes in prose."""
+    keys = {f.key for f in fields}
+    fields = fields + [f for f in MISSING_FROM_CAPTURE.get(template, [])
+                       if f.key not in keys]
     keys = {f.key for f in fields}
     body = [f for f in fields if f.section == "body"]
     rest = [f for f in fields if f.section != "body"]
@@ -272,13 +285,31 @@ def publishable_header(template: str) -> dict[str, str]:
             if f.key not in HEADER_NOT_PUBLISHED}
 
 
+# The sidebar's open-ended blocks. These sit in the sidebar section but hold
+# prose and markup rather than a short value, so they are written as their own
+# `## Label` section like a body field instead of as a Vital Statistics row.
+# Sidebar Panel Top is on 24 of the 26 templates; Sidebar Top and Sidebar Bottom
+# are on a few.
+OPEN_BLOCK_KEYS = ("sidebarcontent", "sidepanelcontenttop",
+                   "sidepanelcontent", "sidebarcontentbottom")
+
+
+def open_blocks(template: str) -> dict[str, str]:
+    """Label to key for the sidebar blocks that take free text."""
+    return {f.label: f.key for f in fields(template, "sidebar")
+            if f.key in OPEN_BLOCK_KEYS}
+
+
 def publishable(template: str) -> dict[str, str]:
     """Label to key for everything that gets pasted or pushed.
 
-    Body and footer. Header and sidebar fields are short values and come from
-    the canon file's Vital Statistics block instead.
+    The body and footer, and the sidebar's open-ended blocks. The rest of the
+    sidebar holds short values and comes from the canon file's Vital Statistics
+    block instead. The blocks come first, because Sidebar Top is what a reader
+    meets before anything else on the page.
     """
-    out = label_to_key(template, "body")
+    out = open_blocks(template)
+    out.update(label_to_key(template, "body"))
     out.update(label_to_key(template, "footer"))
     return out
 
