@@ -1,0 +1,114 @@
+{
+  "condition.type": {
+    "label": "Type",
+    "complete": false,
+    "options": []
+  },
+  "condition.origin": {
+    "label": "Origin",
+    "complete": false,
+    "options": []
+  },
+  "condition.cycle": {
+    "label": "Cycle",
+    "complete": false,
+    "options": []
+  },
+  "condition.rarity": {
+    "label": "Rarity",
+    "complete": false,
+    "options": []
+  },
+  "document.type": {
+    "label": "Type",
+    "complete": false,
+    "options": []
+  },
+  "document.medium": {
+    "label": "Medium",
+    "complete": false,
+    "options": []
+  },
+  "formation.type": {
+    "label": "Type",
+    "complete": false,
+    "options": [
+      "Intelligence"
+    ]
+  },
+  "formation.trainingLevel": {
+    "label": "Overall training Level",
+    "complete": false,
+    "options": [
+      "Elite"
+    ]
+  },
+  "formation.veterancy": {
+    "label": "Assumed Veterancy",
+    "complete": false,
+    "options": [
+      "Veteran"
+    ]
+  },
+  "material.type": {
+    "label": "Type",
+    "complete": false,
+    "options": []
+  },
+  "militaryconflict.type": {
+    "label": "Conflict Type",
+    "complete": false,
+    "options": []
+  },
+  "militaryconflict.battlefieldtype": {
+    "label": "Battlefield Type",
+    "complete": false,
+    "options": []
+  },
+  "organization.trainingLevel": {
+    "label": "Training Level",
+    "complete": false,
+    "options": []
+  },
+  "organization.veterancy": {
+    "label": "Veterancy Level",
+    "complete": false,
+    "options": []
+  },
+  "organization.governmentsystem": {
+    "label": "Government System",
+    "complete": false,
+    "options": [
+      "Democracy, Parliamentary",
+      "Monarchy, Absolute",
+      "Monarchy, Constitutional",
+      "Plutocracy"
+    ]
+  },
+  "organization.powerstructure": {
+    "label": "Power Structure",
+    "complete": false,
+    "options": [
+      "Federation"
+    ]
+  },
+  "organization.economicsystem": {
+    "label": "Economic System",
+    "complete": false,
+    "options": [
+      "Barter system",
+      "Market economy",
+      "Mixed economy"
+    ]
+  },
+  "profession.type": {
+    "label": "Type",
+    "complete": false,
+    "options": []
+  },
+  "rank.type": {
+    "label": "Type",
+    "complete": false,
+    "options": []
+  }
+}
