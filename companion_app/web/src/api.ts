@@ -77,6 +77,7 @@ export type PublishStatus = {
     wants: string;
     multi: boolean;
     target?: { id: string; title: string };
+    targets?: { id: string; title: string }[];
     problem?: string;
     live?: string | null;
     differs?: boolean;

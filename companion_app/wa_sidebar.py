@@ -226,6 +226,58 @@ def _choice_free_types() -> dict[str, dict]:
         return {}
 
 
+# Fields World Anvil refuses to write because they are the far side of another
+# field's relationship. A location's Included Locations follows from each
+# child's Location Under, and a PATCH is rejected with "Tried to update
+# association from owned side". Confirmed for children; others are found the
+# same way, by the API saying so.
+INVERSE_KEYS = frozenset({"children"})
+
+# How a row separates several articles. A value is tried whole first, so
+# "Druids/Druidism" resolves as the one article it names rather than splitting
+# into two that do not exist; only a value that answers to nothing is split.
+SEPARATORS = ("/", ";", ",")
+
+
+def resolve_many(field: wa_templates.Field, value: str,
+                 template: str = "") -> list[dict]:
+    """The articles a row naming several of them points at.
+
+    Raises Unresolved naming the part that failed, so a row listing three
+    articles and mistyping one says which.
+    """
+    if field.key in INVERSE_KEYS:
+        raise Unresolved(
+            f"{field.label} is the other side of another field's relationship "
+            "and World Anvil refuses to write it directly. It follows from the "
+            "articles that point here")
+
+    single = wa_templates.Field(field.label, field.key, field.section,
+                                field.input.replace(wa_templates.MULTI_MARK, "").strip())
+    try:
+        return [resolve(single, value, template)]
+    except Unresolved:
+        pass
+
+    for sep in SEPARATORS:
+        if sep not in value:
+            continue
+        parts = [p.strip() for p in value.split(sep) if p.strip()]
+        if len(parts) < 2:
+            continue
+        found = []
+        for part in parts:
+            try:
+                found.append(resolve(single, part, template))
+            except Unresolved as exc:
+                raise Unresolved(f"{part!r}: {exc}") from exc
+        return found
+
+    # Nothing answered whole and there was nothing to split on, so report the
+    # whole-value failure rather than a split that never happened.
+    return [resolve(single, value, template)]
+
+
 def resolve(field: wa_templates.Field, value: str, template: str = "") -> dict:
     """The article a row names, as `{"id": ...}` ready to send.
 

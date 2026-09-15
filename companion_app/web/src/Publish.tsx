@@ -189,14 +189,22 @@ export default function Publish({
             <div key={row.label} className="flex items-baseline gap-2 text-[11px]">
               <span className="w-40 shrink-0 truncate text-slate-500">{row.label}</span>
               <span className="font-medium text-slate-700">{row.value}</span>
-              {row.target ? (
+              {row.target || row.targets ? (
                 row.differs ? (
                   <span className="text-amber-700">
-                    → links to {row.target.title}
+                    → links to{" "}
+                    {row.targets
+                      ? row.targets.map((t) => t.title).join(", ")
+                      : row.target!.title}
                     {row.live ? `, replacing ${row.live}` : ", currently empty"}
                   </span>
                 ) : (
-                  <span className="text-slate-400">· already linked</span>
+                  <span className="text-slate-400">
+                    · already linked
+                    {row.targets && row.targets.length > 1
+                      ? ` (${row.targets.length} articles)`
+                      : ""}
+                  </span>
                 )
               ) : (
                 <span className="text-slate-500">· {row.problem}</span>
