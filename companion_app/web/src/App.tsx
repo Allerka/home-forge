@@ -15,10 +15,12 @@ const STATUS_TONE: Record<string, string> = {
 function EntityList({
   entities,
   selected,
+  unsaved,
   onSelect,
 }: {
   entities: Entity[];
   selected: string | null;
+  unsaved: string | null;
   onSelect: (slug: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -80,6 +82,14 @@ function EntityList({
                 }`}
               >
                 <span className="flex-1 truncate">{e.title}</span>
+                {unsaved === e.slug && (
+                  <span
+                    title="unsaved changes"
+                    className="shrink-0 text-[10px] font-semibold text-amber-600"
+                  >
+                    ●
+                  </span>
+                )}
                 {e.dirty && (
                   <span
                     title="differs from the last recorded push"
@@ -176,6 +186,41 @@ export default function App() {
 
   const dirtyFields = Object.keys(edits);
 
+  // Switching entity replaces what is on screen, so unsaved text would go with
+  // it. Same for closing the tab.
+  function selectEntity(next: string) {
+    if (next === slug) return;
+    if (
+      dirtyFields.length > 0 &&
+      !window.confirm(
+        `${dirtyFields.length} unsaved field${dirtyFields.length === 1 ? "" : "s"} ` +
+          `on ${detail?.entity.title ?? slug}: ${dirtyFields.join(", ")}.\n\n` +
+          "Leave without saving?",
+      )
+    ) {
+      return;
+    }
+    setSlug(next);
+  }
+
+  useEffect(() => {
+    if (dirtyFields.length === 0) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirtyFields.length]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        void save();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   async function save() {
     if (!slug || dirtyFields.length === 0) return;
     setBusy(true);
@@ -199,7 +244,10 @@ export default function App() {
 
   return (
     <div className="flex h-screen bg-white text-slate-900">
-      <EntityList entities={entities} selected={slug} onSelect={setSlug} />
+      <EntityList entities={entities} selected={slug}
+        unsaved={dirtyFields.length > 0 ? slug : null}
+        onSelect={selectEntity}
+      />
 
       <main className="flex flex-1 flex-col overflow-hidden">
         {error && (
