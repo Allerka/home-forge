@@ -190,3 +190,25 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def fetch_history(entry_id: str) -> dict:
+    r = requests.get(f"{BASE}/history", params={"id": entry_id, "granularity": 1},
+                     headers=HEADERS, timeout=30)
+    r.raise_for_status()
+    body = r.json()
+    if body.get("success") is False:
+        raise RuntimeError(f"history {entry_id} returned success=false")
+    return body
+
+
+def patch_history(entry_id: str, payload: dict) -> dict:
+    r = requests.patch(f"{BASE}/history", params={"id": entry_id}, json=payload,
+                       headers=WRITE_HEADERS, timeout=30)
+    if r.status_code == 422:
+        raise RuntimeError(f"422 rejected the entry: {r.text[:400]}")
+    r.raise_for_status()
+    body = r.json()
+    if body.get("success") is False:
+        raise RuntimeError(f"PATCH returned success=false: {body}")
+    return body

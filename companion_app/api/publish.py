@@ -374,3 +374,44 @@ def create_history(key: str) -> dict:
 
     chronology.remember(key, wa_id)
     return {**entry, "wa_id": wa_id, "created": True}
+
+
+def update_history(key: str) -> dict:
+    """Send a live chronology entry's title, significance and text again.
+
+    Create is not enough on its own: significance is the editor's own scale and
+    is easy to reconsider once an entry is on the timeline beside its
+    neighbours, and the prose in the markdown can change under it.
+    """
+    from api import chronology
+
+    entry = next((e for e in chronology.entries() if e["key"] == key), None)
+    if entry is None:
+        raise KeyError(key)
+    if not entry["wa_id"]:
+        raise PublishError(f"{entry['heading']} is not on World Anvil yet")
+    if not entry["titled"]:
+        raise PublishError(
+            f"{entry['heading']} has no title yet, only the sentence it was cut from")
+
+    module = _push_module()
+    body = chronology.payload_for(entry)
+    # `type` is rejected on an update: sending it returns a 500 where every
+    # other field returns 200, so it is set once at creation and left alone.
+    # The world and timeline the entry already belongs to are not resent
+    # either, and neither is its published state, which is the author's.
+    payload = {k: v for k, v in body.items()
+               if k not in ("type", "world", "timelines", "state")}
+    try:
+        module.patch_history(entry["wa_id"], payload)
+        after = module.fetch_history(entry["wa_id"])
+    except Exception as exc:  # noqa: BLE001
+        raise PublishError(f"the update failed: {exc}") from exc
+
+    landed = {
+        "title": after.get("title"),
+        "significance": after.get("significance"),
+    }
+    failed = [k for k, v in landed.items() if str(v) != str(payload.get(k))]
+    return {**entry, "updated": True, "verified": not failed, "failed": failed,
+            "live": landed}

@@ -155,6 +155,17 @@ def chronology_publish(key: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.patch("/api/chronology/{key}/publish")
+def chronology_update(key: str) -> dict:
+    """Send a live entry's title, significance and text to World Anvil again."""
+    try:
+        return publish.update_history(key)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/categories")
 def list_categories() -> dict:
     """World Anvil's article categories, and the values the other fields take."""

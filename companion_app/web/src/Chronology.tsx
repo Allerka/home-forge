@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChronologyEntry, ChronologySurvey } from "./api";
-import { editChronology, listChronology, publishChronology } from "./api";
+import {
+  editChronology,
+  listChronology,
+  publishChronology,
+  updateChronology,
+} from "./api";
 
 /**
  * The chronology, read out of the markdown that owns it. Dates and prose are
@@ -23,6 +28,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [filter, setFilter] = useState<"all" | "unpushed" | "untitled">("all");
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
 
   function load() {
     listChronology().then(setData).catch((e) => setError(String(e)));
@@ -48,6 +54,24 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     try {
       replace(await editChronology(entry.key, patch));
       if (patch.title !== undefined) setOpen(null);
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function resend(entry: ChronologyEntry) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      const result = await updateChronology(entry.key);
+      if (!result.verified) {
+        setError(`${entry.heading}: ${result.failed.join(", ")} did not land.`);
+      } else {
+        setSent(entry.key);
+        window.setTimeout(() => setSent(null), 2000);
+      }
     } catch (e) {
       setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
     } finally {
@@ -164,9 +188,14 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               </select>
 
               {e.wa_id ? (
-                <span className="w-24 shrink-0 text-right text-[11px] text-slate-400">
-                  on the site
-                </span>
+                <button
+                  onClick={() => void resend(e)}
+                  disabled={busy === e.key}
+                  title="Send this entry's title, significance and text to World Anvil again"
+                  className="w-24 shrink-0 rounded border border-slate-300 px-2 py-0.5 text-[11px] hover:bg-slate-100 disabled:opacity-50"
+                >
+                  {busy === e.key ? "Sending…" : sent === e.key ? "Sent" : "Update site"}
+                </button>
               ) : (
                 <button
                   onClick={() => void send(e)}

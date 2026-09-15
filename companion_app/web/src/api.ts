@@ -311,6 +311,13 @@ export function editChronology(
   });
 }
 
+export function updateChronology(key: string) {
+  return json<ChronologyEntry & { verified: boolean; failed: string[] }>(
+    `/api/chronology/${encodeURIComponent(key)}/publish`,
+    { method: "PATCH" },
+  );
+}
+
 export function publishChronology(key: string) {
   return json<ChronologyEntry>(
     `/api/chronology/${encodeURIComponent(key)}/publish`,
