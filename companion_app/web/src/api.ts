@@ -324,3 +324,48 @@ export function publishChronology(key: string) {
     { method: "POST" },
   );
 }
+
+export type BulkEntry = {
+  slug: string;
+  title: string;
+  template: string;
+  url?: string;
+  pending: number;
+  fields: string[];
+  links: string[];
+  panel: boolean;
+  conflict: { cached: string; live: string } | null;
+  blocked: string[];
+};
+
+export type BulkPlan = {
+  scope: "named" | "changed" | "everything";
+  considered: number;
+  tracked: number;
+  changedLocally: number;
+  entries: BulkEntry[];
+  unreadable: { slug: string; title: string; reason: string }[];
+};
+
+export type BulkResult = {
+  pushed: { slug: string; pushed: string[]; failed: string[]; verified: boolean }[];
+  failed: { slug: string; reason: string }[];
+  skipped: { slug: string; reason: string }[];
+  verified: boolean;
+};
+
+export function planAll(onlyChanged: boolean) {
+  return json<BulkPlan>("/api/publish/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ onlyChanged }),
+  });
+}
+
+export function pushAll(slugs: string[]) {
+  return json<BulkResult>("/api/publish/push", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slugs }),
+  });
+}

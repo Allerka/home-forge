@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import pathlib
 import sys
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 APP = HERE.parent
@@ -409,3 +410,96 @@ def update_history(key: str) -> dict:
     failed = [k for k, v in landed.items() if str(v) != str(payload.get(k))]
     return {**entry, "updated": True, "verified": not failed, "failed": failed,
             "live": landed}
+
+
+def _pending(plan: dict) -> int:
+    """How many things a push would send for one entity."""
+    if not plan.get("tracked") or plan.get("conflict"):
+        return 0
+    links = sum(1 for row in plan["sidebarLinks"] if row.get("differs"))
+    panel = plan["sidebarPanel"]
+    return (len(plan["changed"]) + links
+            + (1 if panel and panel["differs"] and panel["safe"] else 0))
+
+
+def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
+    """What a push would send across the corpus, without sending anything.
+
+    Reading every article is a request each, so the default is the entities
+    whose publishable text differs from the manifest. That hash covers body,
+    footer and the short sidebar values; a link or a composed panel can differ
+    without it moving, which is what checking everything is for.
+    """
+    module = _push_module()
+    tracked = [e for e in entities.listing() if e.wa_id]
+    changed_locally = entities.dirty()
+
+    if slugs is not None:
+        wanted = [e for e in tracked if e.slug in set(slugs)]
+    elif only_changed:
+        wanted = [e for e in tracked if changed_locally.get(e.slug)]
+    else:
+        wanted = tracked
+
+    rows, unreadable = [], []
+    for entity in wanted:
+        try:
+            plan = status(entity.slug)
+        except PublishError as exc:
+            unreadable.append({"slug": entity.slug, "title": entity.title,
+                               "reason": str(exc)})
+            continue
+        rows.append({
+            "slug": entity.slug,
+            "title": entity.title,
+            "template": entity.template,
+            "url": plan.get("url"),
+            "pending": _pending(plan),
+            "fields": [c["key"] for c in plan["changed"]],
+            "links": [row["label"] for row in plan["sidebarLinks"] if row.get("differs")],
+            "panel": bool(plan["sidebarPanel"] and plan["sidebarPanel"]["differs"]
+                          and plan["sidebarPanel"]["safe"]),
+            "conflict": plan["conflict"],
+            "blocked": [row["label"] for row in plan["sidebarLinks"]
+                        if not row.get("target") and not row.get("targets")],
+        })
+        time.sleep(module.THROTTLE)
+
+    return {
+        "scope": "named" if slugs is not None else
+                 ("changed" if only_changed else "everything"),
+        "considered": len(wanted),
+        "tracked": len(tracked),
+        "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
+        "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
+        "unreadable": unreadable,
+    }
+
+
+def push_all(slugs: list[str]) -> dict:
+    """Push the named entities one at a time, carrying on past a failure.
+
+    Each is pushed through the same path a single one takes, so every guard
+    applies: a remote that has moved is refused, a refused drop-down value is
+    left out, and a hand-written panel is not overwritten.
+    """
+    module = _push_module()
+    done, failed, skipped = [], [], []
+    for slug in slugs:
+        try:
+            result = push(slug)
+        except PublishError as exc:
+            failed.append({"slug": slug, "reason": str(exc)})
+            continue
+        except KeyError:
+            failed.append({"slug": slug, "reason": "no entity by that name"})
+            continue
+        if not result["pushed"]:
+            skipped.append({"slug": slug, "reason": "nothing differed"})
+        else:
+            done.append({"slug": slug, "pushed": result["pushed"],
+                         "failed": result["failed"],
+                         "verified": result["verified"]})
+        time.sleep(module.THROTTLE)
+    return {"pushed": done, "failed": failed, "skipped": skipped,
+            "verified": all(d["verified"] for d in done)}

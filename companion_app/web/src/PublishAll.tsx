@@ -1,0 +1,242 @@
+import { useState } from "react";
+import type { BulkEntry, BulkPlan, BulkResult } from "./api";
+import { planAll, pushAll } from "./api";
+
+/**
+ * Publishing several entities at once. Checking and sending stay two separate
+ * presses, as they are for a single article: nothing leaves the machine until
+ * a plan has been read and the entities to send have been chosen.
+ */
+export default function PublishAll({
+  onClose,
+  onPushed,
+}: {
+  onClose: () => void;
+  onPushed: () => void;
+}) {
+  const [plan, setPlan] = useState<BulkPlan | null>(null);
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [result, setResult] = useState<BulkResult | null>(null);
+  const [busy, setBusy] = useState<"" | "checking" | "pushing">("");
+  const [everything, setEverything] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function check() {
+    setBusy("checking");
+    setError(null);
+    setResult(null);
+    try {
+      const found = await planAll(!everything);
+      setPlan(found);
+      setChosen(new Set(found.entries.filter((e) => e.pending > 0).map((e) => e.slug)));
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function send() {
+    const slugs = [...chosen];
+    if (
+      !window.confirm(
+        `Push ${slugs.length} article${slugs.length === 1 ? "" : "s"} to World Anvil?`,
+      )
+    ) {
+      return;
+    }
+    setBusy("pushing");
+    setError(null);
+    try {
+      setResult(await pushAll(slugs));
+      setPlan(null);
+      onPushed();
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  function toggle(slug: string) {
+    setChosen((was) => {
+      const next = new Set(was);
+      next.has(slug) ? next.delete(slug) : next.add(slug);
+      return next;
+    });
+  }
+
+  const sendable = plan?.entries.filter((e) => e.pending > 0) ?? [];
+  const quiet = plan?.entries.filter((e) => e.pending === 0) ?? [];
+
+  function summary(e: BulkEntry) {
+    const parts: string[] = [];
+    if (e.fields.length) parts.push(`${e.fields.length} field${e.fields.length === 1 ? "" : "s"}`);
+    if (e.links.length) parts.push(`${e.links.length} link${e.links.length === 1 ? "" : "s"}`);
+    if (e.panel) parts.push("the sidebar panel");
+    return parts.join(", ");
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
+        <h1 className="text-lg font-semibold">Publish</h1>
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <input
+            type="checkbox"
+            checked={everything}
+            onChange={(e) => setEverything(e.target.checked)}
+          />
+          check every tracked article, not only the ones whose text changed
+        </label>
+        <div className="ml-auto flex items-center gap-3">
+          <button
+            onClick={check}
+            disabled={busy !== ""}
+            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+          >
+            {busy === "checking" ? "Checking…" : "Check"}
+          </button>
+          <button onClick={onClose} className="text-xs text-slate-500 underline">
+            back to the editor
+          </button>
+        </div>
+      </header>
+
+      <p className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px] text-slate-500">
+        Checking reads each article from World Anvil, one request apiece. By
+        default only the articles whose publishable text differs from the
+        manifest are read; a link or a composed panel can differ without that
+        moving, which is what checking everything is for.
+      </p>
+
+      {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
+
+      <div className="flex-1 overflow-y-auto px-6 py-3">
+        {busy === "checking" && (
+          <p className="text-sm text-slate-500">
+            Reading articles from World Anvil. This takes a moment per article.
+          </p>
+        )}
+
+        {plan && (
+          <>
+            <p className="mb-3 text-xs text-slate-600">
+              {plan.considered} of {plan.tracked} tracked articles read
+              {plan.scope === "changed" &&
+                ` · ${plan.changedLocally} differ from the manifest`}
+              {sendable.length === 0 && " · nothing to send"}
+            </p>
+
+            {sendable.length > 0 && (
+              <>
+                <div className="mb-2 flex items-center gap-3">
+                  <button
+                    onClick={send}
+                    disabled={busy !== "" || chosen.size === 0}
+                    className="rounded bg-amber-700 px-3 py-1 text-sm font-medium text-white disabled:bg-slate-300"
+                  >
+                    {busy === "pushing"
+                      ? "Pushing…"
+                      : `Push ${chosen.size} article${chosen.size === 1 ? "" : "s"}`}
+                  </button>
+                  <button
+                    onClick={() => setChosen(new Set(sendable.map((e) => e.slug)))}
+                    className="text-xs text-slate-500 underline"
+                  >
+                    all
+                  </button>
+                  <button
+                    onClick={() => setChosen(new Set())}
+                    className="text-xs text-slate-500 underline"
+                  >
+                    none
+                  </button>
+                </div>
+
+                {sendable.map((e) => (
+                  <label
+                    key={e.slug}
+                    className="flex items-baseline gap-3 border-b border-slate-100 py-1.5 text-xs"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={chosen.has(e.slug)}
+                      onChange={() => toggle(e.slug)}
+                    />
+                    <span className="w-52 shrink-0 truncate font-medium">{e.title}</span>
+                    <span className="text-slate-600">{summary(e)}</span>
+                    {e.blocked.length > 0 && (
+                      <span className="ml-auto text-[11px] text-slate-400">
+                        {e.blocked.length} row
+                        {e.blocked.length === 1 ? "" : "s"} still unresolved
+                      </span>
+                    )}
+                  </label>
+                ))}
+              </>
+            )}
+
+            {plan.entries.some((e) => e.conflict) && (
+              <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900">
+                <strong>Changed on World Anvil since last read, so not sent:</strong>{" "}
+                {plan.entries.filter((e) => e.conflict).map((e) => e.title).join(", ")}.
+                Open each and re-check it.
+              </div>
+            )}
+
+            {quiet.length > 0 && (
+              <p className="mt-3 text-[11px] text-slate-400">
+                Already matching: {quiet.map((e) => e.title).join(", ")}
+              </p>
+            )}
+
+            {plan.unreadable.length > 0 && (
+              <div className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
+                Could not read: {plan.unreadable.map((u) => `${u.title} (${u.reason})`).join("; ")}
+              </div>
+            )}
+          </>
+        )}
+
+        {result && (
+          <div className="space-y-2 text-xs">
+            <p className="font-medium text-emerald-800">
+              Pushed {result.pushed.length} article
+              {result.pushed.length === 1 ? "" : "s"}
+              {result.verified ? ", all verified on the site." : "."}
+            </p>
+            {result.pushed.map((r) => (
+              <p key={r.slug} className="text-slate-600">
+                <span className="font-medium">{r.slug}</span> · {r.pushed.join(", ")}
+                {r.failed.length > 0 && (
+                  <span className="text-red-700"> · {r.failed.join(", ")} did not land</span>
+                )}
+              </p>
+            ))}
+            {result.skipped.length > 0 && (
+              <p className="text-slate-400">
+                Nothing to send for: {result.skipped.map((s) => s.slug).join(", ")}
+              </p>
+            )}
+            {result.failed.length > 0 && (
+              <div className="rounded border border-red-200 bg-red-50 p-2 text-red-800">
+                {result.failed.map((f) => (
+                  <p key={f.slug}>
+                    <span className="font-medium">{f.slug}</span>: {f.reason}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!plan && !result && busy === "" && (
+          <p className="text-sm text-slate-400">
+            Press Check to see what a push would send.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

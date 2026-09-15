@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Todo from "./Todo";
 import Chronology from "./Chronology";
+import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import Publish from "./Publish";
@@ -26,6 +27,7 @@ function EntityList({
   onNew,
   onTodo,
   onChronology,
+  onPublishAll,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -34,6 +36,7 @@ function EntityList({
   onNew: () => void;
   onTodo: () => void;
   onChronology: () => void;
+  onPublishAll: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [showStubs, setShowStubs] = useState(false);
@@ -71,7 +74,7 @@ function EntityList({
           placeholder={fullText ? "Search every article" : "Filter by name or template"}
           className="w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm outline-none focus:border-slate-500"
         />
-        <div className="flex items-center justify-between">
+        <div className="space-y-2">
           <label className="flex items-center gap-2 text-xs text-slate-600">
             <input
               type="checkbox"
@@ -80,7 +83,7 @@ function EntityList({
             />
             Show stubs ({entities.filter((e) => e.status === "stub").length})
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setFullText(!fullText)}
               title="Search the text of every file, not just names"
@@ -91,6 +94,13 @@ function EntityList({
               }`}
             >
               Search text
+            </button>
+            <button
+              onClick={onPublishAll}
+              title="Check and push several articles at once"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              Publish
             </button>
             <button
               onClick={onChronology}
@@ -227,6 +237,7 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [showTodo, setShowTodo] = useState(false);
   const [showChron, setShowChron] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
 
   useEffect(() => {
     listEntities()
@@ -305,8 +316,9 @@ export default function App() {
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
         onNew={() => setCreating(true)}
-        onTodo={() => { setShowChron(false); setShowTodo(true); }}
-        onChronology={() => { setShowTodo(false); setShowChron(true); }}
+        onTodo={() => { setShowChron(false); setShowBulk(false); setShowTodo(true); }}
+        onChronology={() => { setShowTodo(false); setShowBulk(false); setShowChron(true); }}
+        onPublishAll={() => { setShowTodo(false); setShowChron(false); setShowBulk(true); }}
       />
 
       {creating && (
@@ -323,6 +335,13 @@ export default function App() {
       )}
 
       <main className="flex flex-1 flex-col overflow-hidden">
+        {showBulk && (
+          <PublishAll
+            onClose={() => setShowBulk(false)}
+            onPushed={() => void listEntities().then((r) => setEntities(r.entities))}
+          />
+        )}
+
         {showChron && <Chronology onClose={() => setShowChron(false)} />}
 
         {showTodo && (
@@ -341,13 +360,13 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !showChron && !detail && (
+        {!showTodo && !showChron && !showBulk && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
         )}
 
-        {!showTodo && !showChron && detail && (
+        {!showTodo && !showChron && !showBulk && detail && (
           <>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">

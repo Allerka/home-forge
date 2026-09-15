@@ -166,6 +166,35 @@ def chronology_update(key: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class BulkPlanRequest(BaseModel):
+    slugs: list[str] | None = None
+    onlyChanged: bool = True
+
+
+class BulkPushRequest(BaseModel):
+    slugs: list[str]
+
+
+@app.post("/api/publish/plan")
+def publish_plan_all(body: BulkPlanRequest) -> dict:
+    """What a push would send across the corpus. Sends nothing."""
+    try:
+        return publish.plan_all(body.slugs, body.onlyChanged)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/publish/push")
+def publish_push_all(body: BulkPushRequest) -> dict:
+    """Push the named entities, one at a time."""
+    if not body.slugs:
+        raise HTTPException(status_code=400, detail="name at least one entity")
+    try:
+        return publish.push_all(body.slugs)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/categories")
 def list_categories() -> dict:
     """World Anvil's article categories, and the values the other fields take."""
