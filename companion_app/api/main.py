@@ -22,7 +22,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import entities, publish  # noqa: E402
+from api import entities, publish, todo  # noqa: E402
 import wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
@@ -114,6 +114,12 @@ def save_frontmatter(slug: str, body: FrontmatterRequest) -> dict:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/todo")
+def writing_tasks() -> dict:
+    """What is left to write, derived from the corpus. Local only."""
+    return todo.survey()
 
 
 @app.get("/api/categories")

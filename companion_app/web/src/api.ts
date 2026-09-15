@@ -238,3 +238,38 @@ export function categoryStatus(slug: string) {
 export function pushCategory(slug: string) {
   return json<CategoryStatus>(`/api/entities/${slug}/category`, { method: "POST" });
 }
+
+type TaskEntity = {
+  slug: string;
+  title: string;
+  template: string;
+  folder: string;
+  words: number;
+};
+
+export type WritingTasks = {
+  counts: {
+    entities: number;
+    empty: number;
+    thin: number;
+    uncompiled: number;
+    gaps: number;
+    decisions: number;
+    missing: number;
+  };
+  uncompiled: TaskEntity[];
+  empty: TaskEntity[];
+  thin: (TaskEntity & { empty: number })[];
+  gaps: (TaskEntity & { fields: string[] })[];
+  decisions: (TaskEntity & {
+    rows: { label: string; value: string; why: string }[];
+  })[];
+  missing: { title: string; wanted_by: string[] }[];
+  untracked: TaskEntity[];
+  notes: { heading: string; gist: string }[];
+  notesPath: string;
+};
+
+export function listWritingTasks() {
+  return json<WritingTasks>("/api/todo");
+}

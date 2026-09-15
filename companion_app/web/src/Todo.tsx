@@ -1,0 +1,231 @@
+import { useEffect, useState } from "react";
+import type { WritingTasks } from "./api";
+import { listWritingTasks } from "./api";
+
+/**
+ * What is left to write, worked out from the corpus rather than kept by hand.
+ * Every figure here is counted from the files on each load, so it cannot drift
+ * out of step with them the way a checklist does.
+ */
+export default function Todo({
+  onOpen,
+  onClose,
+}: {
+  onOpen: (slug: string) => void;
+  onClose: () => void;
+}) {
+  const [tasks, setTasks] = useState<WritingTasks | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string>("decisions");
+
+  useEffect(() => {
+    listWritingTasks().then(setTasks).catch((e) => setError(String(e)));
+  }, []);
+
+  if (error) return <div className="p-6 text-sm text-red-700">{error}</div>;
+  if (!tasks) return <div className="p-6 text-sm text-slate-400">Reading the corpus…</div>;
+
+  const c = tasks.counts;
+  const sections: {
+    id: string;
+    label: string;
+    count: number;
+    hint: string;
+    body: React.ReactNode;
+  }[] = [
+    {
+      id: "decisions",
+      label: "Rows waiting on a decision",
+      count: c.decisions,
+      hint: "A value that names no World Anvil field, or names an article that does not exist. Each needs a call rather than prose.",
+      body: (
+        <div className="space-y-3">
+          {tasks.decisions.map((d) => (
+            <div key={d.slug}>
+              <button
+                onClick={() => onOpen(d.slug)}
+                className="text-sm font-medium text-sky-700 hover:underline"
+              >
+                {d.title}
+              </button>
+              <ul className="mt-1 space-y-0.5">
+                {d.rows.map((r, i) => (
+                  <li key={i} className="flex gap-2 text-[11px]">
+                    <span className="w-40 shrink-0 truncate text-slate-500">{r.label}</span>
+                    {r.value && <span className="shrink-0 font-medium">{r.value}</span>}
+                    <span className="text-slate-500">{r.why}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+    {
+      id: "missing",
+      label: "Articles something points at",
+      count: c.missing,
+      hint: "Named by a sidebar row on another article, but nothing by that title exists. Writing one makes the link resolve.",
+      body: (
+        <ul className="space-y-1 text-xs">
+          {tasks.missing.map((m) => (
+            <li key={m.title}>
+              <span className="font-medium">{m.title}</span>
+              <span className="text-slate-500"> · wanted by {m.wanted_by.join(", ")}</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: "uncompiled",
+      label: "Prose not yet in template fields",
+      count: c.uncompiled,
+      hint: "Written before the file convention, so the tooling cannot publish it and the editor shows it as empty.",
+      body: (
+        <ul className="space-y-1 text-xs">
+          {tasks.uncompiled.map((e) => (
+            <li key={e.slug}>
+              <button onClick={() => onOpen(e.slug)} className="text-sky-700 hover:underline">
+                {e.title}
+              </button>
+              <span className="text-slate-500"> · {e.words} words · {e.template}</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: "gaps",
+      label: "Written articles with empty fields",
+      count: c.gaps,
+      hint: "Has real prose, but some template fields carry nothing. Most templates have fields that stay empty on purpose.",
+      body: (
+        <ul className="space-y-1 text-xs">
+          {tasks.gaps.map((e) => (
+            <li key={e.slug}>
+              <button onClick={() => onOpen(e.slug)} className="text-sky-700 hover:underline">
+                {e.title}
+              </button>
+              <span className="text-slate-500">
+                {" "}· {e.fields.length} empty · {e.words} words
+              </span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: "thin",
+      label: "Started, under 100 words",
+      count: c.thin,
+      hint: "Something is there, but not much of it.",
+      body: (
+        <ul className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+          {tasks.thin.map((e) => (
+            <li key={e.slug}>
+              <button onClick={() => onOpen(e.slug)} className="text-sky-700 hover:underline">
+                {e.title}
+              </button>
+              <span className="text-slate-500"> · {e.words}w</span>
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      id: "empty",
+      label: "Empty articles",
+      count: c.empty,
+      hint: "A name and a few sidebar values, no body. Grouped by folder, since writing a run of one kind is easier than jumping about.",
+      body: (
+        <div className="space-y-3">
+          {Object.entries(
+            tasks.empty.reduce<Record<string, typeof tasks.empty>>((acc, e) => {
+              (acc[e.folder] ??= []).push(e);
+              return acc;
+            }, {}),
+          ).map(([folder, rows]) => (
+            <div key={folder}>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                {folder} ({rows.length})
+              </p>
+              <ul className="grid grid-cols-3 gap-x-6 gap-y-0.5 text-xs">
+                {rows.map((e) => (
+                  <li key={e.slug}>
+                    <button
+                      onClick={() => onOpen(e.slug)}
+                      className="text-sky-700 hover:underline"
+                    >
+                      {e.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
+        <h1 className="text-lg font-semibold">Left to write</h1>
+        <p className="flex-1 text-xs text-slate-500">
+          Counted from {c.entities} entities on load · nothing here is kept by hand
+        </p>
+        <button onClick={onClose} className="text-xs text-slate-500 underline">
+          back to the editor
+        </button>
+      </header>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {tasks.notes.length > 0 && (
+          <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Notes · {tasks.notesPath}
+            </p>
+            <ul className="mt-1 space-y-1 text-xs">
+              {tasks.notes.map((n) => (
+                <li key={n.heading}>
+                  <span className="font-medium">{n.heading}</span>
+                  {n.gist && <span className="text-slate-500"> — {n.gist}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {sections.map((s) => (
+          <div key={s.id} className="border-b border-slate-200 py-2 last:border-0">
+            <button
+              onClick={() => setOpen(open === s.id ? "" : s.id)}
+              className="flex w-full items-baseline gap-3 text-left"
+            >
+              <span className="w-10 shrink-0 text-right text-lg font-semibold tabular-nums">
+                {s.count}
+              </span>
+              <span className="text-sm font-medium">{s.label}</span>
+              <span className="ml-auto text-xs text-slate-400">
+                {open === s.id ? "hide" : "show"}
+              </span>
+            </button>
+            {open === s.id && (
+              <div className="mt-2 pl-[3.25rem]">
+                <p className="mb-2 text-[11px] leading-snug text-slate-500">{s.hint}</p>
+                {s.count === 0 ? (
+                  <p className="text-xs text-slate-400">Nothing here.</p>
+                ) : (
+                  s.body
+                )}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

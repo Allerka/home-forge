@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import Todo from "./Todo";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import Publish from "./Publish";
@@ -22,12 +23,14 @@ function EntityList({
   unsaved,
   onSelect,
   onNew,
+  onTodo,
 }: {
   entities: Entity[];
   selected: string | null;
   unsaved: string | null;
   onSelect: (slug: string) => void;
   onNew: () => void;
+  onTodo: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [showStubs, setShowStubs] = useState(false);
@@ -85,6 +88,13 @@ function EntityList({
               }`}
             >
               Search text
+            </button>
+            <button
+              onClick={onTodo}
+              title="What is left to write, counted from the corpus"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              To do
             </button>
             <button
               onClick={onNew}
@@ -205,6 +215,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [onlyFilled, setOnlyFilled] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [showTodo, setShowTodo] = useState(false);
 
   useEffect(() => {
     listEntities()
@@ -283,6 +294,7 @@ export default function App() {
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
         onNew={() => setCreating(true)}
+        onTodo={() => setShowTodo(true)}
       />
 
       {creating && (
@@ -299,19 +311,29 @@ export default function App() {
       )}
 
       <main className="flex flex-1 flex-col overflow-hidden">
+        {showTodo && (
+          <Todo
+            onClose={() => setShowTodo(false)}
+            onOpen={(next) => {
+              setShowTodo(false);
+              void selectEntity(next);
+            }}
+          />
+        )}
+
         {error && (
           <div className="border-b border-red-200 bg-red-50 px-6 py-2 text-sm text-red-800">
             {error}
           </div>
         )}
 
-        {!detail && (
+        {!showTodo && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
         )}
 
-        {detail && (
+        {!showTodo && detail && (
           <>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">
