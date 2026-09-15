@@ -316,6 +316,24 @@ Settled in the process:
   request, so rendering cannot be checked from here. Anything that depends on
   how a page looks needs the author to look at it.
 
+**An article's `state` is the inner door, not the outer one.** The world object
+carries its own `state`, and Meridia is `private`, so nothing is readable
+without a login whatever an individual article says. Setting an article to
+`public` therefore changes what would be visible if the world were opened, and
+changes nothing today. The world also carries `articlesPrivateOnCreation`
+(false here, so a new article is not forced private), `activateVisibilityToggle`
+and an `accessCode` for sharing a private world — that code is a secret and does
+not belong in this file or in any output.
+
+`isDraft` and `isWip` are two further flags, independent of `state` and of each
+other; all four combinations exist in this world. World Anvil's own guides
+describe WIP as having no functional effect at all, a marker that drives a list
+of unfinished articles. They describe Draft as hiding an article, which does not
+square with the 73 articles here that are `public` and `isDraft` together.
+Whether Draft gates anything cannot be settled from here: the public pages sit
+behind Cloudflare and the world is private besides, so it needs a person looking
+at a logged-out browser once the world is open.
+
 **The chronology's source is the markdown, not the JSON.**
 `meridia/_world/World_Chronology.md` is authoritative for dates, so
 `api/chronology.py` parses it and `chronology.json` is a stale artefact of the
