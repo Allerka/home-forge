@@ -50,6 +50,9 @@ class Field:
     key: str
     section: str
     value: str
+    # Shown under the label in the editor. Only the open-ended blocks carry
+    # one, because only they behave differently from a plain prose field.
+    hint: str = ""
 
 
 @dataclasses.dataclass
@@ -183,7 +186,8 @@ def detail(slug: str) -> dict:
         # field's text and saving would write a second copy of it.
         span = _section_span(text, spec.label)
         value = text[span[0]:span[1]].strip() if span else ""
-        fields.append(Field(spec.label, spec.key, spec.section, value))
+        hint = _block_hint(spec, value, entity.template, path) if spec.label in blocks else ""
+        fields.append(Field(spec.label, spec.key, spec.section, value, hint))
 
     sidebar = []
     for line in sections.get(SIDEBAR_SECTION, "").split("\n"):
@@ -199,6 +203,37 @@ def detail(slug: str) -> dict:
         "frontmatter": {k: v for k, v in _frontmatter(text).items()
                         if k in FRONTMATTER_KEYS},
     }
+
+
+def _block_hint(spec, value: str, template: str, path: pathlib.Path) -> str:
+    """What this open-ended block is for, and what else writes to it.
+
+    Sidebar Panel Top is shared ground: rows whose label names no World Anvil
+    field are composed into it while it is empty. Saying which rows, by name,
+    beats describing the mechanism.
+    """
+    import wa_sidebar
+
+    if spec.key != wa_templates.PANEL_KEY:
+        where = ("above" if spec.key in ("sidebarcontent", "sidepanelcontenttop")
+                 else "below")
+        return (f"Free text {where} the sidebar's own fields. "
+                "Images, a quote, a block — whatever suits.")
+
+    _, composable = wa_sidebar.compose_panel(wa_sidebar.sidebar_rows(path), template)
+    if value.strip():
+        if composable:
+            return ("Yours, so nothing is composed here. "
+                    + ", ".join(composable)
+                    + " name no World Anvil field and are reported as unplaced "
+                      "until you clear this or give them a home.")
+        return "Yours. Nothing else writes here."
+    if composable:
+        return ("While this is empty it is built from the rows that name no "
+                "World Anvil field: " + ", ".join(composable)
+                + ". Write here and it becomes yours instead.")
+    return ("Built from any Vital Statistics row that names no World Anvil "
+            "field. There are none, so it is yours.")
 
 
 def _section_span(text: str, label: str) -> tuple[int, int] | None:

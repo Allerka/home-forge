@@ -16,6 +16,7 @@ export type Field = {
   key: string;
   section: string;
   value: string;
+  hint?: string;
 };
 
 export type Detail = {

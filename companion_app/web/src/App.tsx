@@ -176,11 +176,13 @@ function FieldEditor({
   slug,
   label,
   value,
+  hint,
   onChange,
 }: {
   slug: string;
   label: string;
   value: string;
+  hint?: string;
   onChange: (next: string) => void;
 }) {
   const [bbcode, setBbcode] = useState<string | null>(null);
@@ -210,6 +212,9 @@ function FieldEditor({
           </button>
         </div>
       </div>
+      {hint && (
+        <p className="mb-1.5 text-[11px] leading-snug text-slate-500">{hint}</p>
+      )}
       {bbcode === null ? (
         <textarea
           value={value}
@@ -447,6 +452,7 @@ export default function App() {
                   slug={detail.entity.slug}
                   label={f.label}
                   value={edits[f.label] ?? f.value}
+                  hint={f.hint}
                   onChange={(next) =>
                     setEdits((prev) => ({ ...prev, [f.label]: next }))
                   }
