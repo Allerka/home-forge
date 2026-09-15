@@ -1,0 +1,73 @@
+# Home Forge
+
+A local editor for the corpus that publishes to World Anvil through the Boromir
+v2 API. `canon.md` on disk stays authoritative; the site is written from it.
+
+## Running it
+
+Two processes. From the repository root:
+
+```
+companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app --app-dir companion_app --port 8766
+npm run dev --prefix companion_app/web
+```
+
+Then open http://localhost:5173. The frontend proxies `/api` to the backend, so
+only that one address matters. Both are also in `.claude/launch.json`.
+
+The API binds to localhost and has no authentication of its own. It is a
+single-user tool reading and writing files this user already owns.
+
+## Credentials
+
+`WA_APP_KEY` and `WA_AUTH_TOKEN`, from the environment or from a gitignored
+`.env` beside this file. The editor opens and edits without them; only the
+publish path needs them, and it says so plainly when they are missing.
+
+## What the editor does
+
+- Lists every entity, grouped by folder, marking what has drifted from the
+  manifest. Stubs are hidden by default.
+- Edits each template field, with a word count and a per-field BBCode preview
+  showing exactly what will be sent.
+- Edits the Vital Statistics block as label/value pairs, which is what the
+  World Anvil sidebar wants.
+- Checks an article against the live copy and reports which fields differ.
+  Pushing is a separate, second action.
+
+A save touches only the fields it is given, and saving a field back unchanged
+leaves the file byte for byte as it was.
+
+## Command line
+
+Everything the editor does is also a script, and some things only exist there.
+
+| Script | What it does |
+|---|---|
+| `selftest.py` | Every invariant below. Local only, no network, no credentials needed. |
+| `wa_fetch.py` | Caches every article in a world at granularity 2. |
+| `wa_bootstrap.py` | Seeds local files from the cache. `--refresh` rewrites seeded files. |
+| `wa_push.py` | Pushes one entity. Dry run without `--write`. |
+| `wa_create.py` | Creates an article from a local file, as a private draft. |
+| `wa_autolink.py` | Generates mentions. `--dedupe` reports or removes repeats. |
+| `wa_mentions.py` | Folds mentions made on the site back into canon. |
+| `wa_manifest.py` | `status` shows what has changed; `update` records it. |
+| `wa_chronology.py` | Imports the chronology. Resumable by source index. |
+| `wa_discover.py` | Read-only schema capture. |
+
+`../tools/wa_bbcode.py` holds the converter and is shared by all of them.
+
+## What selftest guarantees
+
+- Every template in the registry has its full field set.
+- Every markup case round-trips through markdown and back unchanged.
+- No file holds a carriage return.
+- Every entity resolves to a template, and no two claim one article.
+- Saving any field on any entity leaves the file byte for byte as it was.
+- Every `.bbcode` regenerates from its `canon.md` exactly.
+
+## Safety
+
+The tool never issues `DELETE`. Pushing refuses when the remote has changed
+since this copy was read, showing both timestamps rather than overwriting.
+Creating goes out as a private draft. Every write path is a dry run by default.

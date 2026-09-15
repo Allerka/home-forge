@@ -28,6 +28,20 @@ SIDEBAR_SECTION = "Vital Statistics"
 FRONTMATTER_KEYS = ("entity", "type", "era", "status", "wa_id", "wa_template",
                     "wa_state", "wa_category", "nations")
 
+# The corpus's own entity kind, where it differs from the World Anvil template.
+# Country, Military and Religion are all variant presets on Organization, and a
+# variant changes nothing about which fields exist.
+TYPE_TO_TEMPLATE = {
+    "nation": "organization",
+    "country": "organization",
+    "religion": "organization",
+    "military": "organization",
+    "city": "settlement",
+    "deity": "person",
+    "character": "person",
+    "conflict": "militaryConflict",
+}
+
 
 @dataclasses.dataclass
 class Field:
@@ -64,6 +78,20 @@ def _frontmatter(text: str) -> dict[str, str]:
     return out
 
 
+def _template_of(front: dict[str, str]) -> str:
+    """The World Anvil template for this entity.
+
+    wa_template is authoritative where present. Otherwise the corpus's own
+    `type` is mapped, since a file written before wa_template existed still
+    names what it is.
+    """
+    explicit = front.get("wa_template")
+    if explicit:
+        return explicit
+    kind = (front.get("type") or "").lower()
+    return TYPE_TO_TEMPLATE.get(kind, kind or "organization")
+
+
 def _title(text: str, slug: str) -> str:
     for line in text.split("\n"):
         if line.startswith("# ") and "—" in line:
@@ -90,7 +118,7 @@ def summarise(path: pathlib.Path) -> Entity:
         slug=path.parent.name,
         path=path.relative_to(REPO).as_posix(),
         title=_title(text, path.parent.name),
-        template=front.get("wa_template") or front.get("type") or "organization",
+        template=_template_of(front),
         status=front.get("status", "canon"),
         wa_id=front.get("wa_id"),
         wa_state=front.get("wa_state"),

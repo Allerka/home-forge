@@ -322,25 +322,42 @@ Still open:
 - **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
   from the other collection endpoints and the correct call is not yet known.
 
-## 11. What the app needs before it can be built
+## 11. The app
 
-Gaps that the tooling has left, in the order they bite:
+Built and running. FastAPI backend importing the converter and registry
+directly, React and Tailwind frontend through Vite, the JSON manifest as state.
+No database: the only durable facts are the files, and the manifest holds a
+content hash and the remote updateDate per entity. README.md covers running it.
 
-1. **One template registry.** The canon-heading to API-key mapping exists three
-   times: parsed from `TEMPLATES.md` in `wa_bootstrap`, hardcoded for
-   Organization in `wa_mentions.LABEL_TO_KEY`, and hardcoded for Conflict in
-   `wa_create.CONFLICT_FIELDS`. They will drift. One parsed registry, used by
-   everything.
-2. **Field maps for the other twelve templates.** Push and create work for
-   Organization and Conflict only. The corpus holds 87 Person articles, plus
-   ethnicity, location, rank, language, species, vehicle, settlement, ritual,
-   landmark and formation.
-3. **Round-trip coverage.** 136 of 142 canon files have no derived `.bbcode`, so
-   `wa_bbcode.py selftest` proves the converter on six entities out of 142. An
-   editor that writes these files needs that guarantee across all of them.
-4. **Markup outside the four-tag set.** Four articles carry `[h1]` to `[h4]`,
-   `[br]`, `[p]` or `[url]`, which `md_to_bb` cannot emit. Editing those through
-   a converter that does not know the tags would destroy them.
-5. **A manifest.** `wa_push` currently treats the discovery cache as the record
-   of last-known-remote state. Section 5 calls for a content hash and an
-   observed `updateDate` per entity, which is what tells the app what is dirty.
+The five gaps this section previously listed are closed:
+
+1. One template registry, `wa_templates.py`, used by every tool.
+2. Field maps for all thirteen templates in local use, not just Organization.
+3. Round-trip coverage: 45 entities have a derived copy and every one
+   regenerates byte for byte.
+4. The converter handles the whole markup set in the corpus, headings, ordered
+   lists and id-carrying blocks included.
+5. The manifest exists, and a push updates it.
+
+`selftest.py` holds the invariants and runs without credentials or network.
+
+## 12. Still open
+
+- **Two entities are not in the file convention.** `order-of-dawn` and
+  `shen-dao` are flowing prose with no field headings, written before the
+  convention existed. The tooling cannot publish them and the editor shows them
+  as empty. The bootstrap, not recognising them, also created duplicate folders
+  from the site: `the-order-of-dawn` holds the same text in one content field,
+  `shenda-o` is a stub. Compiling the prose into Organization fields is the
+  author's work; the duplicates can be removed once it is done. selftest names
+  both until then.
+- **Creating through the API is untested.** wa_create works for the Conflict
+  template, which is how the Bastion Wars article exists. The endpoint is wired
+  but no entity has needed it since, and the only two candidates are the pair
+  above.
+- **Sidebar values do not publish.** They are edited and saved to canon, but
+  pushing sends body and footer fields only. The World Anvil sidebar fields are
+  mostly link fields expecting article ids rather than text, so writing them
+  needs its own mapping.
+- **Royal births all sit at significance 3** in the chronology, about twenty
+  entries. A judgement worth revisiting now the timeline is populated.
