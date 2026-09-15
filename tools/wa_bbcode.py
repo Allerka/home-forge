@@ -415,7 +415,7 @@ def cmd_build(args):
         print("%-10s written, %d field(s) changed" % (name, len(fields)))
         for f in fields:
             print("               - %s" % f)
-        if name in PUBLISHED:
+        if name in PUBLISHED and fields:
             print("               re-paste the fields above into the live article")
     if skipped:
         print("\n%d entity(ies) have no body to publish yet" % skipped)

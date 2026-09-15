@@ -28,3 +28,5 @@ companion_app/schemas/
 __pycache__/
 *.pyc
 companion_app/chronology-state.json
+companion_app/web/node_modules/
+companion_app/web/dist/

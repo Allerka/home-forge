@@ -120,8 +120,13 @@ def detail(slug: str) -> dict:
     for spec in wa_templates.fields(entity.template):
         if spec.section not in ("body", "footer"):
             continue
-        fields.append(Field(spec.label, spec.key, spec.section,
-                            sections.get(spec.label, "").strip()))
+        # Read through the same boundary the writer uses. A plain section split
+        # runs the last body field through the `---` rule and the Footer Fields
+        # heading, so the editor would be handed that marker as part of the
+        # field's text and saving would write a second copy of it.
+        span = _section_span(text, spec.label)
+        value = text[span[0]:span[1]].strip() if span else ""
+        fields.append(Field(spec.label, spec.key, spec.section, value))
 
     sidebar = []
     for line in sections.get(SIDEBAR_SECTION, "").split("\n"):
@@ -139,28 +144,55 @@ def detail(slug: str) -> dict:
     }
 
 
+def _section_span(text: str, label: str) -> tuple[int, int] | None:
+    """Character range of the body under `## label`, excluding the heading line.
+
+    The body ends at the next `## ` heading, and also at the two things that
+    close the body of a canon file: the `---` rule and the `# Footer Fields`
+    heading under it. Scanning only for `## ` runs the last body section through
+    that marker, and saving the field would then swallow it.
+    """
+    heading = "\n## " + label + "\n"
+    at = text.find(heading)
+    if at == -1:
+        return None
+    start = at + len(heading)
+    ends = [text.find(marker, start) for marker in ("\n## ", "\n---", "\n# ")]
+    found = [i for i in ends if i != -1]
+    return start, (min(found) + 1 if found else len(text))
+
+
 def rewrite(slug: str, values: dict[str, str]) -> dict:
     """Replace the named sections in canon.md, leaving everything else alone.
 
     Only sections the caller sends are touched. A field left out keeps whatever
     the file already holds, so a partial save cannot blank the rest of an
-    article.
+    article. Saving a field back unchanged leaves the file byte for byte as it
+    was, so opening an entity and pressing save cannot quietly reflow it.
     """
     path = find(slug)
     text = _read(path)
-    sections = W.split_sections(text)
     updated = text
 
     for label, value in values.items():
-        if label not in sections:
+        span = _section_span(updated, label)
+        if span is None:
             continue
-        old = sections[label]
-        new = "\n" + value.strip() + "\n\n" if value.strip() else "\n\n"
-        heading = "## " + label + "\n"
-        start = updated.index(heading) + len(heading)
-        end = start + len(old)
-        updated = updated[:start] + new.lstrip("\n") + updated[end:]
-        sections = W.split_sections(updated)
+        start, end = span
+        body = updated[start:end]
+        if not value.strip():
+            continue
+        # Reproduce the blank lines this section already has on each side. They
+        # are not uniform across the corpus: Norland puts one after the heading
+        # and one before the next, Rivermouth puts none after and two before.
+        # Substituting a house style here would reflow every file it touched.
+        if body.strip():
+            lead = body[: len(body) - len(body.lstrip("\n"))]
+            trail = body[len(body.rstrip("\n")):]
+        else:
+            lead = body[:1] if body else "\n"
+            trail = body[1:] if len(body) > 1 else "\n\n"
+        updated = updated[:start] + lead + value.strip() + trail + updated[end:]
 
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
