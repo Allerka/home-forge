@@ -53,14 +53,38 @@ def _titles() -> dict[tuple[str, str], list[dict]]:
     return index
 
 
-def _taxonomies() -> dict[tuple[str, str], list[dict]]:
-    """The Type values the world already uses, keyed by class and title.
+TYPES = HERE / "schemas" / "_types.json"
 
-    A Type is not an article and cannot be searched for. The only ids available
-    are the ones already sitting on an article, so a type nobody has used yet
-    cannot be set from here.
+
+def _taxonomies() -> dict[tuple[str, str], list[dict]]:
+    """Every Type the editor offers, keyed by class and title.
+
+    A Type is not an article and cannot be searched for, so these come from the
+    editor's own drop-down, where each option's value is the type's id. What
+    other articles already use is folded in after, which covers a template
+    whose list has not been captured.
+
+    Each template offers its own list even where the class is shared: settlement
+    is given 29 location types, location 140 and landmark 438. They are keyed by
+    class here because that is what a field asks for, and the per-template lists
+    are the union of what any of them can hold.
     """
     index: dict[tuple[str, str], list[dict]] = {}
+
+    def remember(cls: str, title: str, type_id: str) -> None:
+        rows = index.setdefault((cls, title.casefold()), [])
+        if not any(r["id"] == type_id for r in rows):
+            rows.append({"id": type_id, "title": title, "class": cls})
+
+    if TYPES.is_file():
+        try:
+            captured = json.loads(TYPES.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            captured = {}
+        for entry in captured.values():
+            for title, type_id in (entry.get("options") or {}).items():
+                remember(entry.get("class") or "", title, type_id)
+
     for path in CACHE.glob("*.json"):
         try:
             article = json.loads(path.read_text(encoding="utf-8"))
@@ -70,11 +94,8 @@ def _taxonomies() -> dict[tuple[str, str], list[dict]]:
             if not isinstance(value, dict):
                 continue
             cls, title = value.get("entityClass") or "", (value.get("title") or "").strip()
-            if not title or not cls.endswith("Type"):
-                continue
-            rows = index.setdefault((cls, title.casefold()), [])
-            if not any(r["id"] == value.get("id") for r in rows):
-                rows.append({"id": value["id"], "title": title, "class": cls})
+            if title and cls.endswith("Type"):
+                remember(cls, title, value["id"])
     return index
 
 
@@ -90,6 +111,7 @@ def forget() -> None:
     """Drop the cached lookups, so a freshly fetched article is seen."""
     _index.cache_clear()
     _choice_lists.cache_clear()
+    _choice_free_types.cache_clear()
 
 
 CHOICES = HERE / "schemas" / "_choices.json"
@@ -162,9 +184,11 @@ class Unresolved(Exception):
 def _accepts(want: str) -> tuple[str, ...]:
     """The classes a field declared for `want` will take."""
     if want == "Type":
-        # The template's own Type field. Which type class it wants is named for
-        # the template, so any of them can answer and the title decides.
-        return tuple(cls for cls, _ in _index() if cls.endswith("Type"))
+        # A template's own Type field, where the class is named for the
+        # template. Each class is named once: the index is keyed by class and
+        # title together, so walking it raw would repeat a class per type it
+        # holds and count every candidate that many times over.
+        return tuple(dict.fromkeys(cls for cls, _ in _index() if cls.endswith("Type")))
     return CLASS_FAMILIES.get(want, (want,))
 
 
@@ -176,7 +200,33 @@ def _candidates(want: str, title: str) -> list[dict]:
     return rows
 
 
-def resolve(field: wa_templates.Field, value: str) -> dict:
+def _captured_type(template: str, key: str, title: str) -> dict | None:
+    """Resolve a type against the list this template's own editor offers.
+
+    Templates do not share a list even when they share a class: settlement is
+    offered 29 location types, location 140 and landmark 438. Going by class
+    alone would let a settlement take a type its drop-down never shows.
+    """
+    entry = _choice_free_types().get(f"{template.lower()}.{key}")
+    if not entry:
+        return None
+    for name, type_id in (entry.get("options") or {}).items():
+        if name.strip().casefold() == title.strip().casefold():
+            return {"id": type_id, "title": name}
+    return {}
+
+
+@functools.lru_cache(maxsize=1)
+def _choice_free_types() -> dict[str, dict]:
+    if not TYPES.is_file():
+        return {}
+    try:
+        return json.loads(TYPES.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def resolve(field: wa_templates.Field, value: str, template: str = "") -> dict:
     """The article a row names, as `{"id": ...}` ready to send.
 
     Raises Unresolved when nothing answers to the title, when more than one
@@ -189,6 +239,15 @@ def resolve(field: wa_templates.Field, value: str) -> dict:
             "is not supported yet")
 
     title = value.strip()
+    if template and (want == "Type" or want.endswith("Type")):
+        found = _captured_type(template, field.key, title)
+        if found:
+            return found
+        if found == {}:
+            raise Unresolved(
+                f"{title!r} is not one of the types World Anvil offers a "
+                f"{template} article. Its drop-down is the whole list")
+
     rows = _candidates(want, title)
     if len(rows) == 1:
         return {"id": rows[0]["id"], "title": rows[0]["title"]}
@@ -199,9 +258,9 @@ def resolve(field: wa_templates.Field, value: str) -> dict:
 
     if want == "Type" or want.endswith("Type"):
         raise Unresolved(
-            f"nothing in the world is typed {title!r}. A type is not an article "
-            "and cannot be searched for, so one only becomes settable from here "
-            "once another article already uses it")
+            f"World Anvil offers no {want} called {title!r}. The types come from "
+            "the editor's own list, so this has to be one of those or the row "
+            "has to say something else")
     family = _accepts(want)
     named = want if len(family) == 1 else f"{want} ({', '.join(family)})"
     raise Unresolved(f"the world holds no {named} article titled {title!r}")

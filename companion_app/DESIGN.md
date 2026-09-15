@@ -403,11 +403,19 @@ The five gaps this section previously listed are closed:
   A value is matched to its option ignoring case and surrounding space, and the
   option's own spelling is what gets sent — World Anvil offers "Civic, Law "
   with a trailing space, and the site should carry what its editor would write.
-- **Article types are only settable once used.** The Type field points at a
-  World Anvil taxonomy object rather than an article, and no endpoint for
-  listing those has been found. The ids available are the ones already sitting
-  on an article, so a type nobody has picked yet has to be set in the editor
-  once before this tool can set it.
+**Closed.** Article types are settable. The Type field points at a World Anvil
+taxonomy object rather than an article and no endpoint lists those, but the
+editor's own drop-down carries each option's id as its value, so
+`schemas/_types.json` holds them: 821 types across settlement, location,
+landmark and organization. A type field takes `{"type": {"id": ...}}`, the same
+shape as a link, confirmed by swapping Ironhold's Type and reading it back.
+
+Templates do not share a list even where they share a class. Settlement is
+offered 29 location types, location 140, landmark 438 — so `Abbey` is a
+landmark type and a settlement cannot take it. Resolution therefore goes by
+the template's own captured list, falling back to what other articles use for
+a template not captured. The four not captured — item, condition, document,
+material, profession — have no article in this world and so no editor page.
 **Closed.** Royal births sit at significance 3 across the chronology, about
 twenty entries, and the author has confirmed that level is right. Category
 moves now push from the editor.

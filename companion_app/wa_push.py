@@ -179,7 +179,7 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
             row = {"label": label, "key": field.key, "value": value,
                    "wants": field.link_class, "multi": field.is_multi}
             try:
-                row["target"] = wa_sidebar.resolve(field, value)
+                row["target"] = wa_sidebar.resolve(field, value, template)
             except wa_sidebar.Unresolved as exc:
                 row["problem"] = str(exc)
             links.append(row)

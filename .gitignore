@@ -30,6 +30,7 @@ companion_app/.venv/
 # capturing every list a second time.
 companion_app/schemas/*
 !companion_app/schemas/_choices.json
+!companion_app/schemas/_types.json
 __pycache__/
 *.pyc
 companion_app/chronology-state.json
