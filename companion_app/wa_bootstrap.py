@@ -53,15 +53,16 @@ ADOPTED = {
     "44cb121a-a7fd-4203-84c8-56223c440016": "meridia/nations/westerra",
     "5dc71fb0-8458-49dc-9b1d-17462814f74a": "meridia/nations/sunhold",
     "7b6fd457-1bd5-48e4-9b4b-e72e8b367e64": "meridia/cities/rivermouth",
-    "7a6886ae-c9db-4b6d-aaec-2f80470558b8": "starverse/dark-host/basilisk",
 }
 
 # Species placed by what the article says. Bramblehorn is "corrupted and twisted by
 # the Dark Host" and serves in its hierarchy; Zombie is found near sites of
-# Dark Host influence. Both join Basilisk at the Starverse level, since the
-# Dark Host spans both eras. Human and Ellowen are empty stubs with nothing to
-# judge from, so they stay in the Meridia tree until there is text to read.
+# Dark Host influence; Basilisk is filed under The Dark Host on the site
+# and the author placed it there. All three sit at the Starverse level,
+# since the Dark Host spans both eras. Human and Ellowen are empty stubs with
+# nothing to judge from, so they stay in the Meridia tree until there is text.
 SPECIES_HOME = {
+    "basilisk": "starverse/dark-host",
     "bramblehorn": "starverse/dark-host",
     "zombie": "starverse/dark-host",
 }
@@ -80,7 +81,11 @@ RELIGION_TITLES = {
 
 STUB_THRESHOLD = 200
 
-KNOWN_TAGS = {"b", "/b", "i", "/i", "ul", "/ul", "li", "/li"}
+# What the converter round-trips. Headings and ordered lists were added to it
+# after this list was first written, so an article using them was reported as
+# carrying markup nobody could handle when it converts cleanly.
+KNOWN_TAGS = {"b", "/b", "i", "/i", "ul", "/ul", "ol", "/ol", "li", "/li",
+              "h1", "/h1", "h2", "/h2", "h3", "/h3", "h4", "/h4"}
 
 
 # ---------------------------------------------------------------- templates
@@ -131,6 +136,17 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
     ]
     taken = {p.parent.name for p in REPO.glob("*/*/*/canon.md")}
 
+    # Articles a canon.md already claims by wa_id. Without this the slug is
+    # simply deduplicated — bramblehorn becomes bramblehorn-species — and the article is
+    # seeded a second time into a folder beside the one already holding it.
+    claimed: dict[str, str] = {}
+    for path in REPO.glob("*/*/*/canon.md"):
+        for line in path.read_text(encoding="utf-8").split("\n"):
+            if line.startswith("wa_id:"):
+                claimed[line.split(":", 1)[1].strip()] = str(
+                    path.parent.relative_to(REPO)).replace("\\", "/")
+                break
+
     plan: list[dict] = []
     skipped: list[tuple[str, str]] = []
 
@@ -139,6 +155,9 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
         template = art.get("templateType") or "?"
         if art["id"] in ADOPTED:
             skipped.append((title or art["id"], "already adopted at " + ADOPTED[art["id"]]))
+            continue
+        if art["id"] in claimed:
+            skipped.append((title or art["id"], "already held by " + claimed[art["id"]]))
             continue
         if template in SKIP_TEMPLATES:
             skipped.append((title or art["id"], "World Anvil onboarding article"))
