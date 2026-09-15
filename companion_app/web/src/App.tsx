@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Todo from "./Todo";
+import Chronology from "./Chronology";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import Publish from "./Publish";
@@ -24,6 +25,7 @@ function EntityList({
   onSelect,
   onNew,
   onTodo,
+  onChronology,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -31,6 +33,7 @@ function EntityList({
   onSelect: (slug: string) => void;
   onNew: () => void;
   onTodo: () => void;
+  onChronology: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [showStubs, setShowStubs] = useState(false);
@@ -88,6 +91,13 @@ function EntityList({
               }`}
             >
               Search text
+            </button>
+            <button
+              onClick={onChronology}
+              title="The chronology, and which entries are on World Anvil"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              Dates
             </button>
             <button
               onClick={onTodo}
@@ -216,6 +226,7 @@ export default function App() {
   const [onlyFilled, setOnlyFilled] = useState(true);
   const [creating, setCreating] = useState(false);
   const [showTodo, setShowTodo] = useState(false);
+  const [showChron, setShowChron] = useState(false);
 
   useEffect(() => {
     listEntities()
@@ -294,7 +305,8 @@ export default function App() {
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
         onNew={() => setCreating(true)}
-        onTodo={() => setShowTodo(true)}
+        onTodo={() => { setShowChron(false); setShowTodo(true); }}
+        onChronology={() => { setShowTodo(false); setShowChron(true); }}
       />
 
       {creating && (
@@ -311,6 +323,8 @@ export default function App() {
       )}
 
       <main className="flex flex-1 flex-col overflow-hidden">
+        {showChron && <Chronology onClose={() => setShowChron(false)} />}
+
         {showTodo && (
           <Todo
             onClose={() => setShowTodo(false)}
@@ -327,13 +341,13 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !detail && (
+        {!showTodo && !showChron && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
         )}
 
-        {!showTodo && detail && (
+        {!showTodo && !showChron && detail && (
           <>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">

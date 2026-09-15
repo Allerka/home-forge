@@ -273,3 +273,47 @@ export type WritingTasks = {
 export function listWritingTasks() {
   return json<WritingTasks>("/api/todo");
 }
+
+export type ChronologyEntry = {
+  key: string;
+  year: number;
+  month: string;
+  day_start: number;
+  day_end: number | null;
+  day_of_year: number;
+  heading: string;
+  body: string;
+  words: number;
+  title: string;
+  titled: boolean;
+  significance: number;
+  wa_id: string | null;
+};
+
+export type ChronologySurvey = {
+  counts: { entries: number; live: number; unpushed: number; years: string };
+  source: string;
+  entries: ChronologyEntry[];
+};
+
+export function listChronology() {
+  return json<ChronologySurvey>("/api/chronology");
+}
+
+export function editChronology(
+  key: string,
+  patch: { title?: string; significance?: number },
+) {
+  return json<ChronologyEntry>(`/api/chronology/${encodeURIComponent(key)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+}
+
+export function publishChronology(key: string) {
+  return json<ChronologyEntry>(
+    `/api/chronology/${encodeURIComponent(key)}/publish`,
+    { method: "POST" },
+  );
+}

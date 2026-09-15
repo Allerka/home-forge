@@ -334,3 +334,43 @@ def push_category(slug: str) -> dict:
 
     return {**plan, "live": target["path"], "liveId": landed, "differs": False,
             "moved": True, "verified": landed == target["id"]}
+
+
+def create_history(key: str) -> dict:
+    """Create one chronology entry on World Anvil as a private draft.
+
+    Private, for the same reason a new article is: an entry appearing on the
+    live timeline should be the author's doing rather than a side effect.
+
+    An entry whose title is still the sentence it was cut from is refused. That
+    title would go to the site exactly as it reads, and a machine-cut one is
+    not a title anybody chose.
+    """
+    from api import chronology
+
+    entry = next((e for e in chronology.entries() if e["key"] == key), None)
+    if entry is None:
+        raise KeyError(key)
+    if entry["wa_id"]:
+        raise PublishError(
+            f"{entry['heading']} is already on World Anvil as {entry['wa_id']}")
+    if not entry["titled"]:
+        raise PublishError(
+            f"{entry['heading']} has no title yet. What is shown is cut from "
+            "its first sentence, and would be published exactly as it reads.")
+
+    module = _push_module()
+    import requests
+    response = requests.put(
+        f"{module.BASE}/history", json=chronology.payload_for(entry),
+        headers=module.WRITE_HEADERS, timeout=30)
+    if response.status_code == 422:
+        raise PublishError(f"World Anvil rejected the entry: {response.text[:300]}")
+    if not response.ok:
+        raise PublishError(f"{response.status_code} from World Anvil")
+    wa_id = response.json().get("id")
+    if not wa_id:
+        raise PublishError("created, but no entry id came back")
+
+    chronology.remember(key, wa_id)
+    return {**entry, "wa_id": wa_id, "created": True}

@@ -1,0 +1,201 @@
+"""Read the chronology out of the markdown that owns it.
+
+`meridia/_world/World_Chronology.md` is authoritative for dates, so it
+is the source here and `chronology.json` is a parse of it rather than a second
+copy to keep in step. That file had drifted: it held 104 entries against the
+markdown's 106, missing the two the v2 revision pass added, which is why the
+live timeline is short by the same two.
+
+Entries are identified by date rather than by position, so adding one in the
+middle does not renumber everything after it and lose the record of what has
+already been pushed.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+APP = HERE.parent
+REPO = APP.parent
+for path in (str(APP), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_bbcode as W  # noqa: E402
+
+SOURCE = REPO / "meridia" / "_world" / "World_Chronology.md"
+OVERLAY = APP / "chronology-overlay.json"
+STATE = APP / "chronology-state.json"
+
+MONTHS = ["Primo", "Secundo", "Tertio", "Quarto", "Quinto",
+          "Sexto", "Septimo", "Octavo", "Nono", "Decimo"]
+MONTH_NUMBER = {name: i + 1 for i, name in enumerate(MONTHS)}
+DAYS_BEFORE = {name: i * 28 for i, name in enumerate(MONTHS)}
+
+SIGNIFICANCE_DEFAULT = 2
+
+# **DD Month, CE YYY:** or **DD-DD Month, CE YYY:**, which is how every entry
+# in the file opens. The body runs to the next such heading.
+HEADING = re.compile(
+    r"^\*\*(?P<start>\d+)(?:-(?P<end>\d+))?\s+(?P<month>[A-Za-z]+),\s*CE\s*(?P<year>\d+):\*\*\s*",
+    re.MULTILINE,
+)
+
+
+def _day_of_year(month: str, day: int) -> int:
+    return DAYS_BEFORE.get(month, 0) + day
+
+
+def parse() -> list[dict]:
+    """Every entry in the markdown, in file order."""
+    text = SOURCE.read_text(encoding="utf-8")
+    marks = list(HEADING.finditer(text))
+    entries = []
+    for i, m in enumerate(marks):
+        body = text[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(text)]
+        body = body.strip()
+        month = m.group("month")
+        day = int(m.group("start"))
+        entries.append({
+            "key": f"{m.group('year')}-{month}-{m.group('start')}",
+            "year": int(m.group("year")),
+            "month": month,
+            "day_start": day,
+            "day_end": int(m.group("end")) if m.group("end") else None,
+            "day_of_year": _day_of_year(month, day),
+            "heading": m.group(0).strip().strip("*").rstrip(":"),
+            "body": body,
+            "words": len(body.split()),
+        })
+    return entries
+
+
+def _overlay() -> dict:
+    if not OVERLAY.is_file():
+        return {}
+    return json.loads(OVERLAY.read_text(encoding="utf-8"))
+
+
+def _state() -> dict:
+    if not STATE.is_file():
+        return {}
+    return json.loads(STATE.read_text(encoding="utf-8"))
+
+
+def _title_from(body: str) -> str:
+    """A title cut from the opening sentence, where the overlay gives none."""
+    first = re.split(r"(?<=[.!?])\s", body.strip(), maxsplit=1)[0]
+    first = re.sub(r"\s+", " ", first).strip().rstrip(".")
+    return first[:90]
+
+
+def entries() -> list[dict]:
+    """The parsed entries with titles, significance and what is live applied."""
+    overlay = _overlay()
+    titles = overlay.get("titles", {})
+    levels = overlay.get("significance", {})
+    state = _state()
+
+    out = []
+    for entry in parse():
+        key = entry["key"]
+        out.append({
+            **entry,
+            "title": titles.get(key) or _title_from(entry["body"]),
+            "significance": levels.get(key, SIGNIFICANCE_DEFAULT),
+            "wa_id": state.get(key),
+            # An entry the markdown has that nothing has titled yet: the title
+            # shown is cut from its first sentence and wants correcting.
+            "titled": key in titles,
+        })
+    return out
+
+
+def survey() -> dict:
+    rows = entries()
+    live = [e for e in rows if e["wa_id"]]
+    return {
+        "counts": {
+            "entries": len(rows),
+            "live": len(live),
+            "unpushed": len(rows) - len(live),
+            "years": f"CE {min(e['year'] for e in rows)}–{max(e['year'] for e in rows)}"
+            if rows else "",
+        },
+        "source": str(SOURCE.relative_to(REPO)).replace("\\", "/"),
+        "entries": rows,
+    }
+
+
+def bbcode(entry: dict) -> str:
+    """The entry body as World Anvil stores it."""
+    return W.md_to_bb(entry["body"])
+
+
+WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
+TIMELINE = "3a19d4c2-d5ba-48ed-b60d-6e0a07414949"   # History (Timeline View)
+
+
+def payload_for(entry: dict, state: str = "private") -> dict:
+    """The historical entry World Anvil wants, from a parsed entry.
+
+    Months count from one, confirmed against the calendar, and a range carries
+    its own ending date with displayRange set.
+    """
+    month = MONTH_NUMBER.get(entry.get("month") or "")
+    body: dict = {
+        "title": entry["title"],
+        "content": bbcode(entry),
+        "type": "historical",
+        "significance": entry.get("significance", SIGNIFICANCE_DEFAULT),
+        "year": entry["year"],
+        "world": {"id": WORLD},
+        "timelines": [{"id": TIMELINE}],
+        "state": state,
+    }
+    if month:
+        body["month"] = month
+    if entry.get("day_start"):
+        body["day"] = entry["day_start"]
+    if entry.get("day_end"):
+        body["endingYear"] = entry["year"]
+        if month:
+            body["endingMonth"] = month
+        body["endingDay"] = entry["day_end"]
+        body["displayRange"] = True
+    return body
+
+
+def set_overlay(key: str, title: str | None = None,
+                significance: int | None = None) -> dict:
+    """Record a title or a significance for one entry. Local only."""
+    known = {e["key"] for e in parse()}
+    if key not in known:
+        raise KeyError(key)
+    overlay = _overlay() or {"titles": {}, "significance": {}}
+    overlay.setdefault("titles", {})
+    overlay.setdefault("significance", {})
+    if title is not None:
+        if not title.strip():
+            raise ValueError("a title cannot be empty")
+        overlay["titles"][key] = title.strip()
+    if significance is not None:
+        if not 0 <= significance <= 5:
+            raise ValueError("significance runs 0 to 5")
+        overlay["significance"][key] = significance
+    overlay["titles"] = dict(sorted(overlay["titles"].items()))
+    overlay["significance"] = dict(sorted(overlay["significance"].items()))
+    OVERLAY.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n",
+                       encoding="utf-8")
+    return next(e for e in entries() if e["key"] == key)
+
+
+def remember(key: str, wa_id: str) -> None:
+    state = _state()
+    state[key] = wa_id
+    STATE.write_text(json.dumps(dict(sorted(state.items())), indent=2,
+                                ensure_ascii=False) + "\n", encoding="utf-8")

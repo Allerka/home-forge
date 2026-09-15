@@ -22,7 +22,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import entities, publish, todo  # noqa: E402
+from api import chronology, entities, publish, todo  # noqa: E402
 import wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
@@ -120,6 +120,39 @@ def save_frontmatter(slug: str, body: FrontmatterRequest) -> dict:
 def writing_tasks() -> dict:
     """What is left to write, derived from the corpus. Local only."""
     return todo.survey()
+
+
+class ChronologyEdit(BaseModel):
+    title: str | None = None
+    significance: int | None = None
+
+
+@app.get("/api/chronology")
+def chronology_survey() -> dict:
+    """Every entry the markdown holds, and which are live. Local only."""
+    return chronology.survey()
+
+
+@app.patch("/api/chronology/{key}")
+def chronology_edit(key: str, body: ChronologyEdit) -> dict:
+    """Set an entry's title or significance. Local only."""
+    try:
+        return chronology.set_overlay(key, body.title, body.significance)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/chronology/{key}/publish")
+def chronology_publish(key: str) -> dict:
+    """Create the entry on World Anvil as a private draft."""
+    try:
+        return publish.create_history(key)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @app.get("/api/categories")
