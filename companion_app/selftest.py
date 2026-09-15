@@ -192,6 +192,103 @@ def sidebar_kinds_hold() -> None:
           ", ".join(would_object[:5]))
 
 
+def resolution_rules_hold() -> None:
+    """The rules that decide what a sidebar row links to."""
+    print("\nsidebar resolution")
+    import wa_sidebar
+
+    def field(template, label):
+        return next(f for f in wa_templates.fields(template, "sidebar")
+                    if f.label == label)
+
+    # A title carrying a separator resolves whole rather than being split into
+    # parts that name nothing. Druids/Druidism is one article.
+    whole = field("ethnicity", "Related Organizations")
+    try:
+        found = wa_sidebar.resolve_many(whole, "Druids/Druidism")
+        check("a slash inside a title does not split it",
+              len(found) == 1 and found[0]["title"] == "Druids/Druidism")
+    except wa_sidebar.Unresolved as exc:
+        check("a slash inside a title does not split it", False, str(exc)[:90])
+
+    # A Location field takes a Settlement, which is how Eastmarch's capital holds
+    # Ironhold, and refuses something of the wrong class.
+    capital = field("organization", "Capital")
+    try:
+        wa_sidebar.resolve(capital, "Ironhold", "organization")
+        check("a Location field accepts a Settlement article", True)
+    except wa_sidebar.Unresolved as exc:
+        check("a Location field accepts a Settlement article", False, str(exc)[:90])
+
+    refused = 0
+    for template, label, value in (
+        ("settlement", "Type", "Abbey"),            # a landmark type
+        ("organization", "Type", "City"),           # a location type
+        ("settlement", "Type", "Nothing By This Name"),
+    ):
+        try:
+            wa_sidebar.resolve(field(template, label), value, template)
+        except wa_sidebar.Unresolved:
+            refused += 1
+    check("a type off this template's own list is refused", refused == 3,
+          f"{3 - refused} got through")
+
+    # A drop-down value outside a complete list never reaches a payload.
+    severity, _, _ = wa_sidebar.choice_problem("formation", "veterancy", "Green")
+    check("a value off a complete drop-down is refused", severity == "refuse", severity)
+    _, _, sent = wa_sidebar.choice_problem("formation", "veterancy", "veteran")
+    check("a drop-down value is sent in the editor's own spelling",
+          sent == "Veteran", repr(sent))
+
+    composed = "[b]Symbol:[/b] An owl[br][b]Population:[/b] 10m"
+    check("a composed panel is safe to rewrite", wa_sidebar.panel_is_composed(composed))
+    hand_written = [
+        "[img:6049015]",
+        "Some prose the author wrote.",
+        "[articleblock:5cf03242-625f-4b92-9f08-9b40d1f7ef20]",
+        composed + "[br][img:6049015]",
+    ]
+    check("a panel holding anything else is left alone",
+          not any(wa_sidebar.panel_is_composed(v) for v in hand_written))
+
+
+def chronology_holds() -> None:
+    """The chronology parses, and nothing recorded about it has come adrift."""
+    print("\nchronology")
+    from api import chronology
+
+    rows = chronology.entries()
+    check("the markdown parses", len(rows) > 100, f"{len(rows)} entries")
+
+    keys = [e["key"] for e in rows]
+    dupes = sorted({k for k in keys if keys.count(k) > 1})
+    check("every entry has its own date", not dupes, ", ".join(dupes[:4]))
+
+    order = [(e["year"], e["day_of_year"]) for e in rows]
+    check("entries run in date order", order == sorted(order))
+
+    # Titles, significance and live ids are keyed by date. A key naming no entry
+    # means the file moved under them, which is what position keys did before.
+    known = set(keys)
+    overlay = chronology._overlay()
+    orphans = sorted(
+        (set(overlay.get("titles", {})) | set(overlay.get("significance", {}))
+         | set(chronology._state())) - known)
+    check("nothing is keyed to an entry that is gone", not orphans,
+          ", ".join(orphans[:4]))
+
+    # Months count from one, checked against the calendar's own order.
+    sample = next(e for e in rows if e["month"] == "Octavo")
+    check("months count from one", chronology.payload_for(sample)["month"] == 8,
+          str(chronology.payload_for(sample)["month"]))
+    update = chronology.update_payload(sample)
+    check("an update never resends `type`, which World Anvil answers with a 500",
+          "type" not in update and "type" in chronology.NOT_RESENT)
+    check("an update still carries the title, date and text",
+          {"title", "year", "month", "day", "content"} <= set(update),
+          ", ".join(sorted({"title", "year", "month", "day", "content"} - set(update))))
+
+
 def derived_copies_match() -> None:
     print("\nderived copies")
     import subprocess
@@ -211,6 +308,8 @@ def main() -> int:
     every_entity_resolves()
     saving_is_lossless()
     sidebar_kinds_hold()
+    resolution_rules_hold()
+    chronology_holds()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))

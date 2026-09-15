@@ -316,6 +316,47 @@ Settled in the process:
   request, so rendering cannot be checked from here. Anything that depends on
   how a page looks needs the author to look at it.
 
+**The chronology's source is the markdown, not the JSON.**
+`meridia/_world/World_Chronology.md` is authoritative for dates, so
+`api/chronology.py` parses it and `chronology.json` is a stale artefact of the
+original import. Nothing regenerated that file and it had drifted to 104
+entries against the markdown's 106. Entries are keyed by date, `YEAR-Month-DAY`,
+because titles, significance and the record of what is live were all keyed by
+position and inserting two entries put every later one out by one.
+
+**`PUT /history` creates an entry; `PATCH /history?id=` updates one.** On an
+update `type` is the single field that is refused, returning 500 where title,
+significance, year, month, day, content, world and timelines all return 200. It
+is set once at creation and never resent. The entry's `state` is not resent
+either, so publishing a draft stays the author's decision.
+
+**Drop-down and type lists are read off the editor page.** Each is a real
+`<select>` with the id `contentbundle_<template>_<key>`, and the option's value
+is what the form posts: a plain string for a choicesList field, a uuid where the
+field is a Type. That is the only source — every plausible endpoint 404s. A
+captured value is matched ignoring case and surrounding space and the option's
+own spelling is sent, because World Anvil offers `"Civic, Law "` with a trailing
+space of its own and the site should carry what its editor would write.
+
+**Sidebar fields that hold several articles** take a list of the same linked
+objects a single one takes, and a write replaces the list rather than adding to
+it. A field that is the far side of another field's relationship cannot be
+written at all: `children` follows from each child's `parent` and a PATCH is
+refused with "Tried to update association from owned side".
+
+**The Character naming fields sit in the header**, not the body — `honorific`,
+`firstname`, `middlename`, `lastname`, `maidenname`, `suffix`, `nickname` — with
+`pronunciation`, `subheading` and `credits`. All are plain strings and all
+publish. `title` belongs to renaming, `icon` is a picker, and `seeded` is
+Storyteller Seeds and author-only, so those three are never written.
+
+**`sidepanelcontenttop` is the open-ended block a row with no field goes into.**
+It exists on 24 of the 26 templates, Settlement included. Rows are composed into
+it as `[b]Label:[/b] value` lines joined by `[br]`, which is the shape the author
+had already used by hand on Eastmarch and Southmere. A block holding anything else —
+an image, an article block, prose — is never overwritten, because what is there
+cannot be rebuilt from the rows.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form

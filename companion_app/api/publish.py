@@ -395,13 +395,7 @@ def update_history(key: str) -> dict:
             f"{entry['heading']} has no title yet, only the sentence it was cut from")
 
     module = _push_module()
-    body = chronology.payload_for(entry)
-    # `type` is rejected on an update: sending it returns a 500 where every
-    # other field returns 200, so it is set once at creation and left alone.
-    # The world and timeline the entry already belongs to are not resent
-    # either, and neither is its published state, which is the author's.
-    payload = {k: v for k, v in body.items()
-               if k not in ("type", "world", "timelines", "state")}
+    payload = chronology.update_payload(entry)
     try:
         module.patch_history(entry["wa_id"], payload)
         after = module.fetch_history(entry["wa_id"])

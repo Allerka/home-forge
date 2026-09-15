@@ -199,3 +199,15 @@ def remember(key: str, wa_id: str) -> None:
     state[key] = wa_id
     STATE.write_text(json.dumps(dict(sorted(state.items())), indent=2,
                                 ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+# Fields never resent when updating a live entry. `type` returns 500 on a PATCH
+# where every other field returns 200; the world and timeline the entry already
+# belongs to do not need resending; and `state` is the author's decision about
+# whether the entry is published, not this tool's.
+NOT_RESENT = ("type", "world", "timelines", "state")
+
+
+def update_payload(entry: dict) -> dict:
+    """What an update sends, as against what a create sends."""
+    return {k: v for k, v in payload_for(entry).items() if k not in NOT_RESENT}
