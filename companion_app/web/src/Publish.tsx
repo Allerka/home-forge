@@ -122,6 +122,25 @@ export default function Publish({
         </div>
       )}
 
+      {plan?.tracked &&
+        ((plan.sidebarLinkFields?.length ?? 0) > 0 ||
+          (plan.sidebarUnknown?.length ?? 0) > 0) && (
+          <div className="mt-2 text-[11px] text-slate-500">
+            {(plan.sidebarLinkFields?.length ?? 0) > 0 && (
+              <p>
+                Sidebar rows World Anvil links by article rather than text, so
+                they are not sent: {plan.sidebarLinkFields!.join(", ")}
+              </p>
+            )}
+            {(plan.sidebarUnknown?.length ?? 0) > 0 && (
+              <p>
+                Sidebar rows naming no World Anvil field:{" "}
+                {plan.sidebarUnknown!.join(", ")}
+              </p>
+            )}
+          </div>
+        )}
+
       {done && (
         <p className="mt-2 text-xs text-emerald-800">
           {done.pushed && done.pushed.length > 0

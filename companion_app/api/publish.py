@@ -73,6 +73,9 @@ def status(slug: str) -> dict:
         for key, value in sorted(mine.items())
         if push.normalise(value) != push.normalise(live.get(key) or "")
     ]
+    template = entities.summarise(path).template
+    _, link_fields, unknown = push.sidebar_values(path, template)
+
     return {
         "slug": slug,
         "tracked": True,
@@ -82,6 +85,10 @@ def status(slug: str) -> dict:
         "changed": changed,
         "unchanged": len(mine) - len(changed),
         "conflict": conflict,
+        # Vital Statistics rows that cannot be published, and why. Link fields
+        # want an article id; the rest name nothing World Anvil has.
+        "sidebarLinkFields": link_fields,
+        "sidebarUnknown": unknown,
     }
 
 

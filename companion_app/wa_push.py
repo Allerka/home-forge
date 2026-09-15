@@ -90,6 +90,58 @@ def normalise(text: str) -> str:
     return re.sub(r"\s*(\[/?(?:ul|ol|li)\])\s*", r"\1", text)
 
 
+def _match_key(label: str, available: dict[str, str]) -> str | None:
+    """Find the World Anvil key a Vital Statistics label names.
+
+    Matched loosely on case and spacing, because the hand-written blocks predate
+    World Anvil and spell things their own way: "Location under" against
+    "Location Under". A label that names nothing is left for a person; guessing
+    which field the author meant is how the wrong value ends up published.
+    """
+    want = re.sub(r"[^a-z0-9]", "", label.lower())
+    for candidate, key in available.items():
+        if re.sub(r"[^a-z0-9]", "", candidate.lower()) == want:
+            return key
+    return None
+
+
+def sidebar_values(canon_path: pathlib.Path,
+                   template: str) -> tuple[dict[str, str], list[str], list[str]]:
+    """-> (values to send, labels naming a link field, labels naming nothing).
+
+    The three outcomes are different problems. A value whose label names a text
+    field can be published. One naming a link field cannot: World Anvil wants an
+    article id there, and a title string would replace a working link with text
+    that only resembles one. One naming nothing at all is a label the author
+    wrote before this world was on World Anvil, and where it belongs is theirs
+    to decide.
+    """
+    canon = canon_path.read_text(encoding="utf-8")
+    textual = wa_templates.publishable_sidebar(template)
+    every = {f.label: f.key for f in wa_templates.fields(template, "sidebar")}
+    rows = W.split_sections(canon).get("Vital Statistics", "")
+
+    found: dict[str, str] = {}
+    link_fields: list[str] = []
+    unknown: list[str] = []
+    for line in rows.split("\n"):
+        line = line.strip()
+        if not line.startswith("- **") or ":**" not in line:
+            continue
+        label, _, value = line[4:].partition(":**")
+        label, value = label.strip(), value.strip()
+        if not value:
+            continue
+        key = _match_key(label, textual)
+        if key:
+            found[key] = W.md_to_bb(value)
+        elif _match_key(label, every):
+            link_fields.append(label)
+        else:
+            unknown.append(label)
+    return found, link_fields, unknown
+
+
 def local_fields(canon_path: pathlib.Path) -> dict[str, str]:
     canon = canon_path.read_text(encoding="utf-8")
     sections = W.split_sections(canon)
@@ -102,6 +154,7 @@ def local_fields(canon_path: pathlib.Path) -> dict[str, str]:
     for label, key in wa_templates.publishable(template).items():
         if label in sections and sections[label].strip():
             out[key] = W.md_to_bb(sections[label].strip())
+    out.update(sidebar_values(canon_path, template)[0])
     return out
 
 

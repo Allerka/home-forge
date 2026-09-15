@@ -44,11 +44,22 @@ SECTION_ALIASES = {
 }
 
 
+# Input kinds that hold text a person types. Everything else on a sidebar is a
+# link field wanting an article id, an image, or a drop-down whose accepted
+# values have not been captured, and none of those can take prose.
+TEXT_INPUTS = frozenset({"input", "textarea", "number", ""})
+
+
 @dataclass(frozen=True)
 class Field:
     label: str
     key: str
     section: str
+    input: str = ""
+
+    @property
+    def holds_text(self) -> bool:
+        return self.input.lower() in TEXT_INPUTS
 
 
 def _normalise(section: str) -> str:
@@ -64,6 +75,7 @@ def _parse() -> dict[str, list[Field]]:
     text = TEMPLATES_MD.read_text(encoding="utf-8")
     out: dict[str, list[Field]] = {}
     current: str | None = None
+    headers: dict[str, bool] = {}
     section = ""
     for line in text.split("\n"):
         heading = re.match(r"^## (\w+) — ", line)
@@ -82,9 +94,16 @@ def _parse() -> dict[str, list[Field]]:
         if len(cells) < 2:
             continue
         label, key = cells[0], cells[1]
-        if not key.startswith("`") or label.lower() == "field":
+        if label.lower() == "field":
+            # The third column is the input kind on some tables and the editor's
+            # own prompt text on others. Only the former is worth keeping.
+            has_input = len(cells) > 2 and cells[2].lower() == "input"
+            headers[current] = has_input
             continue
-        out[current].append(Field(label, key.strip("`"), _normalise(section)))
+        if not key.startswith("`"):
+            continue
+        kind = cells[2] if headers.get(current) and len(cells) > 2 else ""
+        out[current].append(Field(label, key.strip("`"), _normalise(section), kind))
     return out
 
 
@@ -154,6 +173,18 @@ def create_type(template: str) -> str:
     """
     name = _editor_names().get(template.lower(), template)
     return name[0].lower() + name[1:]
+
+
+def publishable_sidebar(template: str) -> dict[str, str]:
+    """Label to key for the sidebar fields that hold typed text.
+
+    Link fields are left out. World Anvil returns them as lists of article
+    objects, and writing a string into one would either be refused or would
+    replace a working link with text that only looks like one.
+    """
+    return {f.label: f.key for f in fields(template, "sidebar")
+            if f.holds_text and not f.key.startswith("sidepanel")
+            and not f.key.startswith("sidebar")}
 
 
 def publishable(template: str) -> dict[str, str]:
