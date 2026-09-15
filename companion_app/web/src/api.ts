@@ -83,6 +83,14 @@ export type PublishStatus = {
   }[];
   sidebarLinkFields?: string[];
   sidebarUnknown?: string[];
+  sidebarPanel?: {
+    key: string;
+    text: string;
+    rows: string[];
+    live?: string;
+    differs?: boolean;
+    safe?: boolean;
+  } | null;
   sidebarWarnings?: {
     label: string;
     key: string;

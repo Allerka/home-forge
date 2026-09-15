@@ -134,6 +134,52 @@ def sidebar_rows(canon_path: pathlib.Path) -> list[tuple[str, str]]:
     return out
 
 
+# Rows that name no World Anvil field on any template and have nowhere else to
+# go. They are composed into the open-ended sidebar block instead, in the shape
+# the author already used by hand: `[b]Symbol:[/b] A ring of ...`.
+#
+# Deliberately short. A row whose label does have a home — Government belongs to
+# Government System, Language to Official Languages, a ruler to Leader — is left
+# reported rather than swept into a text block, because hiding it there would
+# make it look handled while the real field stayed empty.
+PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency")
+
+# World Anvil's own line break. Southmere's hand-written panel ends with one,
+# which is how the editor represents a new line in these blocks.
+PANEL_BREAK = "[br]"
+
+
+def compose_panel(rows: list[tuple[str, str]], template: str) -> tuple[str, list[str]]:
+    """-> (block text, the labels that went into it).
+
+    Only rows naming nothing in this template are taken. Settlement has a
+    Population field of its own, so Rivermouth's Population publishes properly and
+    only its Local currency comes here; an Organization is the other way round.
+    """
+    have = {f.label for f in wa_templates.fields(template, "sidebar")}
+    have |= set(wa_templates.publishable_header(template))
+    lines, used = [], []
+    for label, value in rows:
+        if label in PANEL_LABELS and not _match_key(label, {h: h for h in have}):
+            lines.append(f"[b]{label}:[/b] {W.md_to_bb(value)}")
+            used.append(label)
+    return PANEL_BREAK.join(lines), used
+
+
+def panel_is_composed(text: str) -> bool:
+    """Whether a live block holds only lines of the shape this tool writes.
+
+    A block carrying an image, an article block or prose was written by hand and
+    is never overwritten: the author put something there this tool cannot
+    reproduce, and composing over it would throw it away.
+    """
+    stripped = (text or "").replace(PANEL_BREAK, "\n").strip()
+    if not stripped:
+        return True
+    return all(re.match(r"^\[b\][^\[]+:\[/b\]\s*\S", line.strip())
+               for line in stripped.split("\n") if line.strip())
+
+
 def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
     """What the Vital Statistics block holds, sorted by what can be done with it.
 
@@ -191,8 +237,15 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
         # Either a field this tool cannot fill — an image, a panel slot — or a
         # label naming nothing in the template at all. Both are the author's.
         unknown.append(label)
+
+    panel_text, composed = compose_panel(sidebar_rows(canon_path), template)
+    panel = None
+    if composed and wa_templates.panel_field(template):
+        panel = {"key": wa_templates.PANEL_KEY, "text": panel_text, "rows": composed}
+    unknown = [u for u in unknown if u not in composed]
+
     return {"text": found, "links": links, "unknown": unknown,
-            "warnings": warnings}
+            "warnings": warnings, "panel": panel}
 
 
 def local_fields(canon_path: pathlib.Path) -> dict[str, str]:

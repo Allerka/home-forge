@@ -249,6 +249,16 @@ def sidebar_links(template: str) -> dict[str, Field]:
 # and `seeded` is Storyteller Seeds, which is author-only.
 HEADER_NOT_PUBLISHED = frozenset({"title", "icon", "seeded"})
 
+# The open-ended block a composed panel is written into. Sidebar Panel Top is
+# on 24 of the 26 templates, Settlement included, and is where the author
+# already put Eastmarch's and Southmere's Symbol by hand.
+PANEL_KEY = "sidepanelcontenttop"
+
+
+def panel_field(template: str) -> Field | None:
+    """The open-ended sidebar block, where the template has one."""
+    return next((f for f in fields(template, "sidebar") if f.key == PANEL_KEY), None)
+
 
 def publishable_header(template: str) -> dict[str, str]:
     """Label to key for the short header values a Vital Statistics row can fill.

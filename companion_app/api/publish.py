@@ -76,6 +76,16 @@ def status(slug: str) -> dict:
     template = entities.summarise(path).template
     sidebar = push.sidebar_plan(path, template)
     links, unknown = sidebar["links"], sidebar["unknown"]
+
+    panel = sidebar["panel"]
+    if panel:
+        was = live.get(panel["key"]) or ""
+        panel["live"] = was
+        panel["differs"] = push.normalise(was) != push.normalise(panel["text"])
+        # A block holding anything this tool does not compose was written by
+        # hand. It is never overwritten, because what is there cannot be
+        # rebuilt from the rows.
+        panel["safe"] = push.panel_is_composed(was)
     for row in links:
         live_value = live.get(row["key"])
         row["live"] = live_value.get("title") if isinstance(live_value, dict) else None
@@ -98,6 +108,8 @@ def status(slug: str) -> dict:
         "sidebarLinks": links,
         "sidebarLinkFields": [row["label"] for row in links if not row.get("target")],
         "sidebarUnknown": unknown,
+        # Rows with no field anywhere, gathered into the open-ended block.
+        "sidebarPanel": panel,
         # Drop-down values nothing else in the world uses. World Anvil stores
         # these unchecked, so a read-back cannot tell a typo from a new option.
         "sidebarWarnings": sidebar["warnings"],
@@ -116,7 +128,9 @@ def push(slug: str) -> dict:
             "Re-read it before pushing."
         )
     moving = [row for row in plan["sidebarLinks"] if row.get("differs")]
-    if not plan["changed"] and not moving:
+    panel = plan["sidebarPanel"]
+    writing_panel = bool(panel and panel["differs"] and panel["safe"])
+    if not plan["changed"] and not moving and not writing_panel:
         return {**plan, "pushed": [], "verified": True}
 
     module = _push_module()
@@ -125,6 +139,8 @@ def push(slug: str) -> dict:
     payload = {row["key"]: mine[row["key"]] for row in plan["changed"]}
     # A link field takes the article's id, the same shape as a category.
     payload.update({row["key"]: {"id": row["target"]["id"]} for row in moving})
+    if writing_panel:
+        payload[panel["key"]] = panel["text"]
 
     try:
         module.patch(plan["wa_id"], payload)

@@ -76,7 +76,9 @@ export default function Publish({
   // A push sends differing body fields and any sidebar link whose target has
   // moved, so both count towards whether there is anything to send.
   const movingLinks = (plan?.sidebarLinks ?? []).filter((r) => r.differs).length;
-  const pending = (plan?.changed?.length ?? 0) + movingLinks;
+  const panel = plan?.sidebarPanel;
+  const movingPanel = panel?.differs && panel?.safe ? 1 : 0;
+  const pending = (plan?.changed?.length ?? 0) + movingLinks + movingPanel;
 
   return (
     <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
@@ -151,6 +153,8 @@ export default function Publish({
                   `${plan.changed!.length > 0 ? ", and " : ", but "}${movingLinks} sidebar link${
                     movingLinks === 1 ? "" : "s"
                   } would change`}
+                {movingPanel > 0 &&
+                  `${plan.changed!.length > 0 || movingLinks > 0 ? ", and " : ", but "}the sidebar panel would be rewritten`}
                 {plan.changed!.length > 0 ? ":" : "."}
               </p>
               <ul className="mb-2 space-y-0.5 font-mono text-[11px] text-slate-600">
@@ -217,6 +221,37 @@ export default function Publish({
               {w.severity === "refuse" && " — not sent"}: {w.note}
             </p>
           ))}
+        </div>
+      )}
+
+      {plan?.tracked && plan.sidebarPanel && (
+        <div className="mt-2 text-[11px]">
+          <p className="font-semibold uppercase tracking-wide text-slate-500">
+            Sidebar panel · {plan.sidebarPanel.rows.join(", ")}
+          </p>
+          <p className="mt-0.5 text-slate-500">
+            These rows name no World Anvil field, so they are written into the
+            open-ended block instead.
+          </p>
+          <pre className="mt-1 overflow-x-auto whitespace-pre-wrap rounded border border-slate-200 bg-white p-2 font-mono text-[10px] text-slate-700">
+            {plan.sidebarPanel.text}
+          </pre>
+          {!plan.sidebarPanel.safe ? (
+            <p className="mt-1 rounded border border-red-300 bg-red-50 p-2 text-red-900">
+              <strong>Not sent.</strong> The block on World Anvil holds
+              something this tool did not write, so overwriting it would throw
+              that away. Live: <span className="font-mono">{plan.sidebarPanel.live}</span>
+            </p>
+          ) : plan.sidebarPanel.differs && plan.sidebarPanel.live ? (
+            <p className="mt-1 rounded border border-amber-300 bg-amber-50 p-2 text-amber-900">
+              Replaces what is there now:{" "}
+              <span className="font-mono">{plan.sidebarPanel.live}</span>
+            </p>
+          ) : plan.sidebarPanel.differs ? (
+            <p className="mt-1 text-slate-400">The block is empty on World Anvil.</p>
+          ) : (
+            <p className="mt-1 text-slate-400">· already matches the site</p>
+          )}
         </div>
       )}
 
