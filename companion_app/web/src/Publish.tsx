@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PublishStatus } from "./api";
-import { publishPush, publishStatus } from "./api";
+import { createOnWorldAnvil, publishPush, publishStatus } from "./api";
 
 /**
  * Publishing is two deliberate steps. Checking reads the live article and shows
@@ -9,15 +9,41 @@ import { publishPush, publishStatus } from "./api";
  */
 export default function Publish({
   slug,
+  title,
   onPushed,
 }: {
   slug: string;
+  title: string;
   onPushed: () => void;
 }) {
   const [plan, setPlan] = useState<PublishStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PublishStatus | null>(null);
+  const [created, setCreated] = useState<{ wa_id: string; state: string } | null>(null);
+
+  async function createArticle() {
+    if (
+      !window.confirm(
+        `Create "${title}" on World Anvil as a private draft?\n\n` +
+          "It will not be visible on the live world until you publish it there.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await createOnWorldAnvil(slug, title);
+      setCreated(result);
+      setPlan(null);
+      onPushed();
+    } catch (e) {
+      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function check() {
     setBusy(true);
@@ -78,7 +104,24 @@ export default function Publish({
       {error && <p className="mt-2 text-xs text-red-700">{error}</p>}
 
       {plan && !plan.tracked && (
-        <p className="mt-2 text-xs text-slate-600">{plan.reason}</p>
+        <div className="mt-2 text-xs">
+          <p className="mb-2 text-slate-600">{plan.reason}</p>
+          <button
+            onClick={createArticle}
+            disabled={busy}
+            className="rounded bg-slate-800 px-3 py-1 font-medium text-white disabled:opacity-50"
+          >
+            {busy ? "Creating…" : "Create on World Anvil"}
+          </button>
+        </div>
+      )}
+
+      {created && (
+        <p className="mt-2 text-xs text-emerald-800">
+          Created as a {created.state} draft, article{" "}
+          <span className="font-mono">{created.wa_id.slice(0, 8)}</span>. It stays
+          off the live world until you publish it there.
+        </p>
       )}
 
       {plan?.conflict && (

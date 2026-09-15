@@ -112,3 +112,14 @@ export function createEntity(body: {
     body: JSON.stringify(body),
   });
 }
+
+export function createOnWorldAnvil(slug: string, title?: string) {
+  return json<{ slug: string; wa_id: string; state: string }>(
+    `/api/entities/${slug}/create`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: title ?? null }),
+    },
+  );
+}

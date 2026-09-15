@@ -325,9 +325,11 @@ export default function App() {
             <div className="flex-1 overflow-y-auto">
               <Publish
                 slug={detail.entity.slug}
-                onPushed={() =>
-                  listEntities().then((r) => setEntities(r.entities))
-                }
+                title={detail.entity.title}
+                onPushed={() => {
+                  void listEntities().then((r) => setEntities(r.entities));
+                  void getEntity(detail.entity.slug).then(setDetail);
+                }}
               />
 
               <Sidebar
