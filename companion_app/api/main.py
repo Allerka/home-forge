@@ -1,0 +1,97 @@
+"""HTTP layer for the Home Forge.
+
+Local only. Binds to 127.0.0.1 and holds no authentication of its own, because
+it is a single-user tool reading and writing files this user already owns.
+
+Run:
+    companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app --reload
+"""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+HERE = pathlib.Path(__file__).resolve().parent
+APP = HERE.parent
+for path in (str(APP), str(APP.parent / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from api import entities  # noqa: E402
+import wa_templates  # noqa: E402
+
+app = FastAPI(title="Home Forge", version="0.1")
+
+# The Vite dev server runs on another port; in a packaged build the frontend is
+# served from this app and the allowance is unused.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class SaveRequest(BaseModel):
+    fields: dict[str, str]
+
+
+class PreviewRequest(BaseModel):
+    label: str
+    value: str
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"ok": True, "templates": len(wa_templates.registry())}
+
+
+@app.get("/api/entities")
+def list_entities() -> dict:
+    rows = entities.listing()
+    changed = entities.dirty()
+    return {
+        "entities": [
+            {**vars(e), "dirty": changed.get(e.slug, False)} for e in rows
+        ],
+        "folders": sorted({e.folder for e in rows}),
+        "templates": sorted({e.template for e in rows}),
+    }
+
+
+@app.get("/api/entities/{slug}")
+def get_entity(slug: str) -> dict:
+    try:
+        return entities.detail(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
+@app.put("/api/entities/{slug}")
+def save_entity(slug: str, body: SaveRequest) -> dict:
+    try:
+        return entities.rewrite(slug, body.fields)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
+@app.post("/api/entities/{slug}/preview")
+def preview_field(slug: str, body: PreviewRequest) -> dict:
+    return {"bbcode": entities.preview(slug, body.label, body.value)}
+
+
+@app.get("/api/templates/{template}")
+def get_template(template: str) -> dict:
+    found = wa_templates.registry().get(template.lower())
+    if not found:
+        raise HTTPException(status_code=404, detail=f"no template named {template!r}")
+    return {
+        "template": template,
+        "createType": wa_templates.create_type(template),
+        "fields": [vars(f) for f in found],
+    }
