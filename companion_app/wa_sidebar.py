@@ -126,13 +126,19 @@ def choice_problem(template: str, key: str, value: str) -> tuple[str, str]:
     nothing downstream would notice the field now holds something its own
     editor would never offer.
     """
-    entry = _choice_lists().get(f"{template}.{key}")
+    # Template names are held lower-cased, while an entity reports the camelCase
+    # spelling the API wants on a create: militaryConflict against
+    # militaryconflict. Folding here keeps a lookup from silently missing and
+    # letting an unchecked value through.
+    entry = _choice_lists().get(f"{template.lower()}.{key}")
     if not entry:
         return "", ""
     options = entry.get("options") or []
     if value.strip() in options:
         return "", ""
-    listed = ", ".join(options) if options else "none captured yet"
+    # Several options carry a comma of their own — "Monarchy, Absolute" — so
+    # they are quoted rather than run together behind another comma.
+    listed = " ".join(f"{o!r}" for o in options) if options else "none captured yet"
     if entry.get("complete"):
         return "refuse", (
             f"{value!r} is not one of the options World Anvil offers here. "
