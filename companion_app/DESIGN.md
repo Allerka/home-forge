@@ -367,5 +367,6 @@ The five gaps this section previously listed are closed:
   pushing sends body and footer fields only. The World Anvil sidebar fields are
   mostly link fields expecting article ids rather than text, so writing them
   needs its own mapping.
-- **Royal births all sit at significance 3** in the chronology, about twenty
-  entries. A judgement worth revisiting now the timeline is populated.
+**Closed.** Royal births sit at significance 3 across the chronology, about
+twenty entries, and the author has confirmed that level is right. Category
+moves now push from the editor.
