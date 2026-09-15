@@ -390,8 +390,19 @@ The five gaps this section previously listed are closed:
   An entry marked `complete` is enforced: a value outside it is refused and
   never sent. One that is not is a partial list, seeded from values already on
   the site — known-good, since the author picked them from the drop-down — and
-  an unrecognised value only warns. 11 fields across the four templates in use
-  are still partial.
+  an unrecognised value only warns.
+
+  The editor page carries each drop-down as a real `<select>` with the id
+  `contentbundle_<template>_<key>`, so the lists are read straight off it. The
+  option's value is what the form posts: a plain string for a choicesList
+  field, and a uuid where the field is a Type. 11 of the 19 are captured and
+  complete, covering every template the corpus uses. The remaining 8 belong to
+  condition, document, material and profession, which have no article in this
+  world and therefore no editor page to read.
+
+  A value is matched to its option ignoring case and surrounding space, and the
+  option's own spelling is what gets sent — World Anvil offers "Civic, Law "
+  with a trailing space, and the site should carry what its editor would write.
 - **Article types are only settable once used.** The Type field points at a
   World Anvil taxonomy object rather than an article, and no endpoint for
   listing those has been found. The ids available are the ones already sitting

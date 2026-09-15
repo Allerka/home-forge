@@ -119,12 +119,17 @@ def _choice_lists() -> dict[str, dict]:
         return {}
 
 
-def choice_problem(template: str, key: str, value: str) -> tuple[str, str]:
-    """-> (severity, why) for a drop-down value. Severity is "", warn or refuse.
+def choice_problem(template: str, key: str, value: str) -> tuple[str, str, str]:
+    """-> (severity, why, what to send) for a drop-down value.
 
-    Refused values are never sent. World Anvil would take one and store it, so
-    nothing downstream would notice the field now holds something its own
-    editor would never offer.
+    Severity is "", warn or refuse. Refused values are never sent: World Anvil
+    would take one and store it, so nothing downstream would notice the field
+    now holds something its own editor would never offer.
+
+    What to send is the option's own spelling where the value names one. The
+    two can differ in whitespace or case — World Anvil offers "Civic, Law "
+    with a trailing space of its own — and the editor's spelling is the one
+    that belongs on the site.
     """
     # Template names are held lower-cased, while an entity reports the camelCase
     # spelling the API wants on a create: militaryConflict against
@@ -132,21 +137,22 @@ def choice_problem(template: str, key: str, value: str) -> tuple[str, str]:
     # letting an unchecked value through.
     entry = _choice_lists().get(f"{template.lower()}.{key}")
     if not entry:
-        return "", ""
+        return "", "", value
     options = entry.get("options") or []
-    if value.strip() in options:
-        return "", ""
+    for option in options:
+        if value.strip().casefold() == option.strip().casefold():
+            return "", "", option
     # Several options carry a comma of their own — "Monarchy, Absolute" — so
     # they are quoted rather than run together behind another comma.
     listed = " ".join(f"{o!r}" for o in options) if options else "none captured yet"
     if entry.get("complete"):
         return "refuse", (
             f"{value!r} is not one of the options World Anvil offers here. "
-            f"The field takes: {listed}")
+            f"The field takes: {listed}"), value
     return "warn", (
         f"nothing else in the world uses {value!r} here, and the full list of "
         "options has not been captured from the editor yet, so this cannot be "
-        f"checked properly. Known to be valid: {listed}")
+        f"checked properly. Known to be valid: {listed}"), value
 
 
 class Unresolved(Exception):

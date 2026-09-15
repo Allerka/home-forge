@@ -163,7 +163,7 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
         key = _match_key(label, textual)
         if key:
             if key in choices:
-                severity, note = wa_sidebar.choice_problem(template, key, value)
+                severity, note, value = wa_sidebar.choice_problem(template, key, value)
                 if note:
                     warnings.append({"label": label, "key": key, "value": value,
                                      "note": note, "severity": severity})

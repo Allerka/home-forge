@@ -31,23 +31,61 @@
   },
   "formation.type": {
     "label": "Type",
-    "complete": false,
+    "complete": true,
     "options": [
-      "Intelligence"
+      "Air Force",
+      "Airborne",
+      "Armour",
+      "Artillery",
+      "Cavalry",
+      "Cyber",
+      "Containment/Hazmat",
+      "Covert Ops",
+      "Escort",
+      "Infantry",
+      "Intelligence",
+      "Magic",
+      "Marines",
+      "Medical",
+      "Mech",
+      "Mechanized",
+      "Mercenary",
+      "Motorized",
+      "Militia",
+      "Navy",
+      "Paramilitary",
+      "Raiding parties",
+      "Reserves",
+      "Security",
+      "Shock",
+      "Special Forces",
+      "Spaceborne",
+      "Space/EVA",
+      "Support"
     ]
   },
   "formation.trainingLevel": {
     "label": "Overall training Level",
-    "complete": false,
+    "complete": true,
     "options": [
-      "Elite"
+      "Elite",
+      "Professional",
+      "Semi-professional",
+      "Trained",
+      "Semi-trained",
+      "Levy",
+      "Untrained"
     ]
   },
   "formation.veterancy": {
     "label": "Assumed Veterancy",
-    "complete": false,
+    "complete": true,
     "options": [
-      "Veteran"
+      "Decorated/Honored",
+      "Veteran",
+      "Experienced",
+      "Trained",
+      "Recruit"
     ]
   },
   "material.type": {
@@ -57,48 +95,135 @@
   },
   "militaryconflict.type": {
     "label": "Conflict Type",
-    "complete": false,
-    "options": []
+    "complete": true,
+    "options": [
+      "War",
+      "War, Theatre",
+      "Military Campaign",
+      "Battle",
+      "Invasion",
+      "Siege",
+      "Skirmish",
+      "Duel",
+      "Political Debate",
+      "Sports Event",
+      "Showdown",
+      "Intelligence",
+      "Espionage",
+      "Covert Operation",
+      "Rebellion",
+      "Civil War",
+      "Legal Case"
+    ]
   },
   "militaryconflict.battlefieldtype": {
     "label": "Battlefield Type",
-    "complete": false,
-    "options": []
+    "complete": true,
+    "options": [
+      "Land",
+      "Urban",
+      "Naval",
+      "Air",
+      "Planetary",
+      "Space",
+      "Extraplanar",
+      "Stadium",
+      "Arena"
+    ]
   },
   "organization.trainingLevel": {
     "label": "Training Level",
-    "complete": false,
-    "options": []
+    "complete": true,
+    "options": [
+      "Elite",
+      "Professional",
+      "Semi-professional",
+      "Trained",
+      "Semi-trained",
+      "Levy",
+      "Untrained"
+    ]
   },
   "organization.veterancy": {
     "label": "Veterancy Level",
-    "complete": false,
-    "options": []
+    "complete": true,
+    "options": [
+      "Decorated/Honored",
+      "Veteran",
+      "Experienced",
+      "Trained",
+      "Recruit"
+    ]
   },
   "organization.governmentsystem": {
     "label": "Government System",
-    "complete": false,
+    "complete": true,
     "options": [
+      "Anarchy",
+      "Banana Republic",
+      "Corporatocracy",
+      "Democracy, Direct",
       "Democracy, Parliamentary",
+      "Democracy, Presidential",
+      "Democracy, Representative",
+      "Despotism",
+      "Diarchy",
+      "Dictatorship",
+      "Electocracy",
+      "Gerontocracy",
+      "Hive-mind",
+      "Kakistocracy",
+      "Kratocracy",
+      "Kritarchy",
+      "Machine government",
+      "Magocracy",
+      "Meritocracy",
       "Monarchy, Absolute",
       "Monarchy, Constitutional",
-      "Plutocracy"
+      "Monarchy, Crowned Republic",
+      "Monarchy, Elective",
+      "Monarchy, Theocratic",
+      "Ochlocracy",
+      "Oligarchy",
+      "Plutocracy",
+      "Sortition",
+      "Stratocracy",
+      "Technocracy",
+      "Thanatocracy / Necrocracy",
+      "Theocracy",
+      "Timocracy",
+      "Tribalism"
     ]
   },
   "organization.powerstructure": {
     "label": "Power Structure",
-    "complete": false,
+    "complete": true,
     "options": [
-      "Federation"
+      "Autonomous area",
+      "Client state / puppet state",
+      "Confederation",
+      "Dependent territory",
+      "Federation",
+      "Feudal state",
+      "Provisional government",
+      "Semi-autonomous area",
+      "Thalassocracy",
+      "Transnational government",
+      "Unitary state"
     ]
   },
   "organization.economicsystem": {
     "label": "Economic System",
-    "complete": false,
+    "complete": true,
     "options": [
       "Barter system",
+      "Command/Planned economy",
+      "Gift economy",
       "Market economy",
-      "Mixed economy"
+      "Mixed economy",
+      "Palace economy",
+      "Post-scarcity economy",
+      "Traditional"
     ]
   },
   "profession.type": {
@@ -108,7 +233,44 @@
   },
   "rank.type": {
     "label": "Type",
-    "complete": false,
-    "options": []
+    "complete": true,
+    "options": [
+      "Academic, Honorific",
+      "Academic, Professional",
+      "Academic, Qualification",
+      "Civic, Citizenship",
+      "Civic, Diplomatic",
+      "Civic, Honorific",
+      "Civic, Law ",
+      "Civic, Political",
+      "Civic, Military, Generic",
+      "Civic, Military, Commissioned",
+      "Civic, Military, Not Commissioned",
+      "Civic, Professional",
+      "Familial",
+      "Informal",
+      "Magical, Honorific",
+      "Magical, Professional",
+      "Medical",
+      "Nobility, Hereditary",
+      "Nobility, Honorific / Ceremonial",
+      "Nobility, Household",
+      "Nobility, Military",
+      "Nobility, Non-hereditary",
+      "Professional",
+      "Religious, Beatified",
+      "Religious, Clerical",
+      "Religious, Military",
+      "Religious, Special",
+      "Religious, Political",
+      "Royalty, Hereditary",
+      "Royalty, Honorific / Ceremonial",
+      "Royalty, Household",
+      "Royalty, Military",
+      "Royalty, Non-hereditary",
+      "Self proclaimed",
+      "Scientific, Honorific",
+      "Scientific, Professional"
+    ]
   }
 }
