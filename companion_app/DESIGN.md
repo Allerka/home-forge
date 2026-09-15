@@ -371,51 +371,35 @@ The five gaps this section previously listed are closed:
   `shenda-o` is a stub. Compiling the prose into Organization fields is the
   author's work; the duplicates can be removed once it is done. selftest names
   both until then.
-- **Creating through the API is untested.** wa_create works for the Conflict
-  template, which is how the Bastion Wars article exists. The endpoint is wired
-  but no entity has needed it since, and the only two candidates are the pair
-  above.
-- **Multi-value sidebar fields do not publish.** A field taking several
-  articles — Related Ethnicities, Characters in Location, the twenty-odd
-  `(multi)` fields on a Character — is carried as a list of linked objects, and
-  only single links are written. A Vital Statistics row naming one is reported
-  as unsupported rather than dropped. Nothing in the corpus holds one today.
-- **Drop-down options have to be captured by hand.** World Anvil stores
-  whatever string a PATCH sends into a choicesList field: `veterancy` accepted
-  "Definitely Not A Veterancy Level" and read it back unchanged. No endpoint
-  gives up the options either — `/templates`, `/choices`, `/world/choices`,
-  `/world/organizationtypes` and the rest all 404, and a granularity-3 article
-  carries no field metadata. `schemas/_choices.json` therefore holds the list
-  per template and field, and the editor is the only place to read one from.
-  An entry marked `complete` is enforced: a value outside it is refused and
-  never sent. One that is not is a partial list, seeded from values already on
-  the site — known-good, since the author picked them from the drop-down — and
-  an unrecognised value only warns.
+- **The chronology is not in the editor.** All 104 entries pushed through the
+  import script and are live, but there is no interface for them, so adding an
+  event or correcting one means the script or the World Anvil timeline view.
+- **Creating through the API is barely exercised.** `wa_create` works for the
+  Conflict template, which is how the Bastion Wars article exists. Nothing has
+  needed it since, and `templateType` is confirmed only for `militaryConflict`,
+  so the first create of each of the other twelve is unverified.
+- **Eight drop-down lists are uncaptured.** They belong to condition, document,
+  material and profession, which have no article in this world and therefore no
+  editor page to read a list from. An uncaptured list warns rather than blocks.
+- **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
+  from the other collection endpoints and the correct call is not known.
+- **Rows wanting an article nobody has written.** Norland's Official Languages
+  names Norlish, which exists only as an Ethnicity; each nation's ruler row
+  wants a Person article to link to. Corpus work, tracked in
+  `meridia/_working/todo.md`.
 
-  The editor page carries each drop-down as a real `<select>` with the id
-  `contentbundle_<template>_<key>`, so the lists are read straight off it. The
-  option's value is what the form posts: a plain string for a choicesList
-  field, and a uuid where the field is a Type. 11 of the 19 are captured and
-  complete, covering every template the corpus uses. The remaining 8 belong to
-  condition, document, material and profession, which have no article in this
-  world and therefore no editor page to read.
+## 13. Closed
 
-  A value is matched to its option ignoring case and surrounding space, and the
-  option's own spelling is what gets sent — World Anvil offers "Civic, Law "
-  with a trailing space, and the site should carry what its editor would write.
-**Closed.** Article types are settable. The Type field points at a World Anvil
-taxonomy object rather than an article and no endpoint lists those, but the
-editor's own drop-down carries each option's id as its value, so
-`schemas/_types.json` holds them: 821 types across settlement, location,
-landmark and organization. A type field takes `{"type": {"id": ...}}`, the same
-shape as a link, confirmed by swapping Ironhold's Type and reading it back.
-
-Templates do not share a list even where they share a class. Settlement is
-offered 29 location types, location 140, landmark 438 — so `Abbey` is a
-landmark type and a settlement cannot take it. Resolution therefore goes by
-the template's own captured list, falling back to what other articles use for
-a template not captured. The four not captured — item, condition, document,
-material, profession — have no article in this world and so no editor page.
-**Closed.** Royal births sit at significance 3 across the chronology, about
-twenty entries, and the author has confirmed that level is right. Category
-moves now push from the editor.
+- **Sidebar publishing is complete.** Text and drop-down values, single links,
+  multi-value links, article types, categories, and the open-ended panel all
+  push and are verified on read-back. 382 text rows and 10 links across the
+  corpus match the site.
+- **Multi-value fields** take a list of linked objects and the write replaces
+  the list. A field that is the far side of another relationship cannot be
+  written at all: Included Locations follows from each child's Location Under,
+  and World Anvil says so with "Tried to update association from owned side".
+- **Article types are settable**, from `schemas/_types.json`, 821 of them.
+  Templates do not share a list even where they share a class.
+- **Drop-down values are held to the editor's list**, from
+  `schemas/_choices.json`. 11 of 19 captured, covering every template in use.
+- **Royal births** sit at significance 3 and the author has confirmed it.
