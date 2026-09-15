@@ -1,0 +1,180 @@
+"""Keep local wa_category in step with how World Anvil files each article.
+
+The category is the author's filing system on the site, changed there rather
+than here, so this reads it and writes it into frontmatter. Nothing is pushed.
+
+    python wa_categories.py            what the site says, and what is unsorted
+    python wa_categories.py --sync     write it into frontmatter
+    python wa_categories.py --fetch    re-read the site first
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import json
+import pathlib
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent
+CACHE = HERE / "schemas" / "articles"
+CATEGORIES = HERE / "schemas" / "_timelines.json"
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from api import entities  # noqa: E402
+
+WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
+
+# World Anvil's default holding category. An article here has not been filed.
+UNSORTED = "Staging Area"
+
+
+def refetch() -> int:
+    """Re-read the categories and every article, so the cache is current."""
+    import requests
+    from wa_env import credentials
+
+    key, token = credentials()
+    headers = {"x-application-key": key, "x-auth-token": token,
+               "Accept": "application/json",
+               "User-Agent": "HomeForge (local, 0.1)"}
+    post = {**headers, "Content-type": "application/json"}
+    base = "https://www.worldanvil.com/api/external/boromir"
+
+    categories, offset = [], 0
+    while True:
+        r = requests.post(f"{base}/world/categories", params={"id": WORLD},
+                          json={"limit": 50, "offset": offset}, headers=post, timeout=25)
+        r.raise_for_status()
+        batch = r.json().get("entities", [])
+        categories.extend(batch)
+        if len(batch) < 50:
+            break
+        offset += 50
+
+    meta = json.loads(CATEGORIES.read_text(encoding="utf-8")) if CATEGORIES.is_file() else {}
+    meta["categories"] = categories
+    CATEGORIES.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    stubs, offset = [], 0
+    while True:
+        r = requests.post(f"{base}/world/articles", params={"id": WORLD},
+                          json={"limit": 50, "offset": offset}, headers=post, timeout=25)
+        r.raise_for_status()
+        batch = r.json().get("entities", [])
+        stubs.extend(batch)
+        if len(batch) < 50:
+            break
+        offset += 50
+
+    # Only articles whose updateDate has moved need a detail fetch.
+    stale = []
+    for stub in stubs:
+        path = CACHE / f"{stub['id']}.json"
+        if not path.is_file():
+            stale.append(stub)
+            continue
+        had = (json.loads(path.read_text(encoding="utf-8")).get("updateDate") or {}).get("date")
+        if had != (stub.get("updateDate") or {}).get("date"):
+            stale.append(stub)
+
+    for stub in stale:
+        r = requests.get(f"{base}/article", params={"id": stub["id"], "granularity": 2},
+                         headers=headers, timeout=30)
+        r.raise_for_status()
+        (CACHE / f"{stub['id']}.json").write_text(
+            json.dumps(r.json(), indent=2, ensure_ascii=False), encoding="utf-8")
+        time.sleep(0.4)
+    return len(stale)
+
+
+def live_category(wa_id: str) -> str | None:
+    path = CACHE / f"{wa_id}.json"
+    if not path.is_file():
+        return None
+    value = json.loads(path.read_text(encoding="utf-8")).get("category")
+    return (value or {}).get("title") if isinstance(value, dict) else None
+
+
+def report() -> dict:
+    rows, unsorted_rows, uncategorised = [], [], []
+    for entity in entities.listing():
+        if not entity.wa_id:
+            continue
+        title = live_category(entity.wa_id)
+        rows.append((entity.slug, title))
+        if title == UNSORTED:
+            unsorted_rows.append(entity.slug)
+        elif not title:
+            uncategorised.append(entity.slug)
+
+    counts = collections.Counter(t for _, t in rows if t)
+    names = collections.Counter()
+    if CATEGORIES.is_file():
+        for c in json.loads(CATEGORIES.read_text(encoding="utf-8")).get("categories", []):
+            names[c.get("title") or ""] += 1
+    return {
+        "counts": counts,
+        "unsorted": unsorted_rows,
+        "uncategorised": uncategorised,
+        "duplicate_names": {t: n for t, n in names.items() if n > 1},
+    }
+
+
+def sync() -> list[tuple[str, str, str]]:
+    changed = []
+    for entity in entities.listing():
+        if not entity.wa_id:
+            continue
+        title = live_category(entity.wa_id)
+        front = entities._frontmatter(entities.find(entity.slug).read_text(encoding="utf-8"))
+        was = front.get("wa_category")
+        if title and was != title:
+            entities.set_frontmatter(entity.slug, {"wa_category": title})
+            changed.append((entity.slug, was or "(none)", title))
+        elif not title and was:
+            entities.set_frontmatter(entity.slug, {"wa_category": ""})
+            changed.append((entity.slug, was, "(none)"))
+    return changed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fetch", action="store_true", help="re-read the site first")
+    parser.add_argument("--sync", action="store_true", help="write into frontmatter")
+    args = parser.parse_args()
+
+    if args.fetch:
+        print("re-read %d article(s) that had changed" % refetch())
+
+    state = report()
+    print("\narticles per category:")
+    for name, count in state["counts"].most_common():
+        mark = "   <- World Anvil's holding pen" if name == UNSORTED else ""
+        print("   %-28s %3d%s" % (name, count, mark))
+
+    if state["duplicate_names"]:
+        print("\ntwo categories share a name, which no title can tell apart:")
+        for name, count in state["duplicate_names"].items():
+            print("   %s (x%d)" % (name, count))
+
+    if state["uncategorised"]:
+        print("\n%d article(s) have no category at all: %s"
+              % (len(state["uncategorised"]), ", ".join(state["uncategorised"][:8])))
+
+    if args.sync:
+        changed = sync()
+        print("\n%d entity(ies) updated" % len(changed))
+        for slug, was, now in changed[:10]:
+            print("   %-20s %-22s -> %s" % (slug, was, now))
+    else:
+        print("\nRead only. Pass --sync to write these into frontmatter.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
