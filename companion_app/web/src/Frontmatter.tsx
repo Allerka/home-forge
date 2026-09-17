@@ -24,6 +24,7 @@ export default function Frontmatter({
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [askedForNations, setAskedForNations] = useState(false);
   const [filing, setFiling] = useState<CategoryStatus | null>(null);
   const [moving, setMoving] = useState(false);
 
@@ -59,6 +60,7 @@ export default function Frontmatter({
   }
 
   const current = { ...detail.frontmatter, ...(draft ?? {}) };
+  const showNations = askedForNations || Boolean(current.nations);
   const dirty = draft !== null && Object.keys(draft).length > 0;
 
   function edit(key: string, value: string) {
@@ -195,17 +197,35 @@ export default function Frontmatter({
           />
         </label>
 
-        <label className="col-span-2">
-          <span className="mb-0.5 block text-slate-500">
-            nations <span className="text-slate-400">· cross-border entities</span>
-          </span>
-          <input
-            value={current.nations ?? ""}
-            placeholder="[norland, eastmarch]"
-            onChange={(e) => edit("nations", e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 font-mono"
-          />
-        </label>
+        {/* One entity in the corpus is cross-border. Shown for every article
+            it was noise on the rest, so it appears once it has a value or
+            once asked for, and stays a click away otherwise. */}
+        {showNations ? (
+          <label className="col-span-2">
+            <span className="mb-0.5 block text-slate-500">
+              nations <span className="text-slate-400">· cross-border entities</span>
+            </span>
+            <input
+              autoFocus={!current.nations}
+              value={current.nations ?? ""}
+              placeholder="[norland, eastmarch]"
+              onChange={(e) => edit("nations", e.target.value)}
+              className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 font-mono"
+            />
+          </label>
+        ) : (
+          <div className="col-span-2 flex items-end">
+            <button
+              onClick={() => setAskedForNations(true)}
+              className="text-[11px] text-slate-500 underline"
+            >
+              add nations
+            </button>
+            <span className="ml-2 text-[11px] text-slate-400">
+              · for an entity that spans more than one
+            </span>
+          </div>
+        )}
       </div>
 
       <dl className="mt-2 grid grid-cols-4 gap-x-4 text-[11px] text-slate-500">
