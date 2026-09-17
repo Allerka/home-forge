@@ -42,8 +42,77 @@ export default function Sidebar({
     [labels],
   );
 
+  const [typing, setTyping] = useState<Set<string>>(new Set());
+
   function spec(label: string) {
     return known.get(label.trim().toLowerCase());
+  }
+
+  function freeText(slot: string, on: boolean) {
+    setTyping((was) => {
+      const next = new Set(was);
+      on ? next.add(slot) : next.delete(slot);
+      return next;
+    });
+  }
+
+  const BOX =
+    "rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-500";
+
+  /** A select over a known list, with the current value kept and a way out. */
+  function Picker({
+    slot,
+    value,
+    options,
+    closed,
+    placeholder,
+    onPick,
+    className,
+  }: {
+    slot: string;
+    value: string;
+    options: string[];
+    closed: boolean;
+    placeholder: string;
+    onPick: (next: string) => void;
+    className: string;
+  }) {
+    const unknown = Boolean(value) && !options.includes(value);
+    if (typing.has(slot)) {
+      return (
+        <input
+          autoFocus
+          value={value}
+          placeholder={placeholder}
+          onChange={(e) => onPick(e.target.value)}
+          onBlur={() => freeText(slot, false)}
+          className={`${className} ${BOX}`}
+        />
+      );
+    }
+    return (
+      <select
+        value={value}
+        onChange={(e) =>
+          e.target.value === "TYPE_IT_IN" ? freeText(slot, true) : onPick(e.target.value)
+        }
+        className={`${className} ${BOX}`}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((o) => (
+          <option key={o} value={o}>
+            {o}
+          </option>
+        ))}
+        {unknown && (
+          <option value={value}>
+            {value}
+            {closed ? " — not one World Anvil offers" : ""}
+          </option>
+        )}
+        <option value="TYPE_IT_IN">Type something else…</option>
+      </select>
+    );
   }
 
   function edit(index: number, patch: Partial<Row>) {
@@ -96,74 +165,47 @@ export default function Sidebar({
         <p className="text-xs text-slate-500">No sidebar values yet.</p>
       )}
 
-      <datalist id={`sidebar-labels-${template}`}>
-        {labels.map((l) => (
-          <option key={l.key} value={l.label} />
-        ))}
-      </datalist>
-
       <div className="space-y-1">
         {current.map((row, i) => (
           <div key={i} className="flex gap-2">
             {/* A label naming no field is still allowed: Symbol and the rest
                 have no World Anvil home and are composed into the panel, so
-                this suggests rather than restricts. */}
-            <input
+                the list suggests rather than restricts, and every box keeps a
+                way to type something it does not offer. */}
+            <Picker
+              slot={`label-${i}`}
               value={row.label}
+              options={labels.map((l) => l.label)}
+              closed={false}
               placeholder="Label"
-              list={`sidebar-labels-${template}`}
-              onChange={(e) => edit(i, { label: e.target.value })}
-              className={`w-56 shrink-0 rounded border bg-white px-2 py-1 text-xs outline-none focus:border-slate-500 ${
-                row.label.trim() && !spec(row.label)
-                  ? "border-amber-300"
-                  : "border-slate-300"
+              onPick={(next) => edit(i, { label: next })}
+              className={`w-56 shrink-0 ${
+                row.label.trim() && !spec(row.label) ? "text-amber-700" : ""
               }`}
             />
             {(() => {
               const found = spec(row.label);
               const options = found?.options ?? [];
-              // A closed list is every value the field can hold, so it is a
-              // select. An open one is a suggestion, so it stays typable.
-              if (options.length && found?.closed && !found.multi) {
+              if (!options.length) {
                 return (
-                  <select
+                  <input
                     value={row.value}
+                    placeholder="Value"
                     onChange={(e) => edit(i, { value: e.target.value })}
-                    className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-500"
-                  >
-                    <option value="">(none)</option>
-                    {options.map((o) => (
-                      <option key={o} value={o}>
-                        {o}
-                      </option>
-                    ))}
-                    {row.value && !options.includes(row.value) && (
-                      <option value={row.value}>
-                        {row.value} — not one World Anvil offers
-                      </option>
-                    )}
-                  </select>
+                    className={`flex-1 ${BOX}`}
+                  />
                 );
               }
               return (
-                <>
-                  <input
-                    value={row.value}
-                    placeholder={
-                      found?.multi ? "Value, or several separated by /" : "Value"
-                    }
-                    list={options.length ? `sidebar-values-${i}` : undefined}
-                    onChange={(e) => edit(i, { value: e.target.value })}
-                    className="flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-500"
-                  />
-                  {options.length > 0 && (
-                    <datalist id={`sidebar-values-${i}`}>
-                      {options.map((o) => (
-                        <option key={o} value={o} />
-                      ))}
-                    </datalist>
-                  )}
-                </>
+                <Picker
+                  slot={`value-${i}`}
+                  value={row.value}
+                  options={options}
+                  closed={Boolean(found?.closed)}
+                  placeholder={found?.multi ? "Value, or several separated by /" : "Value"}
+                  onPick={(next) => edit(i, { value: next })}
+                  className="flex-1"
+                />
               );
             })()}
             <button
