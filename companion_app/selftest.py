@@ -202,6 +202,20 @@ def entity_lifecycle_holds() -> None:
         check("an empty value removes the key", "wa_category" not in front,
               str(front.get("wa_category")))
 
+        # The .bbcode is derived from canon, so a field save has to carry it
+        # along. Left behind, `wa_bbcode check` reports drift on an entity
+        # whose live article is already correct, which reads as a push that
+        # did not take.
+        entities.rewrite(slug, {"Article Content": "Scratch body."})
+        copy = REPO / folder / slug / "wa-article.bbcode"
+        check("an entity with no publishing copy is not given one",
+              not copy.exists(), str(copy))
+
+        entities.W.write(copy, entities.W.regenerate(REPO / folder / slug)[0])
+        entities.rewrite(slug, {"Article Content": "Scratch body, revised."})
+        check("a field save regenerates the publishing copy",
+              "Scratch body, revised." in copy.read_text(encoding="utf-8"))
+
         entities.remove(slug)
         check("deleting takes the folder with it",
               not (REPO / folder / slug).exists())
@@ -582,16 +596,23 @@ def open_blocks_are_editable() -> None:
     # to order by body and footer alone and silently left a block unwritten.
     slug = "eastmarch"
     path = entities.find(slug)
-    before = path.read_bytes()
+    copy = path.parent / "wa-article.bbcode"
+    # A field save carries the derived copy along, so the probe has to put both
+    # files back, not just the one it named.
+    before, derived = path.read_bytes(), copy.read_bytes()
     try:
         entities.rewrite(slug, {"Sidebar Top": "Selftest probe."})
         got = next(f["value"] for f in entities.detail(slug)["fields"]
                    if f["label"] == "Sidebar Top")
         check("a block written for the first time lands", got == "Selftest probe.",
               repr(got))
+        check("and it reaches the publishing copy",
+              b"Selftest probe." in copy.read_bytes())
     finally:
         path.write_bytes(before)
-    check("and the file is left as it was", path.read_bytes() == before)
+        entities.rebuild(path.parent)
+    check("and the files are left as they were",
+          path.read_bytes() == before and copy.read_bytes() == derived)
 
 
 def sidebar_choices_offered() -> None:

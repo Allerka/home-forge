@@ -345,7 +345,28 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
 
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
+        rebuild(path.parent)
     return detail(slug)
+
+
+def rebuild(folder: pathlib.Path) -> str | None:
+    """Regenerate the entity's publishing copy from canon. -> what changed.
+
+    The .bbcode is derived, so an edit that lands in canon.md and stops there
+    leaves it stale. `wa_bbcode check` then reports drift on an entity whose
+    live article is already correct, which reads as a push that did not take.
+
+    A folder with no .bbcode is left without one. The first build is explicit
+    by design, since it has to invent a preamble recording editor state that
+    has no canon equivalent.
+    """
+    if not (folder / "wa-article.bbcode").exists():
+        return None
+    fresh, current = W.regenerate(folder)
+    if current == fresh:
+        return None
+    W.write(folder / "wa-article.bbcode", fresh)
+    return ", ".join(W.changed_fields(current, fresh)) or "the preamble"
 
 
 def folder_options() -> dict:
