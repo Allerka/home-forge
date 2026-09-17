@@ -31,22 +31,21 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def the_template_reference_is_one_file() -> None:
-    """The capture exists twice, and nothing keeps the copies together.
+    """One capture, in the file the registry parses.
 
-    `wa_templates.py` parses companion_app/TEMPLATES.md. The root CLAUDE.md
-    points at world-anvil-template-fields.md, which is the same bytes. Editing
-    the one the registry does not read is a change that appears to have been
-    made and has no effect anywhere.
+    It was duplicated at the repository root, where CLAUDE.md pointed at it.
+    Nothing kept the copies together, so editing the one the registry does not
+    read was a change that appeared made and did nothing. A second copy
+    reappearing brings that back, which is what this watches for.
     """
     print("\ntemplate reference")
-    root = REPO / "world-anvil-template-fields.md"
-    check("the root copy is still there", root.is_file(), str(root))
-    if not root.is_file():
-        return
-    both = [p.read_bytes().replace(b"\r\n", b"\n")
-            for p in (wa_templates.TEMPLATES_MD, root)]
-    check("the two copies of the capture agree", both[0] == both[1],
-          "%d bytes against %d" % (len(both[0]), len(both[1])))
+    check("the registry's source is where it belongs",
+          wa_templates.TEMPLATES_MD.is_file(), str(wa_templates.TEMPLATES_MD))
+    body = wa_templates.TEMPLATES_MD.read_bytes().replace(b"\r\n", b"\n")
+    copies = [p for p in REPO.glob("*.md")
+              if p.read_bytes().replace(b"\r\n", b"\n") == body]
+    check("nothing duplicates it", not copies,
+          ", ".join(p.name for p in copies))
 
 
 def registry_is_complete() -> None:
