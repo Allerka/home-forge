@@ -1,0 +1,8 @@
+# Every text file in this repository is LF, in the index and in the working
+# tree. The publishing tools write LF explicitly and the selftest asserts that
+# no canon file or derived copy holds CRLF, so a checkout that converted line
+# endings on Windows would fail those checks on a fresh clone.
+* text=auto eol=lf
+
+# The World Anvil publishing copies are text, whatever the extension suggests.
+*.bbcode text eol=lf
