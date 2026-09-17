@@ -594,6 +594,46 @@ def open_blocks_are_editable() -> None:
     check("and the file is left as it was", path.read_bytes() == before)
 
 
+def sidebar_choices_offered() -> None:
+    """What the row editor offers for a label, and whether it is the whole list."""
+    print("\nsidebar row choices")
+    import wa_sidebar
+
+    rows = {r["label"]: r for r in wa_sidebar.field_choices("organization")}
+    check("a template offers its sidebar labels", len(rows) > 20, f"{len(rows)}")
+
+    government = rows.get("Government System")
+    check("a drop-down field offers its own options",
+          government and government["closed"] and len(government["options"]) > 20,
+          str(government and len(government["options"])))
+
+    capital = rows.get("Capital")
+    check("a link field offers the articles it could name",
+          capital and capital["options"] and not capital["closed"],
+          str(capital and len(capital["options"])))
+
+    # A closed list is every value the field can hold, so the editor makes it a
+    # select. An open one is a suggestion and has to stay typable, or an article
+    # written since the last fetch could not be named at all.
+    open_lists = [r["label"] for r in rows.values()
+                  if r["kind"] in ("link", "multi") and r["closed"]
+                  and not r["key"].endswith("type")]
+    check("only a type field closes a link list", not open_lists,
+          ", ".join(open_lists[:4]))
+
+    panels = [r["label"] for r in rows.values()
+              if r["key"].startswith(("sidepanel", "sidebar"))]
+    check("the open-ended blocks are not offered as rows", not panels,
+          ", ".join(panels))
+
+    # Every label an existing row uses should either be offered or be one the
+    # panel composes; anything else is a label nothing will ever do anything
+    # with, which is what the to-do page reports.
+    settlement = {r["label"] for r in wa_sidebar.field_choices("settlement")}
+    check("a template's own labels differ from another's",
+          settlement != set(rows), "organization and settlement offer the same")
+
+
 def chronology_holds() -> None:
     """The chronology parses, and nothing recorded about it has come adrift."""
     print("\nchronology")
@@ -887,6 +927,7 @@ def main() -> int:
     resolution_rules_hold()
     panel_and_plan_hold()
     open_blocks_are_editable()
+    sidebar_choices_offered()
     bootstrap_guards_hold()
     manifest_round_trips()
     autolink_rules_hold()

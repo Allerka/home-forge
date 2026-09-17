@@ -323,6 +323,15 @@ def publish_create(slug: str, body: CreateRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/templates/{template}/sidebar")
+def sidebar_choices(template: str) -> dict:
+    """Which labels a Vital Statistics row can take, and what each accepts."""
+    import wa_sidebar
+    if template.lower() not in wa_templates.registry():
+        raise HTTPException(status_code=404, detail=f"no template named {template!r}")
+    return {"template": template, "labels": wa_sidebar.field_choices(template)}
+
+
 @app.get("/api/templates/{template}")
 def get_template(template: str) -> dict:
     found = wa_templates.registry().get(template.lower())

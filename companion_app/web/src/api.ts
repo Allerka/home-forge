@@ -370,3 +370,18 @@ export function pushAll(slugs: string[]) {
     body: JSON.stringify({ slugs }),
   });
 }
+
+export type SidebarLabel = {
+  label: string;
+  key: string;
+  kind: "text" | "choice" | "link" | "multi" | "other";
+  multi: boolean;
+  options: string[];
+  closed: boolean;
+};
+
+export function sidebarChoices(template: string) {
+  return json<{ template: string; labels: SidebarLabel[] }>(
+    `/api/templates/${encodeURIComponent(template)}/sidebar`,
+  );
+}

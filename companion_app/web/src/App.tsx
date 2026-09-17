@@ -442,6 +442,7 @@ export default function App() {
 
               <Sidebar
                 slug={detail.entity.slug}
+                template={detail.entity.template}
                 rows={detail.sidebar}
                 onSaved={setDetail}
               />

@@ -491,3 +491,43 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
 
     return {"text": found, "links": links, "unknown": unknown,
             "warnings": warnings, "panel": panel}
+
+
+def field_choices(template: str) -> list[dict]:
+    """Every sidebar label this template offers, and what each one accepts.
+
+    `options` is a closed list where one exists: the drop-down's own options
+    for a choicesList field, the types the editor offers for a Type field, and
+    the articles of the right class for a link field. Empty means free text.
+
+    Link candidates come from the cached world, so an article written since the
+    last fetch will not appear. The label still takes what is typed; resolution
+    at push time is what decides whether it names something.
+    """
+    out = []
+    for field in wa_templates.fields(template, "sidebar"):
+        if field.key.startswith(("sidepanel", "sidebar")):
+            continue
+        row = {"label": field.label, "key": field.key, "kind": field.kind,
+               "multi": field.is_multi, "options": [], "closed": False}
+
+        if field.kind == "choice":
+            entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}
+            row["options"] = list(entry.get("options") or [])
+            row["closed"] = bool(entry.get("complete"))
+        elif field.link_class:
+            captured = _choice_free_types().get(f"{template.lower()}.{field.key}")
+            if captured:
+                row["options"] = sorted(captured.get("options") or {})
+                row["closed"] = bool(captured.get("complete"))
+            else:
+                accepted = set(_accepts(field.link_class))
+                row["options"] = sorted(
+                    {found["title"] for (cls, _), rows in _index().items()
+                     if cls in accepted for found in rows})
+        out.append(row)
+
+    for label, key in wa_templates.publishable_header(template).items():
+        out.append({"label": label, "key": key, "kind": "text",
+                    "multi": False, "options": [], "closed": False})
+    return sorted(out, key=lambda r: r["label"])
