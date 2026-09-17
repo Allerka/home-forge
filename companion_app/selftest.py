@@ -846,6 +846,25 @@ def what_a_push_would_send() -> None:
           wa_push.normalise("a  b") == "a b"
           and wa_push.normalise("[ul] [li]x[/li] [/ul]") == "[ul][li]x[/li][/ul]")
 
+    # A push with nothing to send still folds the file into the manifest. An
+    # edit landing on something the site already holds sends nothing, and
+    # without this the entity reads as locally changed for good: the push has
+    # no work to do, so it never clears the mark. Both calls are replaced, so
+    # this asks World Anvil nothing.
+    from api import publish
+    recorded: list[str] = []
+    was = publish.status, publish.record
+    try:
+        publish.status = lambda slug: {"tracked": True, "wa_id": "none",
+                                       "changed": [], "conflict": None,
+                                       "sidebarLinks": [], "sidebarPanel": None}
+        publish.record = recorded.append
+        sent = publish.push("eastmarch")
+    finally:
+        publish.status, publish.record = was
+    check("a push with nothing to send still records the entity",
+          recorded == ["eastmarch"] and sent["pushed"] == [], str(recorded))
+
     from api import chronology
     ranged = {"key": "1-Primo-1", "year": 277, "month": "Tertio", "day_start": 8,
               "day_end": 10, "title": "T", "body": "text", "significance": 2}

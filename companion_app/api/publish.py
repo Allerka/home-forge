@@ -141,6 +141,11 @@ def push(slug: str) -> dict:
     panel = plan["sidebarPanel"]
     writing_panel = bool(panel and panel["differs"] and panel["safe"])
     if not plan["changed"] and not moving and not writing_panel:
+        # Nothing to send, and the read that established it just confirmed the
+        # site holds what the file holds. Record it, or an edit that lands on
+        # something the site already had leaves the entity marked as changed
+        # for good: the push has nothing to do, so it never clears the mark.
+        record(slug)
         return {**plan, "pushed": [], "verified": True}
 
     module = _push_module()
