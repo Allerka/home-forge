@@ -20,6 +20,11 @@ A reload after a code change comes back to the same article, and a link to one
 can be pasted somewhere. Back and forward work, and a back press away from
 unsaved text asks first.
 
+`prefs.ts` keeps the view settings — show stubs, search text, only fields with
+text — in localStorage, so a reload does not reset how the list is filtered.
+View settings only: unsaved text belongs in a file and the open screen is in
+the address bar.
+
 `App.tsx` holds the entity list and the field editor. Beside it, one file per
 panel: `Sidebar` for the Vital Statistics rows, `Frontmatter`, `Publish` and
 `PublishAll` for the World Anvil side, `EntityActions`, `NewEntity`,

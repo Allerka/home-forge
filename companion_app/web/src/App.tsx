@@ -5,6 +5,7 @@ import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
 import { useRoute } from "./route";
+import { useStored } from "./prefs";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
@@ -40,8 +41,10 @@ function EntityList({
   onPublishAll: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const [showStubs, setShowStubs] = useState(false);
-  const [fullText, setFullText] = useState(false);
+  // Kept across reloads: how the list is filtered is a way of working, not
+  // something to re-choose every time the page comes back.
+  const [showStubs, setShowStubs] = useStored("showStubs", false);
+  const [fullText, setFullText] = useStored("searchText", false);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -247,7 +250,7 @@ export default function App() {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [onlyFilled, setOnlyFilled] = useState(true);
+  const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
 
   // The address bar holds which screen is open. Back, forward, reload and a
