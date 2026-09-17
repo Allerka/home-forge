@@ -30,7 +30,7 @@ FOOTNOTES_IN_FOOTER = {"formation"}
 # The footer is the same on every template. Type links to a Block article.
 FOOTER = (
     ("Full Width Footer", "fullfooter"),
-    ("Author Notes", "authornotes"),
+    ("Author's Notes", "authornotes"),
 )
 
 SECTION_ALIASES = {

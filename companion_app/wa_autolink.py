@@ -42,7 +42,7 @@ from wa_mentions import LABEL_TO_KEY, MENTION  # noqa: E402
 MENTION_FULL = re.compile(r"@\[([^\]]*)\]\(([A-Za-z]+):([0-9a-f-]{36})\)")
 
 # Author Notes does not display; Footnotes holds titles of works.
-SKIP_FIELDS = {"Author Notes", "Footnotes"}
+SKIP_FIELDS = {"Author's Notes", "Footnotes"}
 
 # World Anvil's own onboarding articles are not corpus content.
 SKIP_TITLES = {

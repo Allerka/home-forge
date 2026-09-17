@@ -57,7 +57,7 @@ the campaign side and do not appear in the article-type picker.
 Six sections wrap each template, and they hold the same fields everywhere:
 
 - **Header** — Icon, Title, Pronunciation, Subheading, Credits, Storyteller Seeds.
-- **Footer** — Full Width Footer, Author Notes, Type (links to a Block).
+- **Footer** — Full Width Footer, Author's Notes, Type (links to a Block).
 - **Sidebar Top** — Portrait Image where the template has one, then Sidebar Top.
 - **Sidebar Panel** — opens with Sidebar Panel Top and closes with Sidebar Panel Bottom,
   with the template's short metadata fields between them.
@@ -120,7 +120,7 @@ Points where the editor disagrees with what the corpus records:
 | Field | Key | Input |
 |---|---|---|
 | Full Width Footer | `fullfooter` | textarea |
-| Author Notes | `authornotes` | textarea |
+| Author's Notes | `authornotes` | textarea |
 | Type | `block` | search → Block |
 
 ### Sidebar
@@ -166,7 +166,7 @@ Article Content (`content`), then five groups, then Footnotes (`footnotes`).
 | Divine Symbols & Sigils | `holysymbols` | textarea |
 | Tenets of Faith | `tenets` | textarea |
 | Holidays | `holidays` | textarea |
-| Divine Goals & Aspirations | `goals` | textarea |
+| Divine Goals | `goals` | textarea |
 
 **Physical Description** — group
 
@@ -175,7 +175,7 @@ Article Content (`content`), then five groups, then Footnotes (`footnotes`).
 | General Physical Condition | `physique` | textarea |
 | Body Features | `bodyFeatures` | textarea |
 | Facial Features | `facialFeatures` | textarea |
-| Identifying Characteristics | `identifyingCharacteristics` | textarea |
+| Identifying features | `identifyingCharacteristics` | textarea |
 | Physical Quirks | `quirksPhysical` | textarea |
 | Special Abilities | `specialAbilities` | textarea |
 | Apparel & Accessories | `clothing` | textarea |
@@ -191,7 +191,7 @@ Article Content (`content`), then five groups, then Footnotes (`footnotes`).
 | Education | `education` | textarea |
 | Employment | `employment` | textarea |
 | Accomplishments & Achievements | `achievements` | textarea |
-| Failures & Embarassments | `failures` | textarea |
+| Failures & Embarrassments | `failures` | textarea |
 | Mental Trauma | `mentalTraumas` | textarea |
 | Intellectual Characteristics | `intellectualCharacteristics` | textarea |
 | Morality & Philosophy | `morality` | textarea |
@@ -204,9 +204,9 @@ Article Content (`content`), then five groups, then Footnotes (`footnotes`).
 | Motivation | `motivation` | textarea |
 | Savvies & Ineptitudes | `savviesIneptitudes` | textarea |
 | Likes & Dislikes | `likesDislikes` | textarea |
-| Virtues & Personality perks | `virtues` | textarea |
-| Vices & Personality flaws | `vices` | textarea |
-| Personality Quirks | `quirksPersonality` | textarea |
+| Virtues & Perks | `virtues` | textarea |
+| Vices & flaws | `vices` | textarea |
+| Tics & Quirks | `quirksPersonality` | textarea |
 | Hygiene | `hygiene` | textarea |
 | Representation & Legacy | `representationLegacy` | textarea |
 
@@ -215,18 +215,18 @@ Article Content (`content`), then five groups, then Footnotes (`footnotes`).
 | Field | Key | Input |
 |---|---|---|
 | Reign | `reign` | textarea |
-| Contacts & Relations | `relations` | textarea |
+| Contacts, Relations & Other Affiliations | `relations` | textarea |
 | Family Ties | `family` | textarea |
 | Religious Views | `religion` | textarea |
 | Social Aptitude | `socialAptitude` | textarea |
 | Mannerisms | `mannerisms` | textarea |
-| Hobbies & Pets | `hobbies` | textarea |
+| Pets & Hobbies | `hobbies` | textarea |
 | Speech | `speech` | textarea |
-| Wealth & Financial state | `wealth` | textarea |
+| Wealth | `wealth` | textarea |
 
 ### Footer
 
-Full Width Footer, Author Notes, Type (`block`, search → Block).
+Full Width Footer, Author's Notes, Type (`block`, search → Block).
 
 ### Sidebar Top
 
@@ -313,16 +313,16 @@ Icon, Title, Pronunciation, Subheading, Credits, Storyteller Seeds.
 | Field | Key | Input |
 |---|---|---|
 | Article Content | `content` | textarea |
-| Structure | `structure` | textarea |
+| Organization structure | `structure` | textarea |
 | Culture | `culture` | textarea |
 | Public Agenda | `publicAgenda` | textarea |
 | Assets | `assets` | textarea |
 | History | `history` | textarea |
 | Disbandment | `disbandment` | textarea |
-| Demography and Population | `demographics` | textarea |
-| Territories | `territory` | textarea |
+| Demography & Population | `demographics` | textarea |
+| Territory | `territory` | textarea |
 | Military | `military` | textarea |
-| Technological Level | `technology` | textarea |
+| Technological and Scientific Level | `technology` | textarea |
 | Religion | `religion` | textarea |
 | Foreign Relations | `foreignrelations` | textarea |
 | Laws | `laws` | textarea |
@@ -330,21 +330,21 @@ Icon, Title, Pronunciation, Subheading, Credits, Storyteller Seeds.
 | Trade & Transport | `tradeAndTransport` | textarea |
 | Education | `education` | textarea |
 | Infrastructure | `infrastructure` | textarea |
-| Mythology & Lore | `mythos` | textarea |
-| Divine Origins | `origins` | textarea |
-| Cosmological Views | `cosmology` | textarea |
+| Mythology | `mythos` | textarea |
+| origins | `origins` | textarea |
+| cosmology | `cosmology` | textarea |
 | Tenets of Faith | `tenets` | textarea |
 | Ethics | `ethics` | textarea |
 | Worship | `worship` | textarea |
 | Priesthood | `priesthood` | textarea |
 | Granted Divine Powers | `divinepowers` | textarea |
-| Political Influence & Intrigue | `intrigue` | textarea |
+| Political Intrigue & Influence | `intrigue` | textarea |
 | Sects | `sects` | textarea |
 | Footnotes | `footnotes` | textarea |
 
 ### Footer
 
-Full Width Footer, Author Notes, Type (`block`, search → Block).
+Full Width Footer, Author's Notes, Type (`block`, search → Block).
 
 ### Sidebar Top
 
@@ -428,7 +428,7 @@ Header and Footer as common. Body:
 | Demographics | `demographics` | How is the population distributed amongst species, ethnicities, wealth classes and professions? |
 | Government | `government` | How is the settlement run? Laws, taxation, and who keeps it alive. |
 | Defences | `defences` | Palisades, walls, moats, towers, raised bridges. |
-| Industry & Trade | `industry` | What its inhabitants do for a living; imports, exports, manufacturing. |
+| Industry and Trade | `industry` | What its inhabitants do for a living; imports, exports, manufacturing. |
 | Infrastructure | `infrastructure` | Transport and power supplies: watermills, sewers, roads, bridges, shipyards. |
 | Districts | `district` | Formal and informal sub-divisions of power. |
 | Assets | `assets` | Equipment, stores, valuables. |
@@ -437,7 +437,7 @@ Header and Footer as common. Body:
 | Points of Interest | `pointOfInterest` | Unique geography, impressive buildings, trading markets. |
 | Tourism | `tourism` | What visitors come to see; where they stay. |
 | Architecture | `architecture` | Style, materials, ornament; whether it matches the city. |
-| Settlement | `geography` | Terrain, fresh water, coast, scenery. Labelled "Settlement" in the editor. |
+| Geography | `geography` | Terrain, fresh water, coast, scenery. Labelled "Settlement" in the editor. |
 | Climate | `climate` | Long-term weather and temperature; wind; precipitation. |
 | Natural Resources | `naturalresources` | What can be extracted here. |
 | Footnotes | `footnotes` | |
@@ -537,13 +537,13 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Field | Key | Editor prompt |
 |---|---|---|
 | Article Content | `content` | |
-| Purpose / Function | `purpose` | What the building is for; whether that has changed over time. |
+| Purpose | `purpose` | What the building is for; whether that has changed over time. |
 | Design | `design` | Shape, size, colours, materials. |
 | Entries | `entries` | How you get in and out; restrictions, locks. |
-| Sensory & Appearance | `sensory` | Temperature, light, smell, common sounds. |
+| Sensory & Appearances | `sensory` | Temperature, light, smell, common sounds. |
 | Denizens | `denizens` | Who lives or is regularly found here. |
 | Contents & Furnishings | `contents` | Tools, furniture, devices inside. |
-| Valuables | `valuables` | Treasures to be found, judged by who lives there. |
+| Valuables & Treasure | `valuables` | Treasures to be found, judged by who lives there. |
 | Hazards & Traps | `hazards` | Traps and dangers; how they are activated. |
 | Special Properties | `properties` | Special equipment or properties the space needs. |
 | Alterations | `alterations` | How the building has changed over time, and why. |
@@ -597,14 +597,14 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 
 | Field | Key |
 |---|---|
-| Anatomy | `anatomy` |
+| Anatomy & Morphology | `anatomy` |
 | Biological Traits | `traits` |
-| Genetics and Reproduction | `genetics` |
+| Genetics & Reproduction | `genetics` |
 | Growth Rate & Stages | `growthrate` |
-| Ecology and Habitats | `ecology` |
-| Dietary Needs and Habits | `diet` |
+| Ecology & Habitat | `ecology` |
+| Dietary needs & habits | `diet` |
 | Biological Cycle | `biocycle` |
-| Behaviour | `behaviour` |
+| Behaviour & Psychology | `behaviour` |
 
 **Additional Information** — group
 
@@ -612,12 +612,12 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 |---|---|
 | Social Structure | `socialstructure` |
 | Domestication | `domestication` |
-| Uses, Products & Exploitation | `uses` |
-| Facial Characteristics | `facialCharacteristics` |
+| Uses, Byproducts & Exploitation | `uses` |
+| Facial Characteristics and Features | `facialCharacteristics` |
 | Geographic Origin and Distribution | `geographicalOrigin` |
 | Average Intelligence | `averageIntelligence` |
-| Perception and Sensory Capabilities | `perception` |
-| Symbiotic and Parasitic organisms | `symbiotic` |
+| Perception & Sensory / Extrasensory capabilities | `perception` |
+| Symbiotic and Parasitic species | `symbiotic` |
 
 **Civilization and Culture** — group
 
@@ -629,17 +629,17 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 | Gender Ideals | `genderIdeals` |
 | Courtship Ideals | `courtshipIdeals` |
 | Relationship Ideals | `relationshipsIdeals` |
-| Average Technological Level | `technologicalLevel` |
+| Attained technological level | `technologicalLevel` |
 | Major Language Groups and Dialects | `languages` |
-| Common Etiquette Rules | `etiquette` |
-| Common Dress Code | `dresscode` |
+| Common etiquette | `etiquette` |
+| Dress code | `dresscode` |
 | Culture and Cultural Heritage | `culture` |
-| Common Customs, Traditions, and Rituals | `customs` |
-| Common Taboos | `taboos` |
+| Common customs and observed traditions | `customs` |
+| Taboos | `taboos` |
 | History | `history` |
-| Historical Figures | `historicalFigures` |
-| Common Myths and Legends | `mythsAndLegends` |
-| Interspecies Relations and Assumptions | `interspeciesRelations` |
+| Major historical figures | `historicalFigures` |
+| Myths and legends | `mythsAndLegends` |
+| Interspecies relations | `interspeciesRelations` |
 
 ### Sidebar Panel
 
@@ -686,21 +686,21 @@ three groups, Major Organizations (`majorOrganizations`), then Footnotes.
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Major language groups and dialects | `languages` | Languages traditionally spoken, and regional variation. |
-| Culture and Cultural Heritage | `culture` | What current generations inherited, tangible and intangible. |
-| Shared Customary Codes and Values | `sharedValues` | Moral values and beliefs. |
-| Average Technological Level | `technologicalLevel` | How widely available technology is; secret technology. |
-| Common Etiquette Rules | `etiquette` | Greetings, apologies, respect for elders. |
-| Common Dress Code | `dresscode` | How people dress, and how it changes by situation and age. |
+| Major language groups & dialects | `languages` | Languages traditionally spoken, and regional variation. |
+| Culture & cultural heritage | `culture` | What current generations inherited, tangible and intangible. |
+| Customary codes & shared values | `sharedValues` | Moral values and beliefs. |
+| Attained Technological Levels | `technologicalLevel` | How widely available technology is; secret technology. |
+| Common etiquette | `etiquette` | Greetings, apologies, respect for elders. |
+| Dress code | `dresscode` | How people dress, and how it changes by situation and age. |
 | Art & Architecture | `art` | Building styles, artistic influences and recurring themes. |
 | Foods & Cuisine | `foodsAndCuisine` | Ingredients and cooking methods available to the culture. |
-| Common Customs, Traditions and Rituals | `customs` | Holidays, festivals, superstitions, common beliefs. |
+| Common customs & observed traditions | `customs` | Holidays, festivals, superstitions, common beliefs. |
 | Birth & Baptismal Rites | `birthrights` | Traditions around birth and the first days of life. |
 | Coming of Age Rites | `comingofagerights` | Transition from childhood to adulthood; legal status. |
-| Funerary and Memorial Customs | `funeraryCustoms` | Death traditions, afterlife beliefs, grieving period. |
-| Common Taboos | `taboos` | What is forbidden or frowned upon, and its legal status. |
-| Common Myths and Legends | `mythsAndLegends` | Foundational myths and other stories. |
-| Historical Figures | `historicalFigures` | Members still remembered, and why. |
+| Funerary & memorial customs | `funeraryCustoms` | Death traditions, afterlife beliefs, grieving period. |
+| Taboos | `taboos` | What is forbidden or frowned upon, and its legal status. |
+| Myths & legends | `mythsAndLegends` | Foundational myths and other stories. |
+| Major historical figures | `historicalFigures` | Members still remembered, and why. |
 
 **Ideals** — group
 
@@ -738,7 +738,7 @@ three groups, Major Organizations (`majorOrganizations`), then Footnotes.
 | History | `history` |
 | Execution | `execution` |
 | Components and Tools | `components` |
-| Participants | `participants` |
+| Participants & Key Roles | `participants` |
 | Observance | `observance` |
 | Footnotes | `footnotes` |
 
@@ -1040,18 +1040,18 @@ Body: Article Content, two groups, then Footnotes.
 | Deployment | `deployment` |
 | Battlefield | `battlefield` |
 | Conditions | `conditions` |
-| The Engagement | `engagement` |
-| Outcome | `outcome` |
-| Aftermath | `aftermath` |
+| engagement | `engagement` |
+| outcome / Short-term effects | `outcome` |
+| aftermath / Long-term effects | `aftermath` |
 
 **Historical Significance** — group
 
 | Field | Key |
 |---|---|
-| Historical Significance | `history` |
+| history | `history` |
 | Legacy | `legacy` |
-| In Literature | `literature` |
-| Technological Advancement | `technology` |
+| literature | `literature` |
+| technology | `technology` |
 
 ### Sidebar Panel
 
@@ -1088,7 +1088,7 @@ the Footer on this template, not the Body.
 | Equipment | `equipment` | Tools, medical kit, survival gear, cooking equipment. |
 | Weaponry | `weaponry` | Weapons carried or available, including last-resort ones. |
 | Vehicles | `vehicles` | Which vehicles, how many, and who uses them. |
-| Structure | `structure` | Command, administrative and strategic bodies. |
+| Command structure | `structure` | Command, administrative and strategic bodies. |
 | Tactics | `tactics` | How it gains advantage, and in which circumstances. |
 | Training | `training` | Training to join, and maintenance training. |
 
@@ -1145,7 +1145,7 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Responsibilities | `responsibilities` |
 | Benefits | `benefits` |
 | Accoutrements & Equipment | `equipment` |
-| Grounds for Removal/Dismissal | `removal` |
+| Removal or Dismissal | `removal` |
 | History | `history` |
 | Cultural Significance | `culturalSignificance` |
 | Notable Holders | `notableHolders` |
@@ -1239,7 +1239,7 @@ Body: Article Content, three groups, then Footnotes.
 |---|---|
 | Article Content | `content` |
 | Writing System | `alphabet` |
-| Geographical Distribution | `geographicdistribution` |
+| Geographic distribution | `geographicdistribution` |
 | Phonology | `phonology` |
 | Morphology | `morphology` |
 | Syntax | `syntax` |
