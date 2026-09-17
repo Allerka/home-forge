@@ -143,6 +143,27 @@ def saving_is_lossless() -> None:
     check(f"sidebar rows, {checked_sidebar} entities", not sidebar_fails,
           ", ".join(sidebar_fails[:5]))
 
+    # The loop above only reaches an entity that already has rows. Writing the
+    # first one opens the block, and on a file with no field sections to open
+    # it above — a seeded stub, 48 of them — that used to find nowhere to put
+    # it and return as though it had saved.
+    probe = [{"label": "Selftest", "value": "probe"}]
+    opened, lost = 0, []
+    for path in entities.canon_paths():
+        slug = path.parent.name
+        if entities.detail(slug)["sidebar"]:
+            continue
+        before = path.read_bytes()
+        opened += 1
+        try:
+            entities.rewrite_sidebar(slug, probe)
+            if entities.detail(slug)["sidebar"] != probe:
+                lost.append(slug)
+        finally:
+            path.write_bytes(before)
+    check(f"the first row on an entity with no block, {opened} entities",
+          not lost, ", ".join(lost[:5]))
+
 
 def entity_lifecycle_holds() -> None:
     """Create, rename and delete, on a scratch entity cleaned up after.

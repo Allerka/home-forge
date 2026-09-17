@@ -655,12 +655,14 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
     if span is None:
         if not block:
             return detail(slug)
-        # No block yet: open one directly above the first template field.
-        first = text.find("\n## ")
-        if first == -1:
-            return detail(slug)
+        # No block yet: open one directly above the first template field, or at
+        # the end of the file where there are no field sections to sit above.
+        # A seeded stub is the second case — frontmatter and a header and
+        # nothing else — and it used to drop the rows and report success.
         insert = "\n## %s\n\n%s\n" % (SIDEBAR_SECTION, block)
-        updated = text[:first] + insert + text[first:]
+        first = text.find("\n## ")
+        updated = (text[:first] + insert + text[first:] if first != -1
+                   else text.rstrip("\n") + "\n" + insert)
     else:
         start, end = span
         body = text[start:end]
