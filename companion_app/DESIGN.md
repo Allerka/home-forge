@@ -504,14 +504,21 @@ The article's cached JSON carries `editURL`, which is the page to open. The
 body fields are spread across tabs (Generic, Geopolitical, Religious, Military
 on an Organization) but all of them are in the DOM without clicking.
 
-**Fifteen body labels still disagree** and are deliberately left alone:
-Structure against Organization structure, Territories against Territory,
-Technological Level against Technological and Scientific Level, Demography and
-Population against Demography & Population, Mythology & Lore against Mythology,
-Political Influence & Intrigue against Political Intrigue & Influence, Author
-Notes against Author's Notes, and the rest. A body label is a `## Heading` in
-every canon file that carries it, so changing one renames headings across the
-corpus. That is a migration, not a label fix.
+**The body labels followed**, 73 of them, with the `## Heading` in every canon
+file that carried one and the publishing copies regenerated. Nothing published
+moved: a heading names a field, the text under it did not change, and no push
+had anything to send afterwards.
+
+One rename is refused and the reason generalises. The editor labels both
+`species.geographicalOrigin` and `species.locations` Geographic Distribution,
+and a template cannot hold two fields under one label, so that field keeps the
+older Geographic Origin and Distribution. Where the editor is ambiguous, the
+registry has to stay distinct.
+
+428 fields compared across the thirteen templates in use, 352 already matching.
+The four the capture never had — `location.parentLocation`,
+`militaryconflict.name`, `rank.weight`, `species.isExtinct` — are fields the
+editor shows and TEMPLATES.md does not list at all.
 
 ## 13. Closed
 
