@@ -89,21 +89,20 @@ def every_entity_resolves() -> None:
             seen[e.wa_id] = e.slug
     check("no two entities claim one World Anvil article", not clashes, str(clashes))
 
-    # A file with prose but no `## Field` headings was written before the file
-    # convention and has never been compiled into template fields. The tooling
-    # cannot publish it, and the editor shows it as empty.
+    # Prose sitting outside any `## Field` heading belongs to no World Anvil
+    # field, so the editor shows the article as empty and a push sends none of
+    # it. A stub carries a title and a seeded note and no prose, which is why
+    # the threshold is 400 characters rather than any text at all.
     uncompiled = []
     for path in entities.canon_paths():
         text = path.read_text(encoding="utf-8")
         body = text.split("---", 2)[-1]
         if len(body.strip()) > 400 and "\n## " not in body:
             uncompiled.append(path.parent.name)
-    # Recorded in meridia/_working/todo.md, so this reports rather than fails.
-    # A check nobody can act on today is noise that hides the ones they can.
-    if uncompiled:
-        print("  note %d entity(ies) hold prose not yet compiled into fields: %s"
-              % (len(uncompiled), ", ".join(uncompiled)))
-        print("       tracked in meridia/_working/todo.md")
+    # Text with no better home goes under Article Content, which publishes.
+    # This reported rather than failed while there was a backlog nobody could
+    # clear in one sitting; there is none now, so it is enforced.
+    check("no prose sits outside a field", not uncompiled, ", ".join(uncompiled))
 
 
 def saving_is_lossless() -> None:
