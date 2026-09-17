@@ -240,31 +240,31 @@ Full Width Footer, Author Notes, Type (`block`, search → Block).
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Divine Classification | `classification` | input |
+| Classification | `classification` | input |
 | Religions | `religions` | search → Organization (multi) |
-| Alignment | `rpgAlignment` | input |
+| Alignment (Roleplaying) | `rpgAlignment` | input |
 | Current Status | `currentstatus` | input |
 | Current Location | `currentLocation` | search → Location |
-| Current Boarded Vehicle | `vehicle` | search → Vehicle |
+| Current Vehicle (Currently on Board) | `vehicle` | search → Vehicle |
 | Species | `species` | search → Species |
 | Held Items | `heldItems` | search → Item |
 | Conditions | `conditions` | search → Condition (multi) |
 | Ethnicity | `ethnicity` | search → Ethnicity |
-| Other Ethnicities/Cultures | `otherethnicities` | search → Ethnicity (multi) |
+| Secondary Ethnicities/Cultures | `otherethnicities` | search → Ethnicity (multi) |
 | Realm | `realm` | search → Location |
 | Church/Cult | `church` | search → Organization |
 | Currently Held Titles | `currentRanks` | search → Rank (multi) |
-| Honorary & Occupational Titles | `titles` | textarea |
+| Titles | `titles` | textarea |
 | Professions | `professions` | search → Profession (multi) |
 | Past Rabks | `pastRanks` | search → Rank (multi) |
 | Age | `age` | textarea |
-| Date of Birth | `dobDisplay` | input |
+| Birthday Date | `dobDisplay` | input |
 | Year of Birth | `dob` | number |
-| Date of Death | `dodDisplay` | input |
+| Death Date | `dodDisplay` | input |
 | Year of Death | `dod` | number |
 | Circumstances of Birth | `circumstancesBirth` | input |
 | Circumstances of Death | `circumstancesDeath` | input |
-| Birthplace | `birthplace` | input |
+| Place of birth | `birthplace` | input |
 | Place of Death | `deathplace` | input |
 | Family | `familyorganization` | search → Organization |
 | Current Residence | `residence` | input |
@@ -274,14 +274,14 @@ Full Width Footer, Author Notes, Type (`block`, search → Block).
 | Presentation | `presentation` | input |
 | Eyes | `eyes` | input |
 | Hair | `hair` | input |
-| Skin Tone/Pigmentation | `skin` | input |
+| Skin/Feathers/Fur Pigmentation | `skin` | input |
 | Height | `height` | input |
 | Weight | `weight` | input |
-| Quotes & Catchphrases | `quotes` | textarea |
+| Famous Quotes & Catchphrases | `quotes` | textarea |
 | Owned Vehicles | `vehicles` | search → Vehicle |
-| Belief/Deity | `deity` | input |
-| Aligned Organization | `organization` | search → Organization |
-| Other Affiliations | `relatedorganizations` | search → Organization (multi) |
+| Religious Belief/Deity | `deity` | input |
+| Affiliated Organization, Primary | `organization` | search → Organization |
+| Affiliated Organizations, Extended | `relatedorganizations` | search → Organization (multi) |
 | Related Myths | `myths` | search → Myth (multi) |
 | Plots | `plots` | search → Plot (multi) |
 | Related Reports | `relatedReports` | search → Report (multi) |
@@ -289,7 +289,7 @@ Full Width Footer, Author Notes, Type (`block`, search → Block).
 | Founded Locations | `foundedLocations` | search → Location (multi) |
 | Primary Ruled Locations | `locations` | search → Location (multi) |
 | Ruled Locations | `ruledLocations` | search → Location (multi) |
-| Appears in... | `proses` | search → Prose (multi) |
+| Related Prose Articles (Seen at...) | `proses` | search → Prose (multi) |
 | Character Prototype | `characterPrototype` | textarea |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
@@ -378,12 +378,12 @@ Full Width Footer, Author Notes, Type (`block`, search → Block).
 | Head of State | `headofstate` | search → Person |
 | Head of Government | `headofgovernment` | search → Person |
 | Government System | `governmentsystem` | choicesList |
-| Power Structure | `powerstructure` | choicesList |
+| power structure system | `powerstructure` | choicesList |
 | Economic System | `economicsystem` | choicesList |
 | Gazetteer | `gazetteer` | textarea |
-| Currency | `currency` | textarea |
-| Major Exports | `exports` | textarea |
-| Major Imports | `imports` | textarea |
+| Official Currency | `currency` | textarea |
+| Exports | `exports` | textarea |
+| Imports | `imports` | textarea |
 | Legislative Body | `legislative` | textarea |
 | Judicial Body | `judicial` | textarea |
 | Executive Body | `executive` | textarea |
@@ -391,14 +391,14 @@ Full Width Footer, Author Notes, Type (`block`, search → Block).
 | Parent Organization | `parent` | search → Organization |
 | Subsidiary Organizations | `children` | search → Organization (multi) |
 | Deities | `deities` | search → Person (multi) |
-| Location | `geographicLocation` | search → Location |
-| Official Languages | `languages` | search → Language (multi) |
+| Geographic Location / Base Settlement / HQ | `geographicLocation` | search → Location |
+| Recognised/Official Languages | `languages` | search → Language (multi) |
 | Related Traditions | `traditions` | search → Ritual (multi) |
 | Related Ranks & Titles | `organizationranks` | search → Rank (multi) |
 | Related Professions | `professions` | search → Profession (multi) |
 | Controlled Locations | `locations` | search → Location (multi) |
 | Contested Locations | `contestedlocations` | search → Location (multi) |
-| Neighboring Nations | `neighbors` | search → Organization (multi) |
+| Neighboring Geopolitical Organizations | `neighbors` | search → Organization (multi) |
 | Manufactured Items | `manufactureditems` | search → Item (multi) |
 | Related Items | `items` | search → Item (multi) |
 | Organization Vehicles | `vehicles` | search → Vehicle (multi) |
@@ -451,19 +451,19 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Ruined Settlement | `ruined` | input |
+| Date that Became a ruin if any | `ruined` | input |
 | Founding Date | `constructed` | input |
 | Founders | `founders` | search → Person (multi) |
 | Alternative Name(s) | `alternativename` | input |
 | Type | `type` | search → LocationType |
 | Population | `population` | input |
-| Inhabitant Demonym | `demonym` | input |
+| Inhabitants Demonym | `demonym` | input |
 | Related Ethnicities | `ethnicities` | search → Ethnicity |
-| Location Under | `parent` | search → Location |
+| Parent Location | `parent` | search → Location |
 | Included Locations | `children` | search → Location (multi) |
-| Owner/Ruler | `person` | search → Person |
+| Ruler / Owner | `person` | search → Person |
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
-| Ruling/Owning Rank | `rank` | search → Rank |
+| Owning Rank | `rank` | search → Rank |
 | Owning Organization | `organization` | search → Organization |
 | Characters in Location | `people` | search → Person (multi) |
 | Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) |
@@ -509,12 +509,12 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Location Under | `parent` | search → Location |
 | Included Locations | `children` | search → Location (multi) |
 | Included Organizations | `includedOrganizations` | search → Organization (multi) |
-| Owner/Ruler | `person` | search → Person |
+| Ruler / Owner | `person` | search → Person |
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
-| Ruling/Owning Rank | `rank` | search → Rank |
+| Owning Rank | `rank` | search → Rank |
 | Owning Organization | `organization` | search → Organization |
 | Related Ethnicities | `ethnicities` | search → Ethnicity |
-| Contested By | `contenders` | search → Organization (multi) |
+| Organizations Contesting Ownership of the Location | `contenders` | search → Organization (multi) |
 | Characters in Location | `people` | search → Person (multi) |
 | Rituals | `rituals` | search → Ritual (multi) |
 | Important Traditions | `importantTraditions` | search → Ritual (multi) |
@@ -558,8 +558,8 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Ruined Structure | `ruined` | input |
-| Founding Date | `constructed` | input |
+| Date that became a ruin | `ruined` | input |
+| Construction Date | `constructed` | input |
 | Alternative Name(s) | `alternativename` | input |
 | Type | `type` | search → LocationType |
 | Parent Location | `parent` | search → Location |
@@ -567,14 +567,14 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Environmental Effects | `effects` | textarea |
 | Connected Rooms | `connectedRooms` | search → Location (multi) |
 | Professions | `professions` | search → Profession (multi) |
-| Owner | `person` | search → Person |
+| Ruler / Owner | `person` | search → Person |
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
 | Related Ethnicities | `ethnicities` | search → Ethnicity |
-| Ruling/Owning Rank | `rank` | search → Rank |
-| Compartment of Vehicle | `vehicle` | search → Vehicle |
+| Owning Rank | `rank` | search → Rank |
+| Including Vehicle | `vehicle` | search → Vehicle |
 | Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) |
 | Owning Organization | `organization` | search → Organization |
-| Contested By | `contenders` | search → Organization (multi) |
+| Organizations Contesting Ownership of the Landmark | `contenders` | search → Organization (multi) |
 | Characters in Location | `people` | search → Person (multi) |
 | Related Tradition (Primary) | `rituals` | search → Ritual (multi) |
 | Related Traditions | `importantTraditions` | search → Ritual (multi) |
@@ -646,11 +646,11 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Genetic Ancestor(s) | `parents` | search → Species (multi) |
+| Parent species | `parents` | search → Species (multi) |
 | Genetic Descendants | `children` | search → Species (multi) |
-| Scientific Name | `trinominal` | input |
+| Scientific Classification | `trinominal` | input |
 | Origin/Ancestry | `ancenstry` | input |
-| Lifespan | `lifespan` | input |
+| Average Lifespan | `lifespan` | input |
 | Conservation Status | `conservation` | input |
 | Average Height | `averageHeight` | textarea |
 | Average Weight | `averageWeight` | textarea |
@@ -928,7 +928,7 @@ No Portrait Image on this template.
 | Used by | `children` | placeholder |
 | Nickname | `nickname` | input |
 | Designation | `designation` | input |
-| Motto / Slogan / Axiom | `motto` | input |
+| Motto | `motto` | input |
 | Compartments | `rooms` | search → Location (multi) |
 | Manufacturer | `manufacturer` | search → Organization |
 | Creation Date | `vehicleCreationDate` | input |
@@ -937,14 +937,14 @@ No Portrait Image on this template.
 | Owner | `owner` | search → Person |
 | Crew | `crew` | search → Person (multi) |
 | Owning Organization | `organization` | search → Organization |
-| Military Formations Usage | `militaryFormationsUsage` | search → Formation (multi) |
+| Military Formation Usage | `militaryFormationsUsage` | search → Formation (multi) |
 | Current location | `vehicleLocation` | search → Location |
 | Related Myths | `myths` | search → Myth |
 | Related Professions | `professions` | search → Profession |
 | Price | `price` | input |
 | Rarity | `rarity` | input |
 | Related Technologies | `technologiesUsed` | search → Technology (multi) |
-| Beam | `beam` | input |
+| Width | `beam` | input |
 | Length | `length` | input |
 | Height | `height` | input |
 | Weight | `weight` | input |
@@ -1058,12 +1058,12 @@ Body: Article Content, two groups, then Footnotes.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Included under Conflict | `parent` | search → MilitaryConflict |
+| Parent Conflict | `parent` | search → MilitaryConflict |
 | Conflict Type | `type` | choicesList |
-| Battlefield Type | `battlefieldtype` | choicesList |
+| Location type | `battlefieldtype` | choicesList |
 | Start Date | `startingDate` | input |
-| Ending Date | `endingDate` | input |
-| Conflict Result | `result` | input |
+| End Date | `endingDate` | input |
+| result | `result` | input |
 | Location | `location` | search → Location |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
@@ -1118,14 +1118,14 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Sidebar Top | `sidebarcontent` | textarea |
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Type | `type` | choicesList |
-| Founding | `foundingDate` | input |
-| Dissolution | `dissolutionDate` | input |
+| founding Date | `foundingDate` | input |
+| dissolution Date | `dissolutionDate` | input |
 | Overall training Level | `trainingLevel` | choicesList |
 | Assumed Veterancy | `veterancy` | choicesList |
 | Parent Formation | `parent` | search → Formation |
-| Used by | `relatedorganizations` | search → Organization (multi) |
+| Used by (Related Organizations) | `relatedorganizations` | search → Organization (multi) |
 | Vehicles Used | `vehiclesUsed` | search → Vehicle (multi) |
-| Ranks & Titles | `relatedranks` | search → Rank (multi) |
+| Related Ranks | `relatedranks` | search → Rank (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 | Sidebar Bottom | `sidebarcontentbottom` | textarea |
 
@@ -1160,14 +1160,14 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Status | `rankStatus` | input |
 | Creation | `rankCreation` | input |
 | Form of Address | `formofaddress` | input |
-| Alternative Naming | `alternativeTitle` | input |
+| Alternative Names | `alternativeTitle` | input |
 | Equates to | `equatesTo` | input |
 | Source of Authority | `authoritySource` | input |
 | Length of Term | `lengthOfTerm` | input |
 | First Holder | `firstholder` | search → Person |
 | Current Holders | `currentHolders` | search → Person (multi) |
 | Past Holders | `pastHolders` | search → Person (multi) |
-| Reports directly to | `parent` | search → Rank |
+| Report to... | `parent` | search → Rank |
 | Related Locations | `relatedlocations` | search → Location (multi) |
 | Related Organizations | `relatedorganizations` | search → Organization (multi) |
 | Related Professions | `professions` | search → Profession (multi) |
@@ -1256,7 +1256,7 @@ Body: Article Content, three groups, then Footnotes.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Root Languages | `parents` | search → Language (multi) |
+| Parent Languages | `parents` | search → Language (multi) |
 | Spoken by | `ethnicities` | search → Ethnicity (multi) |
 | Common Phrases | `phrases` | textarea |
 | Common Female Names | `femalenames` | textarea |

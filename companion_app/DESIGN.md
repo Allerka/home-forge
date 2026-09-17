@@ -476,6 +476,43 @@ The five gaps this section previously listed are closed:
   Owning Organization. Every other Vital Statistics row in the corpus resolves —
   390 publish as text and 22 as links.
 
+## 12b. The editor is the authority on field labels
+
+`TEMPLATES.md` was transcribed rather than read off the page, and 52 of its
+sidebar and header labels did not match what the editor shows. `currency` is
+**Official Currency**, not Currency. A settlement's `person` is **Ruler /
+Owner**, not Owner/Ruler — which is what Rivermouth's row had said all along,
+against a registry that did not know the name. Keys were never wrong; every one
+in the registry exists on the live articles and nothing the articles carry is
+missing from it.
+
+Read them back from an article's own editor page, where each field sits in a
+`.card-box` under an `h4.header-title`, and the link fields are
+`div.relation-picker` with `id="<key>Form"`:
+
+```js
+const out = {};
+const put = (k, box) => { const h = box && box.querySelector('h4.header-title');
+  if (h && !(k in out)) out[k] = h.textContent.trim(); };
+for (const el of document.querySelectorAll('[name^="contentbundle_"]'))
+  { const m = el.getAttribute('name').match(/\[([^\]]+)\]$/); if (m) put(m[1], el.closest('.card-box')); }
+for (const d of document.querySelectorAll('div.relation-picker[id$=Form]'))
+  put(d.id.replace(/Form$/, ''), d.closest('.card-box'));
+```
+
+The article's cached JSON carries `editURL`, which is the page to open. The
+body fields are spread across tabs (Generic, Geopolitical, Religious, Military
+on an Organization) but all of them are in the DOM without clicking.
+
+**Fifteen body labels still disagree** and are deliberately left alone:
+Structure against Organization structure, Territories against Territory,
+Technological Level against Technological and Scientific Level, Demography and
+Population against Demography & Population, Mythology & Lore against Mythology,
+Political Influence & Intrigue against Political Intrigue & Influence, Author
+Notes against Author's Notes, and the rest. A body label is a `## Heading` in
+every canon file that carries it, so changing one renames headings across the
+corpus. That is a migration, not a label fix.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the

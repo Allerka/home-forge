@@ -647,6 +647,26 @@ def open_blocks_are_editable() -> None:
           path.read_bytes() == before and copy.read_bytes() == derived)
 
 
+def every_row_names_something() -> None:
+    """No Vital Statistics row in the corpus names a field that does not exist.
+
+    The labels in TEMPLATES.md were transcribed rather than read off the
+    editor, and 52 of them were wrong: `currency` is Official Currency on the
+    site, not Currency, and a settlement's `person` is Ruler / Owner, not
+    Owner/Ruler. Every row carrying the old wording resolved to nothing and was
+    reported as the author's problem to solve.
+    """
+    print("\nevery row reaches a field")
+    import wa_sidebar
+
+    stranded = []
+    for entity in entities.listing():
+        plan = wa_sidebar.sidebar_plan(entities.find(entity.slug), entity.template)
+        stranded += [f"{entity.slug}: {label}" for label in plan["unknown"]]
+    check("no row names a field the template does not have", not stranded,
+          "; ".join(stranded[:6]))
+
+
 def sidebar_choices_offered() -> None:
     """What the row editor offers for a label, and whether it is the whole list."""
     print("\nsidebar row choices")
@@ -1111,6 +1131,7 @@ def main() -> int:
     panel_and_plan_hold()
     open_blocks_are_editable()
     sidebar_choices_offered()
+    every_row_names_something()
     bootstrap_guards_hold()
     manifest_round_trips()
     autolink_rules_hold()
