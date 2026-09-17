@@ -212,6 +212,11 @@ export default function PublishAll({
                 {r.failed.length > 0 && (
                   <span className="text-red-700"> · {r.failed.join(", ")} did not land</span>
                 )}
+                {r.commit?.committed ? (
+                  <span className="text-slate-400"> · {r.commit.sha}</span>
+                ) : r.commit && r.commit.reason !== "nothing to commit" ? (
+                  <span className="text-amber-700"> · not committed: {r.commit.reason}</span>
+                ) : null}
               </p>
             ))}
             {result.skipped.length > 0 && (

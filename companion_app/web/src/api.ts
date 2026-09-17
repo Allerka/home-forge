@@ -103,6 +103,15 @@ export type PublishStatus = {
   pushed?: string[];
   failed?: string[];
   verified?: boolean;
+  /** The commit a successful push made of this entity's own files. */
+  commit?: Commit | null;
+};
+
+export type Commit = {
+  committed: boolean;
+  sha?: string;
+  subject?: string;
+  reason?: string;
 };
 
 export function publishStatus(slug: string) {
@@ -349,9 +358,15 @@ export type BulkPlan = {
 };
 
 export type BulkResult = {
-  pushed: { slug: string; pushed: string[]; failed: string[]; verified: boolean }[];
+  pushed: {
+    slug: string;
+    pushed: string[];
+    failed: string[];
+    verified: boolean;
+    commit?: Commit | null;
+  }[];
   failed: { slug: string; reason: string }[];
-  skipped: { slug: string; reason: string }[];
+  skipped: { slug: string; reason: string; commit?: Commit | null }[];
   verified: boolean;
 };
 

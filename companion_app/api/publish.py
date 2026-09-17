@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import subprocess
 import sys
 import time
 
@@ -126,8 +127,13 @@ def status(slug: str) -> dict:
     }
 
 
-def push(slug: str) -> dict:
-    """Send the differing fields. Refuses while the remote has moved."""
+def push(slug: str, commit: bool = True) -> dict:
+    """Send the differing fields. Refuses while the remote has moved.
+
+    A successful push commits the entity's own files and the manifest entry
+    recording it, so the history holds what was published without anyone
+    having to remember. Pass commit=False to leave the tree alone.
+    """
     plan = status(slug)
     if not plan["tracked"]:
         raise PublishError(plan["reason"])
@@ -146,7 +152,8 @@ def push(slug: str) -> dict:
         # something the site already had leaves the entity marked as changed
         # for good: the push has nothing to do, so it never clears the mark.
         record(slug)
-        return {**plan, "pushed": [], "verified": True}
+        return {**plan, "pushed": [], "verified": True,
+                "commit": commit_for(slug, []) if commit else None}
 
     module = _push_module()
     path = entities.find(slug)
@@ -187,8 +194,62 @@ def push(slug: str) -> dict:
     wa_sidebar.forget()
 
     record(slug)
+    # Only a push that landed in full is committed. A field that did not land
+    # leaves the file and the site disagreeing, and a commit saying otherwise
+    # would be the record a person trusts later.
     return {**plan, "pushed": sorted(payload), "failed": failed,
-            "verified": not failed}
+            "verified": not failed,
+            "commit": commit_for(slug, sorted(payload))
+            if commit and not failed else None}
+
+
+MANIFEST = "companion_app/manifest.json"
+
+
+def _git(repo: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(("git", *args), cwd=str(repo), capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+
+
+def commit_paths(repo: pathlib.Path, paths: list[str],
+                 subject: str, body: str) -> dict:
+    """Commit these paths and nothing else. -> what happened, never raises.
+
+    Named paths rather than everything, because a push must not sweep up
+    whatever else is in flight in the tree. `--only` holds to that even when
+    something unrelated is already staged: that stays staged and uncommitted.
+
+    A failure here is reported, never raised. The article is already published
+    at this point, and losing that result to a git problem would be worse than
+    leaving the commit for a person.
+    """
+    if _git(repo, "rev-parse", "--is-inside-work-tree").returncode != 0:
+        return {"committed": False, "reason": "not a git repository"}
+    pending = _git(repo, "status", "--porcelain", "--", *paths)
+    if pending.returncode != 0:
+        return {"committed": False, "reason": pending.stderr.strip()[:200]}
+    if not pending.stdout.strip():
+        return {"committed": False, "reason": "nothing to commit"}
+    # Untracked files need staging before --only will take them.
+    added = _git(repo, "add", "--", *paths)
+    if added.returncode != 0:
+        return {"committed": False, "reason": added.stderr.strip()[:200]}
+    done = _git(repo, "commit", "--only", "-m", subject, "-m", body, "--", *paths)
+    if done.returncode != 0:
+        return {"committed": False,
+                "reason": (done.stderr or done.stdout).strip()[:200]}
+    sha = _git(repo, "rev-parse", "--short", "HEAD").stdout.strip()
+    return {"committed": True, "sha": sha, "subject": subject}
+
+
+def commit_for(slug: str, pushed: list[str]) -> dict:
+    """Commit what a push just sent, and the manifest entry recording it."""
+    path = entities.find(slug)
+    folder = str(path.parent.relative_to(REPO)).replace("\\", "/")
+    title = entities.summarise(path).title
+    body = ("Fields sent: " + ", ".join(sorted(pushed)) if pushed else
+            "Nothing to send; World Anvil already held what the file holds.")
+    return commit_paths(REPO, [folder, MANIFEST], f"Publish {title}", body)
 
 
 def record(slug: str) -> None:
@@ -500,11 +561,13 @@ def push_all(slugs: list[str]) -> dict:
             failed.append({"slug": slug, "reason": "no entity by that name"})
             continue
         if not result["pushed"]:
-            skipped.append({"slug": slug, "reason": "nothing differed"})
+            skipped.append({"slug": slug, "reason": "nothing differed",
+                            "commit": result.get("commit")})
         else:
             done.append({"slug": slug, "pushed": result["pushed"],
                          "failed": result["failed"],
-                         "verified": result["verified"]})
+                         "verified": result["verified"],
+                         "commit": result.get("commit")})
         time.sleep(module.THROTTLE)
     return {"pushed": done, "failed": failed, "skipped": skipped,
             "verified": all(d["verified"] for d in done)}

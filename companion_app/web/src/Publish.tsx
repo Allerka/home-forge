@@ -283,6 +283,14 @@ export default function Publish({
               {done.failed.length} did not land: {done.failed.join(", ")}
             </span>
           )}
+          {done.commit?.committed ? (
+            <span className="text-slate-500">
+              {" "}
+              Committed as {done.commit.sha}.
+            </span>
+          ) : done.commit && done.commit.reason !== "nothing to commit" ? (
+            <span className="text-amber-700"> Not committed: {done.commit.reason}</span>
+          ) : null}
         </p>
       )}
     </section>

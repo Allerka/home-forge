@@ -147,6 +147,21 @@ to the manifest and reports differences without writing anything locally.
 **Deletion is out of scope.** The tool never issues `DELETE`. Removing a local
 file un-tracks it and leaves the remote article alone.
 
+**A push that lands commits itself.** The entity's own folder and the manifest
+row recording the push, by path, through `git commit --only`. Never `add -A`:
+whatever else is in flight in the tree stays where it is, staged or not. Three
+cases do not commit — a push with a field that did not land, since the file and
+the site then disagree and a commit saying otherwise is the record a person
+trusts later; a tree with nothing changed in those paths; and any git failure,
+which is reported rather than raised, because the article is already published
+by then and losing that result to a git problem would be worse.
+
+Two derived files follow canon and are committed with it: the `.bbcode`
+publishing copy, regenerated whenever a field is saved, and the manifest hash.
+An entity whose edit matches what the site already holds still records, or it
+reads as locally changed for good — the push has nothing to send, so nothing
+would ever clear the mark.
+
 ---
 
 ## 6. Application structure

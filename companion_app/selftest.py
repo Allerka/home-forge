@@ -897,6 +897,72 @@ def what_a_push_would_send() -> None:
     check("a single day carries no range", "endingDay" not in single)
 
 
+def publishing_commits_its_own_files() -> None:
+    """The commit a push makes, exercised on a scratch repository.
+
+    Real git, in a temporary directory: the corpus is never touched, and the
+    thing being checked is that the commit takes the paths it was given and
+    leaves everything else exactly where it was.
+    """
+    print("\ncommitting a push")
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from api import publish
+
+    root = pathlib.Path(tempfile.mkdtemp(prefix="selftest-git-"))
+    try:
+        def git(*args):
+            return subprocess.run(("git", *args), cwd=str(root),
+                                  capture_output=True, text=True)
+
+        git("init", "-q")
+        git("config", "user.email", "selftest@example.invalid")
+        git("config", "user.name", "Selftest")
+        (root / "entity").mkdir()
+        (root / "entity" / "canon.md").write_text("first\n", encoding="utf-8")
+        (root / "elsewhere.md").write_text("untouched\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "seed")
+
+        out = publish.commit_paths(root, ["entity"], "Publish Thing", "Fields sent: none")
+        check("a push with no file change commits nothing",
+              not out["committed"] and out["reason"] == "nothing to commit", str(out))
+
+        # The push writes the entity's files; something unrelated is in flight
+        # beside it, staged, which the commit must not carry off.
+        (root / "entity" / "canon.md").write_text("second\n", encoding="utf-8")
+        (root / "entity" / "wa-article.bbcode").write_text("[b]x[/b]\n", encoding="utf-8")
+        (root / "elsewhere.md").write_text("half-written\n", encoding="utf-8")
+        git("add", "elsewhere.md")
+
+        out = publish.commit_paths(root, ["entity"], "Publish Thing", "Fields sent: content")
+        check("a push commits the entity's files", out["committed"] and out["sha"], str(out))
+
+        held = git("show", "--name-only", "--format=%s%n%b", "HEAD").stdout
+        check("the commit names what was sent",
+              "Publish Thing" in held and "Fields sent: content" in held, held[:60])
+        check("it carries the file written beside canon",
+              "entity/canon.md" in held and "entity/wa-article.bbcode" in held, held)
+        check("and nothing that was in flight elsewhere",
+              "elsewhere.md" not in held, held)
+        still = git("status", "--porcelain").stdout
+        check("work staged elsewhere is left staged",
+              still.strip().startswith("M "), repr(still))
+
+        # An untracked file is what a newly created entity looks like.
+        (root / "fresh").mkdir()
+        (root / "fresh" / "canon.md").write_text("new\n", encoding="utf-8")
+        out = publish.commit_paths(root, ["fresh"], "Publish Fresh", "Fields sent: content")
+        check("a new entity's folder is committed too",
+              out["committed"] and "fresh/canon.md" in
+              git("show", "--name-only", "--format=", "HEAD").stdout, str(out))
+    finally:
+        # Windows holds the pack files read-only; git's own objects need it.
+        shutil.rmtree(root, onerror=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
+
+
 def the_http_surface_answers() -> None:
     """Every read-only endpoint, called directly rather than over HTTP.
 
@@ -996,6 +1062,7 @@ def main() -> int:
     creating_and_filing_hold()
     chronology_holds()
     what_a_push_would_send()
+    publishing_commits_its_own_files()
     the_http_surface_answers()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES
