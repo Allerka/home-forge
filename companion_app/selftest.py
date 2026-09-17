@@ -30,6 +30,25 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         FAILURES.append(name)
 
 
+def the_template_reference_is_one_file() -> None:
+    """The capture exists twice, and nothing keeps the copies together.
+
+    `wa_templates.py` parses companion_app/TEMPLATES.md. The root CLAUDE.md
+    points at world-anvil-template-fields.md, which is the same bytes. Editing
+    the one the registry does not read is a change that appears to have been
+    made and has no effect anywhere.
+    """
+    print("\ntemplate reference")
+    root = REPO / "world-anvil-template-fields.md"
+    check("the root copy is still there", root.is_file(), str(root))
+    if not root.is_file():
+        return
+    both = [p.read_bytes().replace(b"\r\n", b"\n")
+            for p in (wa_templates.TEMPLATES_MD, root)]
+    check("the two copies of the capture agree", both[0] == both[1],
+          "%d bytes against %d" % (len(both[0]), len(both[1])))
+
+
 def registry_is_complete() -> None:
     print("\ntemplate registry")
     reg = wa_templates.registry()
@@ -1040,6 +1059,7 @@ def derived_copies_match() -> None:
 
 def main() -> int:
     print("Home Forge selftest")
+    the_template_reference_is_one_file()
     registry_is_complete()
     registry_is_consistent()
     converter_round_trips()

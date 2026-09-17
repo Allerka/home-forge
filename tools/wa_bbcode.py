@@ -34,8 +34,24 @@ REF_MARKER = "# Footer Fields"
 REF_SEPARATOR = "---\n\n" + REF_MARKER
 NON_FIELD = ("Vital Statistics", "Supplementary Detail")
 
-# Published status per the table in CLAUDE.md. Update both together.
-PUBLISHED = {"norland", "southmere", "eastmarch", "westerra", "sunhold"}
+
+def is_published(folder):
+    """Whether this entity has a live article, read from its own frontmatter.
+
+    This was a hand-maintained set of five back when five articles were live
+    and the rest were pasted by hand. Every entity in the corpus has a `wa_id`
+    now, and a list that has to be updated alongside a table in CLAUDE.md is a
+    list that goes stale.
+    """
+    canon = folder / "canon.md"
+    if not canon.exists():
+        return False
+    for line in read(canon).split("\n"):
+        if line.startswith("wa_id:"):
+            return bool(line.split(":", 1)[1].strip())
+        if line.startswith("## "):
+            break
+    return False
 
 
 # --------------------------------------------------------------------------
@@ -379,7 +395,7 @@ def cmd_check(args):
             continue
         drift = True
         fields = changed_fields(current, new)
-        flag = "  LIVE ARTICLE" if name in PUBLISHED else ""
+        flag = "  LIVE ARTICLE" if is_published(folder) else ""
         print("%-10s %d field(s) differ%s" % (name, len(fields), flag))
         for f in fields:
             print("               - %s" % f)
@@ -415,7 +431,7 @@ def cmd_build(args):
         print("%-10s written, %d field(s) changed" % (name, len(fields)))
         for f in fields:
             print("               - %s" % f)
-        if name in PUBLISHED and fields:
+        if is_published(folder) and fields:
             print("               re-paste the fields above into the live article")
     if skipped:
         print("\n%d entity(ies) have no body to publish yet" % skipped)
@@ -426,7 +442,7 @@ def cmd_fields(args):
     for name, folder in select(args.entity):
         canon = read(folder / "canon.md")
         article, _ = canon_parts(canon)
-        print("%s%s" % (name, "  (published)" if name in PUBLISHED else ""))
+        print("%s%s" % (name, "  (published)" if is_published(folder) else ""))
         for field, body in split_sections(article).items():
             print("    %-28s %5d words" % (field, len(body.split())))
         print()

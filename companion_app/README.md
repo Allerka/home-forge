@@ -31,12 +31,19 @@ publish path needs them, and it says so plainly when they are missing.
 - Edits each template field, with a word count and a per-field BBCode preview
   showing exactly what will be sent.
 - Edits the Vital Statistics block as label/value pairs, which is what the
-  World Anvil sidebar wants.
+  World Anvil sidebar wants, offering the labels the template has and the
+  options each one accepts.
 - Checks an article against the live copy and reports which fields differ.
   Pushing is a separate, second action.
+- Publishes the whole corpus from one page, entity by entity, with the same
+  guards a single push has.
+- Edits the chronology against the markdown that owns the dates, and holds a
+  to-do page listing what is empty, thin, or waiting on a decision.
 
 A save touches only the fields it is given, and saving a field back unchanged
-leaves the file byte for byte as it was.
+leaves the file byte for byte as it was. Saving also regenerates the entity's
+`.bbcode`, and a push that lands commits that entity's files and the manifest
+row recording it, by path, so nothing else in the tree is swept along.
 
 ## Command line
 
@@ -53,11 +60,14 @@ Everything the editor does is also a script, and some things only exist there.
 | `wa_mentions.py` | Folds mentions made on the site back into canon. |
 | `wa_manifest.py` | `status` shows what has changed; `update` records it. |
 | `wa_chronology.py` | Imports the chronology. Resumable by source index. |
+| `wa_categories.py` | Lists the world's categories and where each article is filed. |
 | `wa_discover.py` | Read-only schema capture. |
 
 `../tools/wa_bbcode.py` holds the converter and is shared by all of them.
 
 ## What selftest guarantees
+
+158 checks, none of which touch the network. Among them:
 
 - Every template in the registry has its full field set.
 - Every markup case round-trips through markdown and back unchanged.
@@ -65,6 +75,13 @@ Everything the editor does is also a script, and some things only exist there.
 - Every entity resolves to a template, and no two claim one article.
 - Saving any field on any entity leaves the file byte for byte as it was.
 - Every `.bbcode` regenerates from its `canon.md` exactly.
+- Creating, renaming and deleting, run against a scratch entity and cleaned up.
+- A sidebar row reaches the field its label names, a drop-down value outside the
+  editor's list never reaches a payload, and a hand-written panel is not
+  composed over.
+- A push commits the entity's own files and leaves anything else in the tree
+  where it was, run against a scratch repository.
+- Every read-only HTTP handler answers, and an unknown entity is a 404.
 
 ## Safety
 

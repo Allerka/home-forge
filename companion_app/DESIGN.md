@@ -417,24 +417,14 @@ is `@[Display Text](templateType:uuid)`, the display text carries the target
 article's own title, and mentions survive a PATCH intact. 116 of them are live
 across the five nations.
 
-Still open:
+**Also answered.** A historical entry's `month` counts from one: a month set to
+2 reads back as 2 and the editor treats it as Secundo, which the author
+confirmed against a pushed entry. The Conflict Type and Battlefield Type
+drop-downs are captured, 17 and 9 options. `templateType` on a create agrees
+with `create_type()` for every template in local use, read back from what each
+article reports it was made with.
 
-- **The Type drop-down's accepted values.** Every existing entry uses
-  `historical`, which is enough for the chronology, but the full list is not
-  captured.
-- **Whether `month` counts from zero or one.** The calendar lists Primo first,
-  but nothing observed says whether a historical entry's `month: 2` means Secundo
-  or Tertio, and the legacy timeline renders the raw number either way. Getting it
-  wrong shifts all 104 chronology entries by a month, so it is settled by pushing
-  one entry and looking before the batch runs.
-- **What `templateType` each template wants on a create.** `PUT /article`
-  rejected `militaryconflict` and accepted `militaryConflict`, so the value
-  cannot be derived from the editor's template name. Only that one is confirmed;
-  the other twelve templates in local use are unverified.
-- **Which values the Conflict Type and Battlefield Type drop-downs accept.**
-  Both are left unset on the Bastion Wars article.
-- **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
-  from the other collection endpoints and the correct call is not yet known.
+What remains open is in section 12, which is the live list.
 
 ## 11. The app
 
@@ -447,7 +437,7 @@ The five gaps this section previously listed are closed:
 
 1. One template registry, `wa_templates.py`, used by every tool.
 2. Field maps for all thirteen templates in local use, not just Organization.
-3. Round-trip coverage: 45 entities have a derived copy and every one
+3. Round-trip coverage: 47 entities have a derived copy and every one
    regenerates byte for byte.
 4. The converter handles the whole markup set in the corpus, headings, ordered
    lists and id-carrying blocks included.
@@ -457,14 +447,13 @@ The five gaps this section previously listed are closed:
 
 ## 12. Still open
 
-- **Two entities are not in the file convention.** `order-of-dawn` and
-  `shen-dao` are flowing prose with no field headings, written before the
-  convention existed. The tooling cannot publish them and the editor shows them
-  as empty. The bootstrap, not recognising them, also created duplicate folders
-  from the site: `the-order-of-dawn` holds the same text in one content field,
-  `shenda-o` is a stub. Compiling the prose into Organization fields is the
-  author's work; the duplicates can be removed once it is done. selftest names
-  both until then.
+- **Two entities hold their prose in one field.** `order-of-dawn` and
+  `shen-dao` were written before the field convention existed. Both publish now,
+  through Article Content, which is where text with no assigned field belongs —
+  it reaches a reader rather than sitting in a file the tooling reads as empty.
+  Splitting them across the Organization fields is the author's work. The
+  duplicate folders the bootstrap made from the site, `the-order-of-dawn` and
+  `shenda-o`, were merged into these and are gone.
 - **Creating has only been run for one template.** `wa_create` made the Bastion
   Wars article and nothing has needed it since, so the call itself is exercised
   once. The `templateType` it sends is no longer the risk: every article on the
@@ -482,10 +471,10 @@ The five gaps this section previously listed are closed:
   uncaptured list warns rather than blocks in the meantime.
 - **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
   from the other collection endpoints and the correct call is not known.
-- **Rows wanting an article nobody has written.** Norland's Official Languages
-  names Norlish, which exists only as an Ethnicity; each nation's ruler row
-  wants a Person article to link to. Corpus work, tracked in
-  `meridia/_working/todo.md`.
+- **One row still names nothing.** Rivermouth's Ruler / Owner holds "The Council
+  of Families", and that field wants a Person; the body it names is already in
+  Owning Organization. Every other Vital Statistics row in the corpus resolves —
+  390 publish as text and 22 as links.
 
 ## 13. Closed
 
@@ -494,8 +483,14 @@ The five gaps this section previously listed are closed:
   again rather than only created.
 - **Sidebar publishing is complete.** Text and drop-down values, single links,
   multi-value links, article types, categories, and the open-ended panel all
-  push and are verified on read-back. 382 text rows and 10 links across the
-  corpus match the site.
+  push and are verified on read-back. Every nation's government and rulers
+  publish as fields rather than as rows naming nothing: Government System,
+  Power Structure, Legislative Body, Leader, Leader Title, Head of State.
+- **A push commits what it sent**, the entity's folder and the manifest row, by
+  path. See section 5.
+- **The publishing copy follows a field save.** The app regenerates the
+  `.bbcode` when it writes canon, so `wa_bbcode check` no longer reports drift
+  on an article that is already correct on the site.
 - **Multi-value fields** take a list of linked objects and the write replaces
   the list. A field that is the far side of another relationship cannot be
   written at all: Included Locations follows from each child's Location Under,
