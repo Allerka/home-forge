@@ -164,6 +164,17 @@ def saving_is_lossless() -> None:
     check(f"the first row on an entity with no block, {opened} entities",
           not lost, ", ".join(lost[:5]))
 
+    # A body field with nowhere to go is refused rather than dropped.
+    slug = entities.canon_paths()[0].parent.name
+    before = entities.find(slug).read_bytes()
+    try:
+        entities.rewrite(slug, {"Not A Field On Any Template": "text"})
+        check("a field the template does not have is refused", False, "it was allowed")
+    except ValueError:
+        check("a field the template does not have is refused", True)
+    finally:
+        entities.find(slug).write_bytes(before)
+
 
 def entity_lifecycle_holds() -> None:
     """Create, rename and delete, on a scratch entity cleaned up after.

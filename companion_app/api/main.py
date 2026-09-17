@@ -78,6 +78,8 @@ def save_entity(slug: str, body: SaveRequest) -> dict:
         return entities.rewrite(slug, body.fields)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/entities/{slug}/preview")

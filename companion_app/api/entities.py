@@ -326,7 +326,12 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
             updated = _insert_section(updated, label, template)
             span = _section_span(updated, label)
             if span is None:
-                continue
+                # Nothing in the corpus reaches this, and a save that quietly
+                # drops what it was given is the shape of bug that costs an
+                # afternoon's writing. Say so instead.
+                raise ValueError(
+                    f"{label!r} names no field on the {template} template, "
+                    "so there is nowhere to write it")
         start, end = span
         body = updated[start:end]
         if not value.strip():
