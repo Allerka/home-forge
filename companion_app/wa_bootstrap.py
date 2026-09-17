@@ -223,8 +223,11 @@ def render(item: dict) -> str:
         "entity: " + item["slug"],
         "type: " + item["template"],
         # The Dark Host spans both eras: it fought the Long War and its
-        # servants are still raiding Meridia a thousand years later.
-        "era: " + ("both" if item["folder"].startswith("starverse/") else "post-fall"),
+        # servants are still raiding Meridia a thousand years later. A
+        # particular monster species walking around Meridia does not — those
+        # are post-Fall, whichever era the force behind them belongs to.
+        "era: " + ("both" if item["folder"].startswith("starverse/")
+                   and item["template"] != "species" else "post-fall"),
         "status: " + item["status"],
         "wa_id: " + item["id"],
         "wa_template: " + item["template"],
