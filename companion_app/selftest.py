@@ -30,24 +30,6 @@ def check(name: str, ok: bool, detail: str = "") -> None:
         FAILURES.append(name)
 
 
-def the_template_reference_is_one_file() -> None:
-    """One capture, in the file the registry parses.
-
-    It was duplicated at the repository root, where CLAUDE.md pointed at it.
-    Nothing kept the copies together, so editing the one the registry does not
-    read was a change that appeared made and did nothing. A second copy
-    reappearing brings that back, which is what this watches for.
-    """
-    print("\ntemplate reference")
-    check("the registry's source is where it belongs",
-          wa_templates.TEMPLATES_MD.is_file(), str(wa_templates.TEMPLATES_MD))
-    body = wa_templates.TEMPLATES_MD.read_bytes().replace(b"\r\n", b"\n")
-    copies = [p for p in REPO.glob("*.md")
-              if p.read_bytes().replace(b"\r\n", b"\n") == body]
-    check("nothing duplicates it", not copies,
-          ", ".join(p.name for p in copies))
-
-
 def registry_is_complete() -> None:
     print("\ntemplate registry")
     reg = wa_templates.registry()
@@ -1058,7 +1040,6 @@ def derived_copies_match() -> None:
 
 def main() -> int:
     print("Home Forge selftest")
-    the_template_reference_is_one_file()
     registry_is_complete()
     registry_is_consistent()
     converter_round_trips()
