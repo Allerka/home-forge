@@ -13,6 +13,13 @@ npm run dev
 Then open http://localhost:5173, with the backend already running.
 `../README.md` covers both processes and what the editor does.
 
+The address bar holds which screen is open: `/e/<slug>` for an article, and
+`/todo`, `/chronology` and `/publish` for the panels. `route.ts` is the whole of
+it — parse, build, and a hook over the History API, with no router dependency.
+A reload after a code change comes back to the same article, and a link to one
+can be pasted somewhere. Back and forward work, and a back press away from
+unsaved text asks first.
+
 `App.tsx` holds the entity list and the field editor. Beside it, one file per
 panel: `Sidebar` for the Vital Statistics rows, `Frontmatter`, `Publish` and
 `PublishAll` for the World Anvil side, `EntityActions`, `NewEntity`,

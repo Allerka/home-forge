@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Todo from "./Todo";
 import Chronology from "./Chronology";
 import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
 import { getEntity, listEntities, previewField, saveEntity } from "./api";
+import { useRoute } from "./route";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
@@ -231,18 +232,46 @@ function FieldEditor({
   );
 }
 
+/** Confirm before text on screen is replaced. True means go ahead. */
+function allowLeaving(dirty: string[], title: string): boolean {
+  if (dirty.length === 0) return true;
+  return window.confirm(
+    `${dirty.length} unsaved field${dirty.length === 1 ? "" : "s"} on ${title}: ` +
+      `${dirty.join(", ")}.\n\nLeave without saving?`,
+  );
+}
+
 export default function App() {
   const [entities, setEntities] = useState<Entity[]>([]);
-  const [slug, setSlug] = useState<string | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [onlyFilled, setOnlyFilled] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [showTodo, setShowTodo] = useState(false);
-  const [showChron, setShowChron] = useState(false);
-  const [showBulk, setShowBulk] = useState(false);
+
+  // The address bar holds which screen is open. Back, forward, reload and a
+  // pasted link all land where they say they will.
+  //
+  // Read through a ref by the leave guard, which is given to useRoute once and
+  // must not be rebuilt on every keystroke in a field.
+  const unsaved = useRef<{ fields: string[]; title: string }>({ fields: [], title: "" });
+  const guard = useCallback(
+    () => allowLeaving(unsaved.current.fields, unsaved.current.title),
+    [],
+  );
+  const [route, go] = useRoute(guard);
+
+  // A panel opens over the entity rather than closing it, so closing the panel
+  // comes back to where it was opened from.
+  const lastEntity = useRef<string | null>(null);
+  if (route.kind === "entity") lastEntity.current = route.slug;
+  const slug = route.kind === "entity" ? route.slug : lastEntity.current;
+  const showTodo = route.kind === "todo";
+  const showChron = route.kind === "chronology";
+  const showBulk = route.kind === "publish";
+  const back = () =>
+    go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
   useEffect(() => {
     listEntities()
@@ -258,22 +287,14 @@ export default function App() {
   }, [slug]);
 
   const dirtyFields = Object.keys(edits);
+  unsaved.current = { fields: dirtyFields, title: detail?.entity.title ?? slug ?? "" };
 
   // Switching entity replaces what is on screen, so unsaved text would go with
-  // it. Same for closing the tab.
+  // it. Same for closing the tab, and for a back press.
   function selectEntity(next: string) {
-    if (next === slug) return;
-    if (
-      dirtyFields.length > 0 &&
-      !window.confirm(
-        `${dirtyFields.length} unsaved field${dirtyFields.length === 1 ? "" : "s"} ` +
-          `on ${detail?.entity.title ?? slug}: ${dirtyFields.join(", ")}.\n\n` +
-          "Leave without saving?",
-      )
-    ) {
-      return;
-    }
-    setSlug(next);
+    if (next === slug && route.kind === "entity") return;
+    if (!allowLeaving(dirtyFields, detail?.entity.title ?? slug ?? "")) return;
+    go({ kind: "entity", slug: next });
   }
 
   useEffect(() => {
@@ -330,9 +351,9 @@ export default function App() {
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
         onNew={() => setCreating(true)}
-        onTodo={() => { setShowChron(false); setShowBulk(false); setShowTodo(true); }}
-        onChronology={() => { setShowTodo(false); setShowBulk(false); setShowChron(true); }}
-        onPublishAll={() => { setShowTodo(false); setShowChron(false); setShowBulk(true); }}
+        onTodo={() => go({ kind: "todo" })}
+        onChronology={() => go({ kind: "chronology" })}
+        onPublishAll={() => go({ kind: "publish" })}
       />
 
       {creating && (
@@ -342,7 +363,7 @@ export default function App() {
             setCreating(false);
             setEdits({});
             setDetail(created);
-            setSlug(created.entity.slug);
+            go({ kind: "entity", slug: created.entity.slug });
             void listEntities().then((r) => setEntities(r.entities));
           }}
         />
@@ -351,20 +372,17 @@ export default function App() {
       <main className="flex flex-1 flex-col overflow-hidden">
         {showBulk && (
           <PublishAll
-            onClose={() => setShowBulk(false)}
+            onClose={back}
             onPushed={() => void listEntities().then((r) => setEntities(r.entities))}
           />
         )}
 
-        {showChron && <Chronology onClose={() => setShowChron(false)} />}
+        {showChron && <Chronology onClose={back} />}
 
         {showTodo && (
           <Todo
-            onClose={() => setShowTodo(false)}
-            onOpen={(next) => {
-              setShowTodo(false);
-              void selectEntity(next);
-            }}
+            onClose={back}
+            onOpen={(next) => selectEntity(next)}
           />
         )}
 
@@ -401,12 +419,12 @@ export default function App() {
                 detail={detail}
                 onRenamed={(next) => {
                   setDetail(next);
-                  setSlug(next.entity.slug);
+                  go({ kind: "entity", slug: next.entity.slug }, true);
                   void listEntities().then((r) => setEntities(r.entities));
                 }}
                 onRemoved={() => {
                   setDetail(null);
-                  setSlug(null);
+                  go({ kind: "home" }, true);
                   setEdits({});
                   void listEntities().then((r) => setEntities(r.entities));
                 }}

@@ -15,6 +15,9 @@ npm run dev --prefix companion_app/web
 Then open http://localhost:5173. The frontend proxies `/api` to the backend, so
 only that one address matters. Both are also in `.claude/launch.json`.
 
+Each screen has its own address — `/e/norland`, `/todo`, `/chronology`,
+`/publish` — so a reload comes back to what was open.
+
 The API binds to localhost and has no authentication of its own. It is a
 single-user tool reading and writing files this user already owns.
 
