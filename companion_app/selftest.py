@@ -622,14 +622,34 @@ def sidebar_choices_offered() -> None:
           ", ".join(open_lists[:4]))
 
     panels = [r["label"] for r in rows.values()
-              if r["key"].startswith(("sidepanel", "sidebar"))]
+              if r["key"].startswith(("sidepanel", "sidebar")) and not r["composed"]]
     check("the open-ended blocks are not offered as rows", not panels,
           ", ".join(panels))
+
+    # The labels with no field of their own that are published anyway. The
+    # editor reads this flag to tell them from a label going nowhere, which is
+    # the difference between a row that is handled and a row that is not.
+    composed = {r["label"] for r in rows.values() if r["composed"]}
+    check("a composed label is offered and marked", composed == set(wa_sidebar.PANEL_LABELS),
+          ", ".join(sorted(composed)))
+    check("a composed label names the block it is written into",
+          all(r["key"] == wa_templates.PANEL_KEY and not r["options"]
+              for r in rows.values() if r["composed"]))
+    check("a composed label is not one the template has a field for",
+          "Population" not in {r["label"] for r in wa_sidebar.field_choices("settlement")
+                               if r["composed"]})
+
+    # Nothing is composed where there is no panel to compose it into.
+    homeless = [t for t in wa_templates.registry()
+                if wa_sidebar.composed_labels(t) and not wa_templates.panel_field(t)]
+    check("a template with no panel composes nothing", not homeless,
+          ", ".join(homeless[:4]))
 
     # Every label an existing row uses should either be offered or be one the
     # panel composes; anything else is a label nothing will ever do anything
     # with, which is what the to-do page reports.
-    settlement = {r["label"] for r in wa_sidebar.field_choices("settlement")}
+    settlement = {r["label"] for r in wa_sidebar.field_choices("settlement")
+                  if not r["composed"]}
     check("a template's own labels differ from another's",
           settlement != set(rows), "organization and settlement offer the same")
 

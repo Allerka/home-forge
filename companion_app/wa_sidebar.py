@@ -382,18 +382,28 @@ PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency")
 PANEL_BREAK = "[br]"
 
 
-def compose_panel(rows: list[tuple[str, str]], template: str) -> tuple[str, list[str]]:
-    """-> (block text, the labels that went into it).
+def composed_labels(template: str) -> list[str]:
+    """The panel labels this template composes rather than publishes as a field.
 
-    Only rows naming nothing in this template are taken. Settlement has a
-    Population field of its own, so Rivermouth's Population publishes properly and
-    only its Local currency comes here; an Organization is the other way round.
+    Settlement has a Population field of its own, so Rivermouth's Population
+    publishes properly and only its Local currency composes; an Organization is
+    the other way round. A template with no open-ended panel composes nothing,
+    since there is nowhere for the text to go.
     """
+    if not wa_templates.panel_field(template):
+        return []
     have = {f.label for f in wa_templates.fields(template, "sidebar")}
     have |= set(wa_templates.publishable_header(template))
+    lookup = {h: h for h in have}
+    return [label for label in PANEL_LABELS if not _match_key(label, lookup)]
+
+
+def compose_panel(rows: list[tuple[str, str]], template: str) -> tuple[str, list[str]]:
+    """-> (block text, the labels that went into it)."""
+    composed = composed_labels(template)
     lines, used = [], []
     for label, value in rows:
-        if label in PANEL_LABELS and not _match_key(label, {h: h for h in have}):
+        if label in composed:
             lines.append(f"[b]{label}:[/b] {W.md_to_bb(value)}")
             used.append(label)
     return PANEL_BREAK.join(lines), used
@@ -509,7 +519,8 @@ def field_choices(template: str) -> list[dict]:
         if field.key.startswith(("sidepanel", "sidebar")):
             continue
         row = {"label": field.label, "key": field.key, "kind": field.kind,
-               "multi": field.is_multi, "options": [], "closed": False}
+               "multi": field.is_multi, "options": [], "closed": False,
+               "composed": False}
 
         if field.kind == "choice":
             entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}
@@ -529,5 +540,14 @@ def field_choices(template: str) -> list[dict]:
 
     for label, key in wa_templates.publishable_header(template).items():
         out.append({"label": label, "key": key, "kind": "text",
-                    "multi": False, "options": [], "closed": False})
+                    "multi": False, "options": [], "closed": False,
+                    "composed": False})
+
+    # Labels with no field of their own that are still published, written into
+    # the open-ended panel as a line of their own. They belong on the list: an
+    # author picking Symbol is choosing something this tool carries over.
+    for label in composed_labels(template):
+        out.append({"label": label, "key": wa_templates.PANEL_KEY, "kind": "text",
+                    "multi": False, "options": [], "closed": False,
+                    "composed": True})
     return sorted(out, key=lambda r: r["label"])

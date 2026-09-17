@@ -168,10 +168,11 @@ export default function Sidebar({
       <div className="space-y-1">
         {current.map((row, i) => (
           <div key={i} className="flex gap-2">
-            {/* A label naming no field is still allowed: Symbol and the rest
-                have no World Anvil home and are composed into the panel, so
-                the list suggests rather than restricts, and every box keeps a
-                way to type something it does not offer. */}
+            {/* The list suggests rather than restricts, and every box keeps a
+                way to type something it does not offer. Amber marks a label
+                that goes nowhere at all — Symbol and the rest have no World
+                Anvil field either, but they are composed into the sidebar
+                panel, so they are on the list and are not flagged. */}
             <Picker
               slot={`label-${i}`}
               value={row.label}
@@ -190,7 +191,11 @@ export default function Sidebar({
                 return (
                   <input
                     value={row.value}
-                    placeholder="Value"
+                    placeholder={
+                      found?.composed
+                        ? "Value · written into the sidebar panel"
+                        : "Value"
+                    }
                     onChange={(e) => edit(i, { value: e.target.value })}
                     className={`flex-1 ${BOX}`}
                   />

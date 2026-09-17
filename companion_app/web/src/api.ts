@@ -378,6 +378,8 @@ export type SidebarLabel = {
   multi: boolean;
   options: string[];
   closed: boolean;
+  /** No field of its own, but still published: composed into the sidebar panel. */
+  composed: boolean;
 };
 
 export function sidebarChoices(template: string) {
