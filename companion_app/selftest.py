@@ -698,6 +698,31 @@ def sidebar_choices_offered() -> None:
     check("a template with no panel composes nothing", not homeless,
           ", ".join(homeless[:4]))
 
+    # A composed label belongs to a kind of article. Offering Population on a
+    # Person is a drop-down saying something untrue about the template.
+    person = {r["label"]: r for r in wa_sidebar.field_choices("person")}
+    check("a person is not offered a nation's rows",
+          not any(r["offered"] for r in person.values() if r["composed"]),
+          ", ".join(r["label"] for r in person.values()
+                    if r["composed"] and r["offered"]))
+    check("but a row already using one is still recognised",
+          person["Population"]["composed"] and not person["Population"]["offered"])
+    check("an organization is offered the rows its articles carry",
+          all(rows[label]["offered"] for label in
+              ("Population", "Symbol", "Religious makeup")),
+          ", ".join(label for label in ("Population", "Symbol", "Religious makeup")
+                    if not rows[label]["offered"]))
+
+    # A label that can hold nothing a row could give it: an image, or the far
+    # side of a relationship. sidebar_plan reports one as naming nothing, so
+    # offering it would contradict what a push then says.
+    unfillable = [(t, f.label) for t in wa_templates.registry()
+                  for f in wa_templates.fields(t, "sidebar")
+                  if f.kind == "other"
+                  and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
+    check("a label nothing can fill is not offered at all", not unfillable,
+          ", ".join(f"{t}.{label}" for t, label in unfillable[:4]))
+
     # Every label an existing row uses should either be offered or be one the
     # panel composes; anything else is a label nothing will ever do anything
     # with, which is what the to-do page reports.

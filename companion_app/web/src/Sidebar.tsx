@@ -176,7 +176,7 @@ export default function Sidebar({
             <Picker
               slot={`label-${i}`}
               value={row.label}
-              options={labels.map((l) => l.label)}
+              options={labels.filter((l) => l.offered).map((l) => l.label)}
               closed={false}
               placeholder="Label"
               onPick={(next) => edit(i, { label: next })}

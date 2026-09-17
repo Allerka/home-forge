@@ -395,6 +395,8 @@ export type SidebarLabel = {
   closed: boolean;
   /** No field of its own, but still published: composed into the sidebar panel. */
   composed: boolean;
+  /** Whether to suggest it. A label is listed for recognition either way. */
+  offered: boolean;
 };
 
 export function sidebarChoices(template: string) {

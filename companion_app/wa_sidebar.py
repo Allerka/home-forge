@@ -117,6 +117,7 @@ def forget() -> None:
     _index.cache_clear()
     _choice_lists.cache_clear()
     _choice_free_types.cache_clear()
+    _panel_labels_in_use.cache_clear()
 
 
 CHOICES = HERE / "schemas" / "_choices.json"
@@ -382,6 +383,40 @@ PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency")
 PANEL_BREAK = "[br]"
 
 
+REPO = HERE.parent
+
+
+@functools.lru_cache(maxsize=1)
+def _panel_labels_in_use() -> dict[str, frozenset[str]]:
+    """Which panel labels each template's articles actually carry.
+
+    A composed label belongs to a kind of article, and nothing in a template
+    says which. Population, Symbol and Religious makeup describe a nation or a
+    city; on a Person they are noise. The corpus is the evidence for which is
+    which, so it is read rather than guessed at, and a label offered nowhere
+    today becomes offered as soon as one article uses it.
+    """
+    out: dict[str, set[str]] = {}
+    for canon in REPO.glob("*/*/*/canon.md"):
+        try:
+            text = canon.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        template = ""
+        for line in text.split("\n"):
+            if line.startswith("wa_template:"):
+                template = line.split(":", 1)[1].strip().lower()
+                break
+            if line.startswith("## "):
+                break
+        if not template:
+            continue
+        for label, _ in sidebar_rows(canon):
+            if label in PANEL_LABELS:
+                out.setdefault(template, set()).add(label)
+    return {name: frozenset(labels) for name, labels in out.items()}
+
+
 def composed_labels(template: str) -> list[str]:
     """The panel labels this template composes rather than publishes as a field.
 
@@ -518,9 +553,14 @@ def field_choices(template: str) -> list[dict]:
     for field in wa_templates.fields(template, "sidebar"):
         if field.key.startswith(("sidepanel", "sidebar")):
             continue
+        # An image, or the far side of a relationship another article owns.
+        # Neither takes a typed value, so a row naming one goes nowhere, and
+        # sidebar_plan already reports it as naming nothing.
+        if field.kind == "other":
+            continue
         row = {"label": field.label, "key": field.key, "kind": field.kind,
                "multi": field.is_multi, "options": [], "closed": False,
-               "composed": False}
+               "composed": False, "offered": True}
 
         if field.kind == "choice":
             entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}
@@ -541,13 +581,16 @@ def field_choices(template: str) -> list[dict]:
     for label, key in wa_templates.publishable_header(template).items():
         out.append({"label": label, "key": key, "kind": "text",
                     "multi": False, "options": [], "closed": False,
-                    "composed": False})
+                    "composed": False, "offered": True})
 
     # Labels with no field of their own that are still published, written into
-    # the open-ended panel as a line of their own. They belong on the list: an
-    # author picking Symbol is choosing something this tool carries over.
+    # the open-ended panel as a line of their own. Every one is listed, so a row
+    # already using it is recognised rather than flagged as naming nothing, but
+    # only the ones this kind of article actually carries are offered: a Person
+    # has no Population, and a drop-down that says otherwise is wrong.
+    in_use = _panel_labels_in_use().get(template.lower(), frozenset())
     for label in composed_labels(template):
         out.append({"label": label, "key": wa_templates.PANEL_KEY, "kind": "text",
                     "multi": False, "options": [], "closed": False,
-                    "composed": True})
+                    "composed": True, "offered": label in in_use})
     return sorted(out, key=lambda r: r["label"])
