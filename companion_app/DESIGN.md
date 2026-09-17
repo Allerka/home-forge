@@ -166,19 +166,36 @@ would ever clear the mark.
 
 ## 6. Application structure
 
-Core logic is a plain Python package with no Django dependency: API client,
-converter, frontmatter parsing, schema validation, sync decisions. Django wraps
-it for storage and the interface.
+Two processes. A FastAPI backend on uvicorn at 127.0.0.1:8766, and a Vite dev
+server at 5173 serving React, TypeScript and Tailwind, which proxies `/api` to
+the backend so the browser sees one origin.
 
-- **Models:** `TrackedEntity` (the manifest), `PushLog` (per-attempt record with
-  request outcome), `TemplateSchema`.
-- **Management commands:** `wa_status`, `wa_diff`, `wa_push`, `wa_pull`,
-  `wa_discover`.
-- **Interface:** Django admin. It gives a browsable manifest, filtering by dirty
-  or conflicted state, and a per-entity push history without custom UI work. A
-  side-by-side diff view is the one custom admin template worth adding later.
+Core logic is a plain Python package with no web framework in it: the API
+client, the converter, frontmatter parsing, template registry, sidebar
+resolution, sync decisions. `api/` is a thin HTTP layer over it — `entities`,
+`publish`, `chronology`, `todo`. The same modules are the CLI tools and are
+what `selftest.py` exercises, so nothing the app does is reachable only through
+a browser.
 
-`wa_push` is dry-run by default and requires an explicit flag to write.
+- **State:** no database. The corpus files are authoritative. `manifest.json`
+  holds one row per entity with the `wa_id`, a hash of the last pushed content,
+  and the remote `updateDate` seen at that time. `schemas/articles/` caches
+  every article at granularity 2; `_choices.json` and `_types.json` hold the
+  drop-down options and type taxonomies captured from the editor.
+- **CLI:** `wa_fetch`, `wa_discover`, `wa_bootstrap`, `wa_push`, `wa_create`,
+  `wa_chronology`, `wa_autolink`, `wa_categories`, and `tools/wa_bbcode.py` for
+  the derivation.
+- **Credentials** are read from the environment by the backend and never reach
+  the browser, which is one of the reasons the backend exists at all.
+
+`wa_push` is dry-run by default and requires an explicit flag to write. The
+app's own push path is explicit by construction: reading a plan and sending it
+are separate calls.
+
+Django and MySQL were the original plan, recorded through section 5 above. They
+were dropped before anything was built: the state that would have gone in a
+database is a hash and a timestamp per entity, which is a JSON file, and the
+admin interface they were chosen for was not the interface this needed.
 
 ---
 
