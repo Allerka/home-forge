@@ -539,6 +539,43 @@ def manifest_round_trips() -> None:
           == wa_manifest.content_hash({"a": "[ul][li]x[/li][/ul]"}))
 
 
+def the_hash_covers_what_a_push_sends() -> None:
+    """A change a push would send has to move the manifest hash.
+
+    It did not, for two kinds of change: a row that composes into the sidebar
+    panel, and a row naming another article. Both are worked out rather than
+    read from the file, and both were left out. The entity then read as
+    unchanged, so Publish All skipped it and the push that would have committed
+    it never ran.
+    """
+    print("\nthe manifest hash")
+    import wa_manifest
+    import wa_sidebar
+
+    path = entities.find("ali-belcourt")
+    before = path.read_bytes()
+    rows = wa_sidebar.sidebar_rows(path)
+    was = wa_manifest.describe(path)["hash"]
+    try:
+        entities.rewrite_sidebar("ali-belcourt", [
+            {"label": label, "value": value} for label, value in rows
+        ] + [{"label": "Symbol", "value": "A selftest probe"}])
+        check("a row composed into the panel moves the hash",
+              wa_manifest.describe(path)["hash"] != was)
+
+        entities.rewrite_sidebar("ali-belcourt", [
+            {"label": ("Species" if label == "Ethnicity" else label), "value": value}
+            for label, value in rows
+        ])
+        check("and so does a row naming another article",
+              wa_manifest.describe(path)["hash"] != was)
+    finally:
+        path.write_bytes(before)
+    check("and the file is left as it was", path.read_bytes() == before)
+    check("the hash is back where it started",
+          wa_manifest.describe(path)["hash"] == was)
+
+
 def autolink_rules_hold() -> None:
     """One link per target per article, and the first occurrence is the one."""
     print("\ncross-links")
@@ -1259,6 +1296,7 @@ def main() -> int:
     bootstrap_guards_hold()
     manifest_round_trips()
     autolink_rules_hold()
+    the_hash_covers_what_a_push_sends()
     mention_handling_holds()
     converter_internals_hold()
     creating_and_filing_hold()

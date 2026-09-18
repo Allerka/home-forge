@@ -83,8 +83,30 @@ def describe(canon: pathlib.Path) -> dict | None:
         "path": canon.relative_to(REPO).as_posix(),
         "wa_id": wa_id,
         "template": template,
-        "hash": content_hash(P.local_fields(canon)),
+        "hash": content_hash(_publishable(canon, template)),
     }
+
+
+def _publishable(canon: pathlib.Path, template: str) -> dict[str, str]:
+    """Everything a push can send, as text, so the hash moves when any of it does.
+
+    The body and the short sidebar values are the bulk of it. Two more are
+    worked out rather than read straight from the file, and leaving them out is
+    what let a Vital Statistics row change without the entity reading as changed
+    at all: rows that compose into the sidebar panel, and rows naming another
+    article, which are sent as ids.
+    """
+    import wa_sidebar
+
+    fields = dict(P.local_fields(canon))
+    plan = wa_sidebar.sidebar_plan(canon, template)
+    if plan["panel"]:
+        fields[plan["panel"]["key"]] = plan["panel"]["text"]
+    for row in plan["links"]:
+        targets = row.get("targets") or ([row["target"]] if row.get("target") else [])
+        if targets:
+            fields[row["key"]] = ",".join(sorted(t["id"] for t in targets))
+    return fields
 
 
 def cached_update_date(wa_id: str) -> str | None:

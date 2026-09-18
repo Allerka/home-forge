@@ -131,6 +131,14 @@ automatically.
 entity id, the entity type, a hash of the last successfully pushed content, and
 the remote `updateDate` observed at that time.
 
+The hash has to cover **everything a push can send**, which is more than the
+text in the file. Two parts are worked out rather than read: the rows composed
+into the sidebar panel, and the rows naming another article, which go over as
+ids. Both were once left out, and the effect was quiet — adding two Vital
+Statistics rows left the entity reading as unchanged, so Publish All's default
+scope skipped it, nothing was sent, and the push that would have committed the
+file never ran. The author had published and the article had not moved.
+
 **Push decision** for each file:
 
 1. No `wa_id` in frontmatter and no manifest row → create (`PUT`).
