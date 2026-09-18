@@ -186,7 +186,8 @@ def detail(slug: str) -> dict:
         # field's text and saving would write a second copy of it.
         span = _section_span(text, spec.label)
         value = text[span[0]:span[1]].strip() if span else ""
-        hint = _block_hint(spec, value, entity.template, path) if spec.label in blocks else ""
+        hint = (_block_hint(spec, value, entity.template, path) if spec.label in blocks
+                else wa_templates.hint(entity.template, spec.key))
         fields.append(Field(spec.label, spec.key, spec.section, value, hint))
 
     sidebar = []

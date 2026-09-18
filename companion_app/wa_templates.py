@@ -15,11 +15,35 @@ Sections are normalised to: "body", "header", "sidebar", "footer".
 
 from __future__ import annotations
 
+import functools
+import json
 import pathlib
 import re
 from dataclasses import dataclass
 
 TEMPLATES_MD = pathlib.Path(__file__).resolve().parent / "TEMPLATES.md"
+HINTS_JSON = pathlib.Path(__file__).resolve().parent / "schemas" / "_hints.json"
+
+
+@functools.lru_cache(maxsize=1)
+def _hints() -> dict[str, dict[str, str]]:
+    """The prompt World Anvil prints under each field, read off the editor.
+
+    It is the site's own wording, not ours: what the field is for, and often an
+    example. Worth having locally, since the whole point of the app is writing
+    without the editor open.
+    """
+    if not HINTS_JSON.is_file():
+        return {}
+    try:
+        return json.loads(HINTS_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def hint(template: str, key: str) -> str:
+    return _hints().get(template.lower(), {}).get(key, "")
+
 
 # Every template carries these. Article Content opens the body and Footnotes
 # closes it, except on Military Formation where Footnotes sits in the footer.

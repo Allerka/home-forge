@@ -677,6 +677,36 @@ def every_row_names_something() -> None:
           "; ".join(stranded[:6]))
 
 
+def the_editor_prompts_are_carried() -> None:
+    """World Anvil's own prompt under each field, read off the editor page."""
+    print("\nfield prompts")
+    import json
+
+    hints = json.loads((HERE / "schemas" / "_hints.json").read_text(encoding="utf-8"))
+    total = sum(len(v) for v in hints.values())
+    check("the prompts are captured", total > 200, f"{total} across {len(hints)} templates")
+
+    stray = [(t, k) for t, per in hints.items() for k in per
+             if k not in {f.key for f in wa_templates.fields(t)}]
+    check("every prompt names a field the template has", not stray,
+          ", ".join(f"{t}.{k}" for t, k in stray[:4]))
+
+    check("a field reports its own prompt",
+          wa_templates.hint("organization", "currency").startswith("How do the members"),
+          wa_templates.hint("organization", "currency")[:40])
+    check("a field with none reports nothing",
+          wa_templates.hint("organization", "no-such-key") == "")
+
+    # The open-ended blocks describe themselves, since what they do is ours
+    # rather than World Anvil's, so their own wording is not overwritten.
+    shown = {f["label"]: f["hint"] for f in entities.detail("norland")["fields"]}
+    check("a block keeps the wording this tool gives it",
+          shown["Sidebar Panel Top"].startswith(("While this is empty", "Composed from")),
+          shown["Sidebar Panel Top"][:40])
+    check("and a template field takes World Anvil's",
+          shown["Culture"].startswith("An organization's culture"), shown["Culture"][:40])
+
+
 def sidebar_choices_offered() -> None:
     """What the row editor offers for a label, and whether it is the whole list."""
     print("\nsidebar row choices")
@@ -1190,6 +1220,7 @@ def main() -> int:
     panel_and_plan_hold()
     open_blocks_are_editable()
     sidebar_choices_offered()
+    the_editor_prompts_are_carried()
     every_row_names_something()
     bootstrap_guards_hold()
     manifest_round_trips()

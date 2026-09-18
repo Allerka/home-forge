@@ -574,6 +574,25 @@ The probes were deleted once they had been read. Nothing in the corpus or the
 cache ever referred to them: they were fetched straight from the API and were
 never bootstrapped into entities, so their removal left nothing behind.
 
+### The editor's own prompts
+
+Under every field heading the editor prints a line or two saying what the field
+is for, often with examples. It is in the page as `p.form-control-description`
+inside the field's `.card-box`, whether the field is empty or full.
+
+238 of them across the twelve templates that have any, in
+`schemas/_hints.json` keyed by template and key, and the editor shows one under
+each field label. The open-ended blocks keep the wording this tool gives them,
+since what they do — composing the rows that name no field — is ours rather
+than World Anvil's.
+
+Military Formation prints none at all. Ethnicity has two, Language four. The
+long ones are Organization at 56 and Character at 47.
+
+Nothing was captured for the thirteen templates with no article: the probes
+were deleted, and a prompt needs an editor page. Writing the first article of
+one of those types is what would settle it, the same as the fields were.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the

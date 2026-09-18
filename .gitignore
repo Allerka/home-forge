@@ -25,12 +25,14 @@ Claude outputs/
 # Local Python environment and discovery output for the companion app.
 companion_app/.venv/
 # Everything under schemas/ is fetched from World Anvil and can be fetched
-# again. _choices.json is the exception: the drop-down option lists are read
-# off the editor by hand, no endpoint serves them, and losing the file means
-# capturing every list a second time.
+# again. Three files are the exception, and all three are read off the editor
+# page rather than served by any endpoint: the drop-down option lists, the type
+# taxonomies, and the prompt printed under each field. Losing one means
+# capturing it a second time by hand.
 companion_app/schemas/*
 !companion_app/schemas/_choices.json
 !companion_app/schemas/_types.json
+!companion_app/schemas/_hints.json
 __pycache__/
 *.pyc
 companion_app/chronology-state.json
