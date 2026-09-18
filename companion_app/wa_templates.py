@@ -60,12 +60,28 @@ LINK_PREFIX = "search →"
 MULTI_MARK = "(multi)"
 
 
+# A field carrying this note is in the reference for the record and nothing
+# else. The editor does not show it and no article has ever returned the key,
+# checked across every article in the world rather than one sample, since an
+# empty link field is left out of a response entirely. Two kinds sit here: the
+# far side of a relationship another article owns, which World Anvil fills in
+# itself, and fields that appear to be gone — `pastRanks`, whose label in this
+# file reads "Past Rabks".
+ABSENT = "not on the editor page, never returned by the API"
+
+
 @dataclass(frozen=True)
 class Field:
     label: str
     key: str
     section: str
     input: str = ""
+    note: str = ""
+
+    @property
+    def offered(self) -> bool:
+        """Whether a person can be asked to fill this field."""
+        return self.note != ABSENT
 
     @property
     def holds_text(self) -> bool:
@@ -149,7 +165,8 @@ def _parse() -> dict[str, list[Field]]:
         if not key.startswith("`"):
             continue
         kind = cells[2] if headers.get(current) and len(cells) > 2 else ""
-        out[current].append(Field(label, key.strip("`"), _normalise(section), kind))
+        note = cells[3] if len(cells) > 3 else ""
+        out[current].append(Field(label, key.strip("`"), _normalise(section), kind, note))
     return out
 
 

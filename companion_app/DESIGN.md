@@ -520,6 +520,27 @@ The four the capture never had — `location.parentLocation`,
 `militaryconflict.name`, `rank.weight`, `species.isExtinct` — are fields the
 editor shows and TEMPLATES.md does not list at all.
 
+**68 fields in the reference exist nowhere else.** Neither on the editor page
+nor in any article the API returns, and they carry the note "not on the editor
+page, never returned by the API" in the table. `Field.offered` reads it and the
+drop-down leaves them out; nothing else changes, because a field nothing can
+reach was never going to be filled.
+
+Sampling one article per template is not enough to establish this, and the
+first pass of it was wrong for that reason: an empty link field is left out of
+a response entirely, so the Riksdag looks as though Organization has no
+Recognised/Official Languages while Norland, which has one set, returns the
+key. The union across every article in the world is the test, and the editor
+page is the other half of it.
+
+Two kinds sit in the 68. Most are the far side of a relationship another
+article owns — Characters in Location, Included Locations, Related Reports —
+which World Anvil fills in itself and refuses on a write. The rest look gone:
+`currentRanks` and `pastRanks` are the clearest, the second of which this file
+had been calling **Past Rabks** and explaining away as World Anvil's own typo.
+No article has ever carried either, and the editor shows one free-text Titles
+field where the two used to be.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the

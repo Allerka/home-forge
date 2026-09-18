@@ -558,6 +558,10 @@ def field_choices(template: str) -> list[dict]:
         # sidebar_plan already reports it as naming nothing.
         if field.kind == "other":
             continue
+        # In the reference for the record only: the editor does not show it and
+        # the API has never returned it, so nothing could reach it.
+        if not field.offered:
+            continue
         row = {"label": field.label, "key": field.key, "kind": field.kind,
                "multi": field.is_multi, "options": [], "closed": False,
                "composed": False, "offered": True}

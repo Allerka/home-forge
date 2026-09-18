@@ -733,6 +733,21 @@ def sidebar_choices_offered() -> None:
           ", ".join(label for label in ("Population", "Symbol", "Religious makeup")
                     if not rows[label]["offered"]))
 
+    # A field the editor does not show and the API has never returned. Nothing
+    # can reach it, so the drop-down must not suggest it: `pastRanks`, whose
+    # label in the reference reads "Past Rabks", is the clearest of the 68.
+    absent = [(t, f.label) for t in wa_templates.registry()
+              for f in wa_templates.fields(t)
+              if not f.offered
+              and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
+    check("a field neither the editor nor the API has is not offered", not absent,
+          ", ".join(f"{t}.{label}" for t, label in absent[:4]))
+    check("the reference still records them",
+          sum(1 for t in wa_templates.registry()
+              for f in wa_templates.fields(t) if not f.offered) == 68,
+          str(sum(1 for t in wa_templates.registry()
+                  for f in wa_templates.fields(t) if not f.offered)))
+
     # A label that can hold nothing a row could give it: an image, or the far
     # side of a relationship. sidebar_plan reports one as naming nothing, so
     # offering it would contradict what a push then says.

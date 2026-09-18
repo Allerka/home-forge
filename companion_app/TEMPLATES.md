@@ -241,22 +241,22 @@ Full Width Footer, Author's Notes, Type (`block`, search → Block).
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Classification | `classification` | input |
-| Religions | `religions` | search → Organization (multi) |
+| Religions | `religions` | search → Organization (multi) | not on the editor page, never returned by the API |
 | Alignment (Roleplaying) | `rpgAlignment` | input |
 | Current Status | `currentstatus` | input |
 | Current Location | `currentLocation` | search → Location |
 | Current Vehicle (Currently on Board) | `vehicle` | search → Vehicle |
 | Species | `species` | search → Species |
-| Held Items | `heldItems` | search → Item |
+| Held Items | `heldItems` | search → Item | not on the editor page, never returned by the API |
 | Conditions | `conditions` | search → Condition (multi) |
 | Ethnicity | `ethnicity` | search → Ethnicity |
 | Secondary Ethnicities/Cultures | `otherethnicities` | search → Ethnicity (multi) |
 | Realm | `realm` | search → Location |
 | Church/Cult | `church` | search → Organization |
-| Currently Held Titles | `currentRanks` | search → Rank (multi) |
+| Currently Held Titles | `currentRanks` | search → Rank (multi) | not on the editor page, never returned by the API |
 | Titles | `titles` | textarea |
-| Professions | `professions` | search → Profession (multi) |
-| Past Rabks | `pastRanks` | search → Rank (multi) |
+| Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
+| Past Rabks | `pastRanks` | search → Rank (multi) | not on the editor page, never returned by the API |
 | Age | `age` | textarea |
 | Birthday Date | `dobDisplay` | input |
 | Year of Birth | `dob` | number |
@@ -278,13 +278,13 @@ Full Width Footer, Author's Notes, Type (`block`, search → Block).
 | Height | `height` | input |
 | Weight | `weight` | input |
 | Famous Quotes & Catchphrases | `quotes` | textarea |
-| Owned Vehicles | `vehicles` | search → Vehicle |
+| Owned Vehicles | `vehicles` | search → Vehicle | not on the editor page, never returned by the API |
 | Religious Belief/Deity | `deity` | input |
 | Affiliated Organization, Primary | `organization` | search → Organization |
 | Affiliated Organizations, Extended | `relatedorganizations` | search → Organization (multi) |
-| Related Myths | `myths` | search → Myth (multi) |
-| Plots | `plots` | search → Plot (multi) |
-| Related Reports | `relatedReports` | search → Report (multi) |
+| Related Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
+| Plots | `plots` | search → Plot (multi) | not on the editor page, never returned by the API |
+| Related Reports | `relatedReports` | search → Report (multi) | not on the editor page, never returned by the API |
 | Known Languages | `languages` | textarea |
 | Founded Locations | `foundedLocations` | search → Location (multi) |
 | Primary Ruled Locations | `locations` | search → Location (multi) |
@@ -389,26 +389,26 @@ Full Width Footer, Author's Notes, Type (`block`, search → Block).
 | Executive Body | `executive` | textarea |
 | Official State Religion | `statereligion` | search → Organization |
 | Parent Organization | `parent` | search → Organization |
-| Subsidiary Organizations | `children` | search → Organization (multi) |
+| Subsidiary Organizations | `children` | search → Organization (multi) | not on the editor page, never returned by the API |
 | Deities | `deities` | search → Person (multi) |
 | Geographic Location / Base Settlement / HQ | `geographicLocation` | search → Location |
 | Recognised/Official Languages | `languages` | search → Language (multi) |
 | Related Traditions | `traditions` | search → Ritual (multi) |
-| Related Ranks & Titles | `organizationranks` | search → Rank (multi) |
-| Related Professions | `professions` | search → Profession (multi) |
+| Related Ranks & Titles | `organizationranks` | search → Rank (multi) | not on the editor page, never returned by the API |
+| Related Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
 | Controlled Locations | `locations` | search → Location (multi) |
-| Contested Locations | `contestedlocations` | search → Location (multi) |
+| Contested Locations | `contestedlocations` | search → Location (multi) | not on the editor page, never returned by the API |
 | Neighboring Geopolitical Organizations | `neighbors` | search → Organization (multi) |
-| Manufactured Items | `manufactureditems` | search → Item (multi) |
-| Related Items | `items` | search → Item (multi) |
-| Organization Vehicles | `vehicles` | search → Vehicle (multi) |
-| Divines | `divines` | search → Person (multi) |
+| Manufactured Items | `manufactureditems` | search → Item (multi) | not on the editor page, never returned by the API |
+| Related Items | `items` | search → Item (multi) | not on the editor page, never returned by the API |
+| Organization Vehicles | `vehicles` | search → Vehicle (multi) | not on the editor page, never returned by the API |
+| Divines | `divines` | search → Person (multi) | not on the editor page, never returned by the API |
 | Notable Members | `people` | search → Person (multi) |
 | Related Species | `relatedSpecies` | search → Species (multi) |
 | Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
-| Related Myths | `myths` | search → Myth (multi) |
-| Related Plots | `plots` | search → Plot (multi) |
-| Historical Entries | `historicalEntries` | — |
+| Related Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
+| Related Plots | `plots` | search → Plot (multi) | not on the editor page, never returned by the API |
+| Historical Entries | `historicalEntries` | — | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
 ### Sidebar Bottom
@@ -460,20 +460,20 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Inhabitants Demonym | `demonym` | input |
 | Related Ethnicities | `ethnicities` | search → Ethnicity |
 | Parent Location | `parent` | search → Location |
-| Included Locations | `children` | search → Location (multi) |
+| Included Locations | `children` | search → Location (multi) | not on the editor page, never returned by the API |
 | Ruler / Owner | `person` | search → Person |
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
 | Owning Rank | `rank` | search → Rank |
 | Owning Organization | `organization` | search → Organization |
-| Characters in Location | `people` | search → Person (multi) |
-| Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) |
-| Rituals | `rituals` | search → Ritual (multi) |
-| Important Traditions | `importantTraditions` | search → Ritual (multi) |
-| Professions | `professions` | search → Profession (multi) |
-| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) |
-| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) |
-| Materials | `materials` | search → Material (multi) |
-| Plots | `plots` | search → Plot (multi) |
+| Characters in Location | `people` | search → Person (multi) | not on the editor page, never returned by the API |
+| Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) | not on the editor page, never returned by the API |
+| Rituals | `rituals` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Important Traditions | `importantTraditions` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
+| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Materials | `materials` | search → Material (multi) | not on the editor page, never returned by the API |
+| Plots | `plots` | search → Plot (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
 Anything entered at all in Ruined Settlement marks the settlement as ruined.
@@ -505,7 +505,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Alternative Name(s) | `alternativename` | input |
 | Type | `type` | search → LocationType |
-| Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) |
+| Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) | not on the editor page, never returned by the API |
 | Location Under | `parent` | search → Location |
 | Included Locations | `children` | search → Location (multi) |
 | Included Organizations | `includedOrganizations` | search → Organization (multi) |
@@ -513,19 +513,19 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
 | Owning Rank | `rank` | search → Rank |
 | Owning Organization | `organization` | search → Organization |
-| Related Ethnicities | `ethnicities` | search → Ethnicity |
+| Related Ethnicities | `ethnicities` | search → Ethnicity | not on the editor page, never returned by the API |
 | Organizations Contesting Ownership of the Location | `contenders` | search → Organization (multi) |
-| Characters in Location | `people` | search → Person (multi) |
-| Rituals | `rituals` | search → Ritual (multi) |
-| Important Traditions | `importantTraditions` | search → Ritual (multi) |
-| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) |
-| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) |
-| Species | `species` | search → Species (multi) |
-| Myths | `myths` | search → Myth (multi) |
-| Plots | `plots` | search → Plot (multi) |
-| Professions | `professions` | search → Profession (multi) |
-| Materials | `materials` | search → Material (multi) |
-| Related Histories | `relatedHistories` | — |
+| Characters in Location | `people` | search → Person (multi) | not on the editor page, never returned by the API |
+| Rituals | `rituals` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Important Traditions | `importantTraditions` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Species | `species` | search → Species (multi) | not on the editor page, never returned by the API |
+| Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
+| Plots | `plots` | search → Plot (multi) | not on the editor page, never returned by the API |
+| Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
+| Materials | `materials` | search → Material (multi) | not on the editor page, never returned by the API |
+| Related Histories | `relatedHistories` | — | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
 ---
@@ -563,25 +563,25 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Alternative Name(s) | `alternativename` | input |
 | Type | `type` | search → LocationType |
 | Parent Location | `parent` | search → Location |
-| Included Locations | `children` | search → Location (multi) |
+| Included Locations | `children` | search → Location (multi) | not on the editor page, never returned by the API |
 | Environmental Effects | `effects` | textarea |
 | Connected Rooms | `connectedRooms` | search → Location (multi) |
-| Professions | `professions` | search → Profession (multi) |
+| Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
 | Ruler / Owner | `person` | search → Person |
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
-| Related Ethnicities | `ethnicities` | search → Ethnicity |
+| Related Ethnicities | `ethnicities` | search → Ethnicity | not on the editor page, never returned by the API |
 | Owning Rank | `rank` | search → Rank |
 | Including Vehicle | `vehicle` | search → Vehicle |
 | Vehicles Present | `vehiclesPresent` | search → Vehicle (multi) |
 | Owning Organization | `organization` | search → Organization |
 | Organizations Contesting Ownership of the Landmark | `contenders` | search → Organization (multi) |
-| Characters in Location | `people` | search → Person (multi) |
-| Related Tradition (Primary) | `rituals` | search → Ritual (multi) |
-| Related Traditions | `importantTraditions` | search → Ritual (multi) |
-| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) |
-| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) |
-| Materials | `materials` | search → Material (multi) |
-| Related Plots | `plots` | search → Plot (multi) |
+| Characters in Location | `people` | search → Person (multi) | not on the editor page, never returned by the API |
+| Related Tradition (Primary) | `rituals` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Related Traditions | `importantTraditions` | search → Ritual (multi) | not on the editor page, never returned by the API |
+| Related Report (Primary Locations) | `reportprimarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Related Report (Secondary Locations) | `reportsecondarylocations` | search → Report (multi) | not on the editor page, never returned by the API |
+| Materials | `materials` | search → Material (multi) | not on the editor page, never returned by the API |
+| Related Plots | `plots` | search → Plot (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
 Anything entered in Ruined Structure marks the building as a ruin.
@@ -660,10 +660,10 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 | Geographic Distribution | `locations` | search → Location (multi) |
 | Related Organizations | `relatedOrganizations` | search → Organization (multi) |
 | Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
-| Related Myths | `myths` | search → Myth (multi) |
+| Related Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
 | Discovered by | `discoverer` | search → Person |
-| Related Technologies | `relatedTechnologies` | search → Technology (multi) |
-| Related Materials | `materials` | search → Material (multi) |
+| Related Technologies | `relatedTechnologies` | search → Technology (multi) | not on the editor page, never returned by the API |
+| Related Materials | `materials` | search → Material (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 ---
 
@@ -717,12 +717,12 @@ three groups, Major Organizations (`majorOrganizations`), then Footnotes.
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Parent ethnicities | `parents` | search → Ethnicity (multi) |
-| Diverged ethnicities | `children` | search → Ethnicity (multi) |
-| Encompassed species | `species` | search → Species (multi) |
+| Diverged ethnicities | `children` | search → Ethnicity (multi) | not on the editor page, never returned by the API |
+| Encompassed species | `species` | search → Species (multi) | not on the editor page, never returned by the API |
 | Related Organizations | `organizations` | search → Organization (multi) |
-| Related Items | `items` | search → Item (multi) |
-| Related Myths | `myths` | search → Myth (multi) |
-| Languages spoken | `relatedlanguages` | search → Language (multi) |
+| Related Items | `items` | search → Item (multi) | not on the editor page, never returned by the API |
+| Related Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
+| Languages spoken | `relatedlanguages` | search → Language (multi) | not on the editor page, never returned by the API |
 | Related Locations | `locations` | search → Location (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
@@ -929,18 +929,18 @@ No Portrait Image on this template.
 | Nickname | `nickname` | input |
 | Designation | `designation` | input |
 | Motto | `motto` | input |
-| Compartments | `rooms` | search → Location (multi) |
+| Compartments | `rooms` | search → Location (multi) | not on the editor page, never returned by the API |
 | Manufacturer | `manufacturer` | search → Organization |
 | Creation Date | `vehicleCreationDate` | input |
 | Decommission Date | `vehicleDecommissionDate` | input |
 | Destruction Date | `vehicleDestructionDate` | input |
 | Owner | `owner` | search → Person |
-| Crew | `crew` | search → Person (multi) |
+| Crew | `crew` | search → Person (multi) | not on the editor page, never returned by the API |
 | Owning Organization | `organization` | search → Organization |
 | Military Formation Usage | `militaryFormationsUsage` | search → Formation (multi) |
 | Current location | `vehicleLocation` | search → Location |
-| Related Myths | `myths` | search → Myth |
-| Related Professions | `professions` | search → Profession |
+| Related Myths | `myths` | search → Myth | not on the editor page, never returned by the API |
+| Related Professions | `professions` | search → Profession | not on the editor page, never returned by the API |
 | Price | `price` | input |
 | Rarity | `rarity` | input |
 | Related Technologies | `technologiesUsed` | search → Technology (multi) |
@@ -1124,7 +1124,7 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Assumed Veterancy | `veterancy` | choicesList |
 | Parent Formation | `parent` | search → Formation |
 | Used by (Related Organizations) | `relatedorganizations` | search → Organization (multi) |
-| Vehicles Used | `vehiclesUsed` | search → Vehicle (multi) |
+| Vehicles Used | `vehiclesUsed` | search → Vehicle (multi) | not on the editor page, never returned by the API |
 | Related Ranks | `relatedranks` | search → Rank (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 | Sidebar Bottom | `sidebarcontentbottom` | textarea |
@@ -1170,8 +1170,8 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Report to... | `parent` | search → Rank |
 | Related Locations | `relatedlocations` | search → Location (multi) |
 | Related Organizations | `relatedorganizations` | search → Organization (multi) |
-| Related Professions | `professions` | search → Profession (multi) |
-| Related Military Formations | `rankformations` | search → Formation (multi) |
+| Related Professions | `professions` | search → Profession (multi) | not on the editor page, never returned by the API |
+| Related Military Formations | `rankformations` | search → Formation (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
 Portrait Image is available on this template.
