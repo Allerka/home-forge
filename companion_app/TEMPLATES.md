@@ -424,7 +424,7 @@ Header and Footer as common. Body:
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
+| Article Content | `content` |  |
 | Demographics | `demographics` | How is the population distributed amongst species, ethnicities, wealth classes and professions? |
 | Government | `government` | How is the settlement run? Laws, taxation, and who keeps it alive. |
 | Defences | `defences` | Palisades, walls, moats, towers, raised bridges. |
@@ -440,7 +440,7 @@ Header and Footer as common. Body:
 | Geography | `geography` | Terrain, fresh water, coast, scenery. Labelled "Settlement" in the editor. |
 | Climate | `climate` | Long-term weather and temperature; wind; precipitation. |
 | Natural Resources | `naturalresources` | What can be extracted here. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
 
 ### Sidebar Top
 
@@ -486,7 +486,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
+| Article Content | `content` |  |
 | Geography | `geography` | Terrain, fresh water, coast, scenery. |
 | Ecosystem | `ecosystem` | How creatures and plants interact; symbiotic or parasitic relationships. |
 | Ecosystem Cycles | `ecosystemCycles` | How the ecosystem changes over the year. |
@@ -496,7 +496,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Natural Resources | `naturalresources` | What can be extracted here. |
 | History | `history` | The most important historical events here. |
 | Tourism | `tourism` | What visitors come to see. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
 
 ### Sidebar Panel
 
@@ -536,7 +536,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
+| Article Content | `content` |  |
 | Purpose | `purpose` | What the building is for; whether that has changed over time. |
 | Design | `design` | Shape, size, colours, materials. |
 | Entries | `entries` | How you get in and out; restrictions, locks. |
@@ -551,7 +551,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Defenses | `defences` | Walls, moats, towers. |
 | History | `history` | The most important historical events here. |
 | Tourism | `tourism` | What visitors come to see. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
 
 ### Sidebar Panel
 
@@ -763,12 +763,12 @@ No Portrait Image on this template.
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
+| Article Content | `content` |  |
 | Mechanics & Inner Workings | `mechanics` | What the item does and how; internal components. |
 | Manufacturing Process | `manufacturingProcess` | The process followed to create it. |
 | History | `history` | Who made it, and previous owners. |
 | Significance | `significance` | Importance to owners or the world; what it symbolizes. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
 
 ### Sidebar Panel
 
@@ -778,25 +778,26 @@ No Portrait Image on this template.
 | Type | `type` | typeSearch |
 | Creation Date | `itemCreationDate` | input |
 | Destruction Date | `itemDestructionDate` | input |
-| Current Location | `currentLocation` | search → Location |
-| Current Holder | `currentHolder` | search → Person |
+| Current Geographic Location | `currentLocation` | search → Location |
+| Current Holder (Character) | `currentHolder` | search → Person |
 | Modeled After / Subtype Of | `parent` | search → Item |
-| Used By | `children` | search → Item (multi) |
+| Used By | `children` | search → Item (multi) | not on the editor page, never returned by the API |
 | Manufacturer | `manufacturer` | search → Organization |
 | Creator | `creator` | search → Person |
-| Technologies | `technologies` | search → Technology (multi) |
-| Ethnicities | `ethnicities` | search → Ethnicity (multi) |
+| Related Technologies | `technologies` | search → Technology (multi) |
+| Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
 | Owning Organization | `organization` | search → Organization |
-| Condition | `condition` | search → Condition |
+| Related Condition | `condition` | search → Condition |
 | Rarity | `rarity` | textarea |
 | Weight | `weight` | input |
 | Dimensions | `dimensions` | input |
 | Base Price | `price` | input |
-| Raw materials & Components | `rawMaterials` | textarea |
-| Tools | `tooling` | textarea |
-| Related Myths | `myths` | textarea |
-| Related Materials | `materials` | textarea |
+| Materials & Components | `rawMaterials` | textarea |
+| Tooling | `tooling` | textarea |
+| Related Myths | `myths` | textarea | not on the editor page, never returned by the API |
+| Related Materials | `materials` | textarea | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -808,12 +809,12 @@ Body: Article Content, three groups, then Footnotes.
 
 | Field | Key |
 |---|---|
-| Material Characteristics | `characteristics` |
-| Physical & Chemical Properties | `properties` |
+| Physical Characteristics | `characteristics` |
+| Properties | `properties` |
 | Compounds | `compounds` |
 | Geology & Geography | `geo` |
-| Origin & Source | `origin` |
-| Life & Expiration | `halflife` |
+| Origin | `origin` |
+| Half life / Deterioration / Expiration | `halflife` |
 
 **History & Usage** — group
 
@@ -821,7 +822,7 @@ Body: Article Content, three groups, then Footnotes.
 |---|---|
 | History | `history` |
 | Discovery | `discovery` |
-| Everyday Use | `useCommon` |
+| Common use | `useCommon` |
 | Cultural Significance and Usage | `useCultural` |
 | Industrial Use | `useIndustrial` |
 | Refinement | `refinement` |
@@ -853,19 +854,23 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Type | `type` | choicesList |
 | Value | `value` | input |
 | Rarity | `rarity` | input |
-| Odor | `odor` | input |
+| Odor (smell) | `odor` | input |
 | Taste | `taste` | input |
 | Color | `colour` | input |
 | Boiling / Condensation Point | `meltingpoint` | input |
 | Melting / Freezing Point | `freezingpoint` | input |
 | Density | `density` | input |
-| Common State | `commonState` | input |
+| common found State | `commonState` | input |
 | Related Locations | `locations` | search → Location (multi) |
 | Related Species | `species` | search → Species (multi) |
 | Related Items | `items` | search → Item (multi) |
 | Related Technologies | `technologies` | search → Technology (multi) |
 | Related Professions | `professions` | search → Profession (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| element Abbreviation | `elementAbbreviation` |  | from the editor; input kind not captured |
+| element proton number | `elementNumber` |  | from the editor; input kind not captured |
+| element Weight | `elementWeight` |  | from the editor; input kind not captured |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -886,17 +891,19 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Parent Technologies | `parents` | search → Technology (multi) |
-| Children Technologies | `children` | placeholder |
-| Inventor(s) | `inventor` | textarea |
-| Access & Availability | `access` | textarea |
+| Parent Technologies | `parents` | search → Technology (multi) | not on the editor page, never returned by the API |
+| Children Technologies | `children` | placeholder | not on the editor page, never returned by the API |
+| Inventor | `inventor` | textarea |
+| Access/Availablity | `access` | textarea |
 | Complexity | `complexity` | textarea |
 | Discovery | `discovery` | textarea |
-| Related Items | `items` | search → Item (multi) |
-| Related Materials | `materials` | search → Material (multi) |
-| Related Vehicles | `usedInVehicles` | search → Vehicle (multi) |
+| Related Items | `items` | search → Item (multi) | not on the editor page, never returned by the API |
+| Related Materials | `materials` | search → Material (multi) | not on the editor page, never returned by the API |
+| Related Vehicles | `usedInVehicles` | search → Vehicle (multi) | not on the editor page, never returned by the API |
 | Related Species | `relatedSpecies` | search → Species (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
+| Parent technologies | `parentsTech` |  | from the editor; input kind not captured |
 
 No Portrait Image on this template.
 
@@ -977,16 +984,17 @@ No Portrait Image on this template.
 | Related Deity/Higher Power | `deity` | search → Person |
 | Related Organizations | `relatedorganizations` | search → Organization (multi) |
 | Material Components | `material` | textarea |
-| Gestures & Ritual | `gestures` | textarea |
+| Gestures & Rituals | `gestures` | textarea |
 | Related Discipline | `discipline` | input |
 | Related School | `school` | input |
 | Related Element | `element` | input |
 | Effect Duration | `duration` | input |
-| Effect Casting Time | `castingtime` | input |
+| Casting Time | `castingtime` | input |
 | Range | `spellrange` | input |
 | Level | `level` | input |
 | Applied Restrictions | `restrictions` | textarea |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
 ---
 
 ## Condition — Condition
@@ -995,20 +1003,20 @@ No Portrait Image on this template.
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
+| Article Content | `content` |  |
 | Transmission & Vectors | `transmissionvectors` | How the agent is transmitted, and at which stage it becomes infectious. |
-| Causes | `causes` | The beginning of the cycle; environmental factors and optimal conditions. |
+| Cause | `causes` | The beginning of the cycle; environmental factors and optimal conditions. |
 | Symptoms | `symptoms` | Physical and mental manifestations. |
 | Treatment | `treatment` | Steps to heal or subdue it; whether a cure exists and its cost. |
 | Prognosis | `prognosis` | Likely course, outcomes, stages, life expectancy. |
 | Sequela | `sequela` | Later complications and susceptibilities. |
 | Affected Groups | `affectedgroups` | Age, body type, genetic predisposition, sex, habits, profession. |
-| Hosts & Carriers | `hosts` | Which fauna or flora carry it, and whether they are affected. |
+| hosts and carriers | `hosts` | Which fauna or flora carry it, and whether they are affected. |
 | Prevention | `prevention` | Vaccines, amulets, medication. |
 | Epidemiology | `epidimiology` | How it spreads; what causes outbreaks. |
 | History | `history` | First recorded case; major outbreaks; famous sufferers. |
 | Cultural Reception | `reception` | Whether victims are revered, feared or ostracized. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
 
 ### Sidebar Panel
 
@@ -1017,14 +1025,15 @@ No Portrait Image on this template.
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Type | `type` | choicesList |
 | Parent | `parent` | search → Condition |
-| Children | `children` | — |
+| Children | `children` | — | not on the editor page, never returned by the API |
 | Origin | `origin` | choicesList |
 | Cycle | `cycle` | choicesList |
 | Rarity | `rarity` | choicesList |
 | Affected Species | `species` | search → Species |
-| Compounds | `compounds` | — |
-| People | `people` | — |
+| Compounds | `compounds` | — | not on the editor page, never returned by the API |
+| People | `people` | — | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -1189,7 +1198,7 @@ Body: Article Content, three groups, then Footnotes.
 | Qualifications | `qualifications` |
 | Career Progression | `structure` |
 | Payment & Reimbursement | `pay` |
-| Other Benefits | `benefits` |
+| benefits | `benefits` |
 
 **Perception** — group
 
@@ -1208,7 +1217,7 @@ Body: Article Content, three groups, then Footnotes.
 | Materials | `materials` |
 | Workplace | `workplace` |
 | Provided Services | `services` |
-| Dangers & Hazards | `hazards` |
+| hazards | `hazards` |
 
 ### Sidebar Panel
 
@@ -1226,8 +1235,9 @@ Body: Article Content, three groups, then Footnotes.
 | Ranks & Titles | `relatedranks` | search → Rank (multi) |
 | Related Vehicles | `relatedvehicles` | search → Vehicle (multi) |
 | Related Technologies | `relatedtechnologies` | search → Technology (multi) |
-| Related Materials | `rawmaterials` | search → Material (multi) |
+| Related Materials | `rawmaterials` | search → Material (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -1273,10 +1283,11 @@ Body: Article Content, three groups, then Footnotes.
 
 | Field | Key | Editor prompt |
 |---|---|---|
-| Article Content | `content` | |
-| Manifestation | `manifestation` | How the phenomenon manifests itself. |
+| Article Content | `content` |  |
+| Manifestation / Visualization | `manifestation` | How the phenomenon manifests itself. |
 | Localization | `localization` | Whether it is limited to a specific area, and why. |
-| Footnotes | `footnotes` | |
+| Footnotes | `footnotes` |  |
+| Credits | `credits` | textarea |
 
 ### Sidebar Panel
 
@@ -1296,8 +1307,8 @@ are ever written up as articles.
 | Article Content | `content` |
 | Summary | `summary` |
 | Historical Basis | `historicalbasis` |
-| Spread | `spread` |
-| Variations & Mutation | `variations` |
+| Spread / Apocrypha | `spread` |
+| variations | `variations` |
 | Cultural Reception | `culturalreception` |
 | In Literature | `literature` |
 | In Art | `art` |
@@ -1308,9 +1319,9 @@ are ever written up as articles.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| Date of First Recording | `dateofrecording` | input |
+| date of recording | `dateofrecording` | input |
 | Date of Setting | `dateofsetting` | input |
-| Telling / Prose | `telling` | search → Prose |
+| Telling / Related Prose | `telling` | search → Prose |
 | Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
 | Related Species | `species` | search → Species (multi) |
 | Related Locations | `locations` | search → Location (multi) |
@@ -1319,6 +1330,7 @@ are ever written up as articles.
 | Related Items | `items` | search → Item (multi) |
 | Related Vehicles | `vehicles` | search → Vehicle (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -1360,12 +1372,15 @@ Contents (`contents`, widget — the document's actual text or image), Sidebar T
 | Authoring Date | `authoringDate` | input |
 | Ratification Date | `ratificationDate` | input |
 | Expiration Date | `expirationDate` | input |
-| Myth | `myth` | search → Myth |
-| Location | `relatedlocation` | search → Location |
-| Authors | `documentauthors` | search → Person (multi) |
+| Related Myth | `myth` | search → Myth |
+| Related Location | `relatedlocation` | search → Location |
+| document authors | `documentauthors` | search → Person (multi) |
 | Signatories (Characters) | `signatorycharacters` | search → Person (multi) |
 | Signatories (Organizations) | `signatoryorganizations` | search → Organization (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| purpose | `purpose` |  |
+| contents | `contents` |  |
+| Credits | `credits` | textarea |
 
 This is the template for treaties and charters.
 
@@ -1395,14 +1410,38 @@ Neutrals/Bystanders (`neutrals`), Competitors (`competitors`), Adversaries (`adv
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Completion Date | `completionDate` | input |
-| Plot type | `type` | input |
+| Plot/Story Type | `type` | input |
 | Parent Plot | `parent` | search → Plot |
-| Subplots | `children` | search → Plot (multi) |
+| Subplots | `children` | search → Plot (multi) | not on the editor page, never returned by the API |
 | Related Characters | `relatedpeople` | search → Person (multi) |
 | Related Organizations | `relatedorganizations` | search → Organization (multi) |
 | Related Locations | `relatedlocations` | search → Location (multi) |
-| Related Session Reports | `reports` | search → Report (multi) |
+| Related Session Reports | `reports` | search → Report (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Sub-Structures (Scenes) | `scenes` |  | from the editor; input kind not captured |
+| Themes | `themes` |  | from the editor; input kind not captured |
+| Exposition | `exposition` |  | from the editor; input kind not captured |
+| Conflict | `conflict` |  | from the editor; input kind not captured |
+| Rising Action | `risingaction` |  | from the editor; input kind not captured |
+| Climax | `climax` |  | from the editor; input kind not captured |
+| Falling Action | `fallingaction` |  | from the editor; input kind not captured |
+| Resolution | `resolution` |  | from the editor; input kind not captured |
+| Goals | `goals` | textarea |
+| Hooks | `hooks` |  | from the editor; input kind not captured |
+| Stakes | `stakes` |  | from the editor; input kind not captured |
+| Moral Quandaries | `moralquandaries` |  | from the editor; input kind not captured |
+| Cruel Tricks | `crueltricks` |  | from the editor; input kind not captured |
+| Red Herrings | `redherrings` |  | from the editor; input kind not captured |
+| Protagonists | `protagonists` |  | from the editor; input kind not captured |
+| Allies | `allies` |  | from the editor; input kind not captured |
+| Neutrals | `neutrals` |  | from the editor; input kind not captured |
+| Competitors | `competitors` |  | from the editor; input kind not captured |
+| Adversaries | `adversaries` |  | from the editor; input kind not captured |
+| Locations | `locations` | search → Location (multi) |
+| Threats | `threats` |  | from the editor; input kind not captured |
+| Encounter | `encounters` |  | from the editor; input kind not captured |
+| Past Events / Histories | `pastevents` |  | from the editor; input kind not captured |
+| Credits | `credits` | textarea |
 
 ---
 
@@ -1418,6 +1457,7 @@ no Storyteller Seeds. There is no sidebar at all.
 | Prose | `prose` |
 | Commentary | `sidenotes` |
 | Footnotes | `footnotes` |
+| Credits | `credits` | textarea |
 
 ### Footer
 
@@ -1432,12 +1472,12 @@ Full Width Footer, Author Notes, Type.
 | Field | Key |
 |---|---|
 | Article Content | `content` |
-| Rewards | `rewards` |
-| Quests | `quests` |
-| Interactions | `interactions` |
+| Rewards Granted | `rewards` |
+| Missions/Quests Completed | `quests` |
+| Character(s) Interacted with | `interactions` |
 | Created Content | `createdContent` |
 | Related Reports | `relatedReports` |
-| Report Notes | `reportNotes` |
+| Notes / Extra Material | `reportNotes` |
 | Footnotes | `footnotes` |
 
 ### Sidebar Panel
@@ -1446,8 +1486,10 @@ Full Width Footer, Author Notes, Type.
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Report Date | `reportDate` | date |
-| Primary Geographic Location | `primarygeographicLocation` | search → Location (multi) |
-| Secondary Geographic Location | `secondarygeographicLocation` | search → Location (multi) |
-| Plots | `plots` | search → Plot (multi) |
-| Related Persons | `relatedPersons` | search → Person (multi) |
+| Primary Location | `primarygeographicLocation` | search → Location (multi) |
+| Secondary Location | `secondarygeographicLocation` | search → Location (multi) |
+| Related plots | `plots` | search → Plot (multi) |
+| Related Characters | `relatedPersons` | search → Person (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+| Related Campaign Session | `session` |  | from the editor; input kind not captured |
+| Credits | `credits` | textarea |

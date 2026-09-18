@@ -40,6 +40,11 @@ def registry_is_complete() -> None:
     check("every template has Footnotes", not missing_footnotes, str(missing_footnotes))
     check("MilitaryConflict create value is camelCase",
           wa_templates.create_type("militaryconflict") == "militaryConflict")
+    # Every template was probed with a create. Only this one is refused under
+    # its own name, and the world's Generic article reports "article".
+    check("Generic creates as an article",
+          wa_templates.create_type("generic") == "article",
+          wa_templates.create_type("generic"))
 
 
 def converter_round_trips() -> None:
@@ -742,11 +747,18 @@ def sidebar_choices_offered() -> None:
               and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
     check("a field neither the editor nor the API has is not offered", not absent,
           ", ".join(f"{t}.{label}" for t, label in absent[:4]))
-    check("the reference still records them",
-          sum(1 for t in wa_templates.registry()
-              for f in wa_templates.fields(t) if not f.offered) == 68,
-          str(sum(1 for t in wa_templates.registry()
-                  for f in wa_templates.fields(t) if not f.offered)))
+    # 82 the editor does not show and the API never returns, 26 read off a probe
+    # article's editor page without its widget. Both are in the reference for
+    # the record; neither can be offered.
+    held = [f.note for t in wa_templates.registry()
+            for f in wa_templates.fields(t) if not f.offered]
+    check("the reference still records what it cannot offer",
+          len(held) == 108
+          and held.count(wa_templates.ABSENT) == 82
+          and held.count(wa_templates.UNKNOWN_KIND) == 26,
+          "%d total, %d absent, %d without a kind"
+          % (len(held), held.count(wa_templates.ABSENT),
+             held.count(wa_templates.UNKNOWN_KIND)))
 
     # A label that can hold nothing a row could give it: an image, or the far
     # side of a relationship. sidebar_plan reports one as naming nothing, so

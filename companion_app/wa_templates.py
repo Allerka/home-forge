@@ -69,6 +69,11 @@ MULTI_MARK = "(multi)"
 # file reads "Past Rabks".
 ABSENT = "not on the editor page, never returned by the API"
 
+# Read off the editor page of a probe article, which gave the label and the key
+# and not the widget. Nothing can be offered for one until a real article of
+# that template shows what it takes.
+UNKNOWN_KIND = "from the editor; input kind not captured"
+
 
 @dataclass(frozen=True)
 class Field:
@@ -81,7 +86,7 @@ class Field:
     @property
     def offered(self) -> bool:
         """Whether a person can be asked to fill this field."""
-        return self.note != ABSENT
+        return self.note not in (ABSENT, UNKNOWN_KIND)
 
     @property
     def holds_text(self) -> bool:
@@ -234,20 +239,27 @@ def _editor_names() -> dict[str, str]:
             for m in re.finditer(r"^## (\w+) — ", text, re.M)}
 
 
+# The one template whose create value is not its own name. `PUT /article` with
+# templateType "generic" is refused — "Invalid templateType given, 'generic'" —
+# and the world's own Generic article reports templateType "article".
+CREATE_TYPE = {"generic": "article"}
+
+
 def create_type(template: str) -> str:
     """The value `PUT /article` wants in templateType.
 
-    It is the entityClass with its first character lowered. That holds for all
-    fourteen entityClass values observed in live responses, MilitaryConflict ->
-    militaryConflict among them, which is the only one where the distinction
-    shows: every other template is a single word and the two spellings coincide.
+    It is the entityClass with its first character lowered. MilitaryConflict ->
+    militaryConflict is the only one where the distinction shows: every other
+    template is a single word and the two spellings coincide.
 
-    Confirmed by a create only for militaryConflict. The rest follow the rule,
-    and a create is the only way to confirm one, which is why they are not
-    probed: a successful probe leaves an article behind and this tool never
-    issues DELETE.
+    Confirmed by a create on all twenty-five templates that accept one, against
+    a probe article per template. Only `generic` is refused, and it is mapped
+    above.
     """
-    name = _editor_names().get(template.lower(), template)
+    name = template.lower()
+    if name in CREATE_TYPE:
+        return CREATE_TYPE[name]
+    name = _editor_names().get(name, template)
     return name[0].lower() + name[1:]
 
 

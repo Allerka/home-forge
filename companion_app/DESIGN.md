@@ -541,6 +541,33 @@ had been calling **Past Rabks** and explaining away as World Anvil's own typo.
 No article has ever carried either, and the editor shows one free-text Titles
 field where the two used to be.
 
+### The thirteen templates with no article, settled by probe
+
+A blank private article was created for each and read back, then its editor
+page was read the same way as the rest. That closes three questions at once.
+
+**The create value.** Every one was accepted under its own name except
+`generic`: `PUT /article` answers 422, "Invalid templateType given, 'generic'",
+and the world's own Generic article reports `templateType: article`.
+`CREATE_TYPE` maps it and `create_type()` is now confirmed by a create for
+every template rather than derived for most of them.
+
+**The fields.** 39 labels corrected, 42 fields added that the reference did not
+list at all — most of the Plot template's structure among them, Exposition
+through Resolution — and 14 more marked absent.
+
+**What a blank article proves and what it does not.** It returns every scalar
+field, empty, and leaves out every empty link field, so the API alone still
+cannot tell an absent field from an unused one. The editor page is what settles
+that, and a probe gives one.
+
+26 of the added fields carry "from the editor; input kind not captured": the
+page gave a label and a key, not the widget. They are in the reference and not
+offered, the same as the absent ones, until an article of that template shows
+what the field takes.
+
+The probes are titled "ZZ Schema Probe <template>" and are private drafts.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the
