@@ -728,15 +728,20 @@ def sidebar_choices_offered() -> None:
     check("a template with no panel composes nothing", not homeless,
           ", ".join(homeless[:4]))
 
-    # A composed label belongs to a kind of article. Offering Population on a
-    # Person is a drop-down saying something untrue about the template.
+    # A composed label belongs to a kind of article, and which kind is read from
+    # what the corpus already carries. A Person is not offered Population; it is
+    # offered Personality Type, because a Person article has one.
     person = {r["label"]: r for r in wa_sidebar.field_choices("person")}
-    check("a person is not offered a nation's rows",
-          not any(r["offered"] for r in person.values() if r["composed"]),
-          ", ".join(r["label"] for r in person.values()
-                    if r["composed"] and r["offered"]))
+    nations_only = [r["label"] for r in person.values()
+                    if r["composed"] and r["offered"]
+                    and r["label"] in ("Population", "Symbol", "Religious makeup",
+                                       "Local currency")]
+    check("a person is not offered a nation's rows", not nations_only,
+          ", ".join(nations_only))
     check("but a row already using one is still recognised",
           person["Population"]["composed"] and not person["Population"]["offered"])
+    check("a person is offered the rows a person carries",
+          person["Personality Type"]["offered"] and person["Favorite Color(s)"]["offered"])
     check("an organization is offered the rows its articles carry",
           all(rows[label]["offered"] for label in
               ("Population", "Symbol", "Religious makeup")),

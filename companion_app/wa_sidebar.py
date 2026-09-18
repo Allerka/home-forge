@@ -376,7 +376,8 @@ def sidebar_rows(canon_path: pathlib.Path) -> list[tuple[str, str]]:
 # Government System, Language to Official Languages, a ruler to Leader — is left
 # reported rather than swept into a text block, because hiding it there would
 # make it look handled while the real field stayed empty.
-PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency")
+PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency",
+                "Personality Type", "Favorite Color(s)")
 
 # World Anvil's own line break. Southmere's hand-written panel ends with one,
 # which is how the editor represents a new line in these blocks.

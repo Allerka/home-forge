@@ -16,9 +16,11 @@ type Options = {
 export default function Frontmatter({
   detail,
   onSaved,
+  onDirty,
 }: {
   detail: Detail;
   onSaved: (next: Detail) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -62,6 +64,12 @@ export default function Frontmatter({
   const current = { ...detail.frontmatter, ...(draft ?? {}) };
   const showNations = askedForNations || Boolean(current.nations);
   const dirty = draft !== null && Object.keys(draft).length > 0;
+
+  // Unsaved values live here rather than in the page above, which is what has
+  // to know before it lets the article be left.
+  useEffect(() => {
+    onDirty?.(dirty);
+  }, [dirty, onDirty]);
 
   function edit(key: string, value: string) {
     setDraft({ ...(draft ?? {}), [key]: value });

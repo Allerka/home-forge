@@ -252,6 +252,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
+  // The Vital Statistics rows and the frontmatter keep their own drafts, so
+  // each says when it holds unsaved work. Without it, leaving an article took
+  // an unsaved row with it and said nothing.
+  const [panelDirty, setPanelDirty] = useState({ sidebar: false, frontmatter: false });
 
   // The address bar holds which screen is open. Back, forward, reload and a
   // pasted link all land where they say they will.
@@ -285,11 +289,16 @@ export default function App() {
   useEffect(() => {
     if (!slug) return;
     setEdits({});
+    setPanelDirty({ sidebar: false, frontmatter: false });
     setDetail(null);
     getEntity(slug).then(setDetail).catch((e) => setError(String(e)));
   }, [slug]);
 
-  const dirtyFields = Object.keys(edits);
+  const dirtyFields = [
+    ...Object.keys(edits),
+    ...(panelDirty.sidebar ? ["Vital Statistics"] : []),
+    ...(panelDirty.frontmatter ? ["frontmatter"] : []),
+  ];
   unsaved.current = { fields: dirtyFields, title: detail?.entity.title ?? slug ?? "" };
 
   // Switching entity replaces what is on screen, so unsaved text would go with
@@ -459,13 +468,27 @@ export default function App() {
                 }}
               />
 
-              <Frontmatter detail={detail} onSaved={setDetail} />
+              {/* Keyed by article: each panel holds its own draft, and without
+                  this the draft would follow you to the next one. */}
+              <Frontmatter
+                key={detail.entity.slug}
+                detail={detail}
+                onSaved={setDetail}
+                onDirty={(d) =>
+                  setPanelDirty((was) =>
+                    was.frontmatter === d ? was : { ...was, frontmatter: d })
+                }
+              />
 
               <Sidebar
+                key={detail.entity.slug}
                 slug={detail.entity.slug}
                 template={detail.entity.template}
                 rows={detail.sidebar}
                 onSaved={setDetail}
+                onDirty={(d) =>
+                  setPanelDirty((was) => (was.sidebar === d ? was : { ...was, sidebar: d }))
+                }
               />
 
               {fields.map((f) => (

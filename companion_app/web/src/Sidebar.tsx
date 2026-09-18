@@ -14,13 +14,21 @@ export default function Sidebar({
   template,
   rows,
   onSaved,
+  onDirty,
 }: {
   slug: string;
   template: string;
   rows: Row[];
   onSaved: (detail: Detail) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Row[] | null>(null);
+
+  // Unsaved rows live here, not in the page above, so say when there are some.
+  // Without this, leaving the article took them with it and said nothing.
+  useEffect(() => {
+    onDirty?.(draft !== null);
+  }, [draft, onDirty]);
   const [busy, setBusy] = useState(false);
   const [labels, setLabels] = useState<SidebarLabel[]>([]);
   const current = draft ?? rows;
