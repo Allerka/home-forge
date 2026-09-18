@@ -411,6 +411,25 @@ refused with "Tried to update association from owned side".
 publish. `title` belongs to renaming, `icon` is a picker, and `seeded` is
 Storyteller Seeds and author-only, so those three are never written.
 
+**All four open-ended blocks are on every template.** Sidebar Top, Sidebar
+Panel Top, Sidebar Panel Bottom and Sidebar Bottom: the editor shows them
+together under Sidebar Sections, and every article returns all four keys
+whatever its template. The capture caught them unevenly — Sidebar Top on two
+templates of twenty-six, Sidebar Bottom on two — so the registry completes them
+rather than trusting the tables.
+
+**Where the composed rows go depends on the template.** A nation's are the
+sidebar's headline facts and sit in Sidebar Panel Top, above the fields. A
+character's are incidental — a personality type, a favourite colour — and sit
+in Sidebar Bottom, under them. Moving them means clearing the block they came
+from in the same push, or the same rows read twice.
+
+**They are separated by a blank line.** Measured on a rendered article: World
+Anvil's own sidebar entries sit 10px apart, a single `[br]` gives 0 and runs
+them together, `[br][br]` gives 26, and a blank line gives 18. None of them is
+10 — that comes from CSS on World Anvil's own markup, which a free-text block
+cannot reach — and 18 is the closest of the three.
+
 **`sidepanelcontenttop` is the open-ended block a row with no field goes into.**
 It exists on 24 of the 26 templates, Settlement included. Rows are composed into
 it as `[b]Label:[/b] value` lines joined by `[br]`, which is the shape the author

@@ -379,9 +379,11 @@ def sidebar_rows(canon_path: pathlib.Path) -> list[tuple[str, str]]:
 PANEL_LABELS = ("Population", "Symbol", "Religious makeup", "Local currency",
                 "Personality Type", "Favorite Color(s)")
 
-# World Anvil's own line break. Southmere's hand-written panel ends with one,
-# which is how the editor represents a new line in these blocks.
-PANEL_BREAK = "[br]"
+# World Anvil's own line break, twice, so a blank line sits between rows. One
+# of them runs the rows together, where every field the sidebar renders itself
+# is given a gap, and the block sits among those fields.
+PANEL_BREAK = "\n\n"
+PANEL_BREAKS = ("\n\n", "[br][br]", "[br]")
 
 
 REPO = HERE.parent
@@ -452,7 +454,13 @@ def panel_is_composed(text: str) -> bool:
     is never overwritten: the author put something there this tool cannot
     reproduce, and composing over it would throw it away.
     """
-    stripped = (text or "").replace(PANEL_BREAK, "\n").strip()
+    stripped = text or ""
+    for mark in PANEL_BREAKS:
+        stripped = stripped.replace(mark, "\n")
+    # An empty alignment wrapper is what the editor leaves in a block nobody
+    # has typed in. Alex Girard's Sidebar Bottom gained one from a visit, and
+    # counting that as somebody's work would block the rows for good.
+    stripped = re.sub(r"\[(\w+)\]\s*\[/\1\]", "", stripped).strip()
     if not stripped:
         return True
     return all(re.match(r"^\[b\][^\[]+:\[/b\]\s*\S", line.strip())
@@ -530,7 +538,8 @@ def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
     panel_text, composed = compose_panel(sidebar_rows(canon_path), template)
     panel = None
     if composed and field and not written:
-        panel = {"key": wa_templates.PANEL_KEY, "text": panel_text, "rows": composed}
+        panel = {"key": wa_templates.panel_key(template), "text": panel_text,
+                 "rows": composed, "label": field.label}
     else:
         composed = []
     unknown = [u for u in unknown if u not in composed]
@@ -603,7 +612,7 @@ def field_choices(template: str) -> list[dict]:
     # has no Population, and a drop-down that says otherwise is wrong.
     in_use = _panel_labels_in_use().get(template.lower(), frozenset())
     for index, label in enumerate(composed_labels(template)):
-        out.append({"label": label, "key": wa_templates.PANEL_KEY, "kind": "text",
+        out.append({"label": label, "key": wa_templates.panel_key(template), "kind": "text",
                     "multi": False, "options": [], "closed": False,
                     "composed": True, "offered": label in in_use,
                     "order": 2000 + index})

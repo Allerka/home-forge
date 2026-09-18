@@ -215,7 +215,7 @@ def _block_hint(spec, value: str, template: str, path: pathlib.Path) -> str:
     """
     import wa_sidebar
 
-    if spec.key != wa_templates.PANEL_KEY:
+    if spec.key != wa_templates.panel_key(template):
         where = ("above" if spec.key in ("sidebarcontent", "sidepanelcontenttop")
                  else "below")
         return (f"Free text {where} the sidebar's own fields. "

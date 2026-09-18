@@ -199,14 +199,19 @@ def _parse() -> dict[str, list[Field]]:
     return out
 
 
-# Fields the live site carries that TEMPLATES.md does not list. Not guesses:
-# every Species article in the world stores an image in Sidebar Top — Bramblehorn,
-# Zombie and Basilisk each have one — and the capture simply missed the field.
-# World Anvil's own `article` template uses it the same way, but that template
-# is not in the registry and none of its articles are corpus content.
-MISSING_FROM_CAPTURE = {
-    "species": [Field("Sidebar Top", "sidebarcontent", "sidebar", "textarea")],
-}
+# Every template has all four open-ended sidebar blocks. The editor shows them
+# together under Sidebar Sections, and every article in the world returns all
+# four keys whatever its template. The capture caught them unevenly — Sidebar
+# Top is in two templates of twenty-six and Sidebar Bottom in two — so they are
+# completed here rather than trusted to the tables.
+ALL_OPEN_BLOCKS = (
+    ("Sidebar Top", "sidebarcontent"),
+    ("Sidebar Panel Top", "sidepanelcontenttop"),
+    ("Sidebar Panel Bottom", "sidepanelcontent"),
+    ("Sidebar Bottom", "sidebarcontentbottom"),
+)
+
+MISSING_FROM_CAPTURE: dict[str, list[Field]] = {}
 
 
 def _complete(template: str, fields: list[Field]) -> list[Field]:
@@ -214,6 +219,9 @@ def _complete(template: str, fields: list[Field]) -> list[Field]:
     keys = {f.key for f in fields}
     fields = fields + [f for f in MISSING_FROM_CAPTURE.get(template, [])
                        if f.key not in keys]
+    keys = {f.key for f in fields}
+    fields = fields + [Field(label, key, "sidebar", "textarea")
+                       for label, key in ALL_OPEN_BLOCKS if key not in keys]
     keys = {f.key for f in fields}
     body = [f for f in fields if f.section == "body"]
     rest = [f for f in fields if f.section != "body"]
@@ -320,10 +328,20 @@ HEADER_NOT_PUBLISHED = frozenset({"title", "icon", "seeded"})
 # already put Eastmarch's and Southmere's Symbol by hand.
 PANEL_KEY = "sidepanelcontenttop"
 
+# Where a template's composed rows go, where it is not the panel at the top.
+# A character's are incidental — a personality type, a favourite colour — and
+# read better under the fields than above them.
+PANEL_KEY_BY_TEMPLATE = {"person": "sidebarcontentbottom"}
+
+
+def panel_key(template: str) -> str:
+    return PANEL_KEY_BY_TEMPLATE.get(template.lower(), PANEL_KEY)
+
 
 def panel_field(template: str) -> Field | None:
-    """The open-ended sidebar block, where the template has one."""
-    return next((f for f in fields(template, "sidebar") if f.key == PANEL_KEY), None)
+    """The open-ended sidebar block this template's composed rows go into."""
+    key = panel_key(template)
+    return next((f for f in fields(template, "sidebar") if f.key == key), None)
 
 
 def publishable_header(template: str) -> dict[str, str]:

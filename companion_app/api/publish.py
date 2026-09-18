@@ -88,6 +88,15 @@ def status(slug: str) -> dict:
         # hand. It is never overwritten, because what is there cannot be
         # rebuilt from the rows.
         panel["safe"] = push.panel_is_composed(was)
+        # Where the rows used to go. A character's moved from the panel at the
+        # top to the block at the bottom, and the copy left behind would read
+        # as a second set of the same rows.
+        import wa_templates
+        panel["clear"] = [
+            key for key in wa_templates.OPEN_BLOCK_KEYS
+            if key != panel["key"] and (live.get(key) or "").strip()
+            and push.panel_is_composed(live.get(key) or "")
+        ]
     for row in links:
         live_value = live.get(row["key"])
         if row.get("multi"):
@@ -146,7 +155,8 @@ def push(slug: str, commit: bool = True) -> dict:
     moving = [row for row in plan["sidebarLinks"] if row.get("differs")]
     panel = plan["sidebarPanel"]
     writing_panel = bool(panel and panel["differs"] and panel["safe"])
-    if not plan["changed"] and not moving and not writing_panel:
+    stale = (panel or {}).get("clear") or []
+    if not plan["changed"] and not moving and not writing_panel and not stale:
         # Nothing to send, and the read that established it just confirmed the
         # site holds what the file holds. Record it, or an edit that lands on
         # something the site already had leaves the entity marked as changed
@@ -169,6 +179,9 @@ def push(slug: str, commit: bool = True) -> dict:
     })
     if writing_panel:
         payload[panel["key"]] = panel["text"]
+    # Emptied, not left: the rows they hold are about to appear elsewhere.
+    for key in stale:
+        payload[key] = ""
 
     try:
         module.patch(plan["wa_id"], payload)
