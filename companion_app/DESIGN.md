@@ -609,6 +609,26 @@ nothing has to be proxied.
 World Anvil gives every article a default cover with id `-1` and no file behind
 it. That is not a picture and is not shown.
 
+**Uploading one does not work.** `OPTIONS /image` answers `Allow: GET, PUT,
+PATCH, DELETE`, and `PUT /image` does create a record: the required fields are
+`world`, `filename`, `state`, `isFeatured` and `data`, each one learned from
+the 422 that names it. What none of them does is carry the picture. Three
+shapes were tried and all three produced a record with `size: 0`, no extension
+and a CDN url serving nothing:
+
+- `data` as raw base64
+- `data` as a `data:image/png;base64,` URI
+- multipart/form-data, which the endpoint does not parse at all — it answers
+  "missing required field 'filename'" while the field is in the form
+
+`PATCH /image` cannot repair one afterwards: `filename` and `size` come back as
+"Tried to update forbidden fields", so the bytes have to arrive with the create
+or not at all. `pywaclient`, the reference client, has a `get_binary` for
+images and no upload at all, which fits.
+
+So images are read-only here, and that is the API's doing rather than a gap in
+this tool. Uploading stays a thing to do in the editor.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the
