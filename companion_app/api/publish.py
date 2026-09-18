@@ -252,6 +252,45 @@ def commit_for(slug: str, pushed: list[str]) -> dict:
     return commit_paths(REPO, [folder, MANIFEST], f"Publish {title}", body)
 
 
+def images(slug: str) -> dict:
+    """The pictures this article carries, with a url a browser can load.
+
+    The article cache says which image each field holds, offline. Turning an id
+    into a url is a credentialed call, cached after the first time, so an
+    article opened twice asks World Anvil once. Without credentials the ids
+    already resolved still come back and the rest are simply absent.
+    """
+    import wa_images
+
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        return {"slug": slug, "images": []}
+
+    found = wa_images.referenced(entity.wa_id, entity.template)
+    fetch = None
+    try:
+        module = _push_module()
+
+        def fetch(image_id: int) -> dict:  # noqa: F811
+            import requests
+            answer = requests.get(module.BASE + "/image",
+                                  params={"id": image_id, "granularity": 0},
+                                  headers=module.HEADERS, timeout=30)
+            answer.raise_for_status()
+            return answer.json()
+    except PublishError:
+        pass
+
+    records = wa_images.resolve([f["id"] for f in found], fetch)
+    out = []
+    for field in found:
+        record = records.get(str(field["id"]))
+        if record and record.get("url"):
+            out.append({**field, **record})
+    return {"slug": slug, "images": out}
+
+
 def record(slug: str) -> None:
     """Fold this entity's current state into the manifest."""
     import wa_manifest

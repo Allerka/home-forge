@@ -114,6 +114,22 @@ export type Commit = {
   reason?: string;
 };
 
+export type ArticleImage = {
+  key: string;
+  label: string;
+  id: number;
+  title: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+};
+
+export function entityImages(slug: string) {
+  return json<{ slug: string; images: ArticleImage[] }>(
+    `/api/entities/${slug}/images`,
+  );
+}
+
 export function publishStatus(slug: string) {
   return json<PublishStatus>(`/api/entities/${slug}/publish`);
 }

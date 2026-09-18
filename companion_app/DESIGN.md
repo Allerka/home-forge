@@ -593,6 +593,22 @@ Nothing was captured for the thirteen templates with no article: the probes
 were deleted, and a prompt needs an editor page. Writing the first article of
 one of those types is what would settle it, the same as the fields were.
 
+### Images
+
+An image is not in a canon file. It is uploaded in the editor and the article
+keeps a reference to it, so it is the one part of an article this tool shows
+without being able to edit. 81 articles carry a portrait and six a flag.
+
+Three facts make displaying one cheap. The cached article names the image by
+numeric id, offline. `GET /image?id=` turns that into a record carrying a url,
+and the answer is kept in `schemas/_images.json` so an article opened twice
+asks once. The uploads url is served **without authentication** — checked
+against a portrait in this private world — so the browser loads it directly and
+nothing has to be proxied.
+
+World Anvil gives every article a default cover with id `-1` and no file behind
+it. That is not a picture and is not shown.
+
 ## 13. Closed
 
 - **The chronology is in the editor**, parsed from the markdown that owns the

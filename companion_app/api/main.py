@@ -270,6 +270,15 @@ def save_sidebar(slug: str, body: SidebarRequest) -> dict:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
 
 
+@app.get("/api/entities/{slug}/images")
+def entity_images(slug: str) -> dict:
+    """The article's pictures. Reads World Anvil once per image, then caches."""
+    try:
+        return publish.images(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+
+
 @app.get("/api/entities/{slug}/publish")
 def publish_status(slug: str) -> dict:
     """What a push would send. Reads the live article; writes nothing."""

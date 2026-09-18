@@ -33,6 +33,7 @@ companion_app/schemas/*
 !companion_app/schemas/_choices.json
 !companion_app/schemas/_types.json
 !companion_app/schemas/_hints.json
+!companion_app/schemas/_images.json
 __pycache__/
 *.pyc
 companion_app/chronology-state.json

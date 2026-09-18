@@ -3,7 +3,8 @@ import Todo from "./Todo";
 import Chronology from "./Chronology";
 import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
-import { getEntity, listEntities, previewField, saveEntity } from "./api";
+import { entityImages, getEntity, listEntities, previewField, saveEntity } from "./api";
+import type { ArticleImage } from "./api";
 import { useRoute } from "./route";
 import { useStored } from "./prefs";
 import Publish from "./Publish";
@@ -231,6 +232,51 @@ function FieldEditor({
           {bbcode || "(empty)"}
         </pre>
       )}
+    </section>
+  );
+}
+
+/**
+ * The pictures World Anvil holds for this article.
+ *
+ * They are not in the canon file — an image is uploaded in the editor and the
+ * article keeps a reference — so this is the one part of an article the app can
+ * only show, not edit. The uploads URL needs no authentication, so the browser
+ * loads it directly.
+ */
+function ArticleImages({ slug }: { slug: string }) {
+  const [images, setImages] = useState<ArticleImage[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    setImages([]);
+    entityImages(slug)
+      .then((r) => live && setImages(r.images))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  if (images.length === 0) return null;
+
+  return (
+    <section className="flex flex-wrap gap-4 border-b border-slate-200 bg-slate-50 px-6 py-3">
+      {images.map((image) => (
+        <figure key={image.id} className="w-40">
+          <a href={image.url} target="_blank" rel="noreferrer">
+            <img
+              src={image.url}
+              alt={image.title || image.label}
+              className="h-28 w-40 rounded border border-slate-300 bg-white object-contain"
+            />
+          </a>
+          <figcaption className="mt-1 truncate text-[11px] text-slate-500" title={image.title}>
+            {image.label}
+            {image.width ? ` · ${image.width}×${image.height}` : ""}
+          </figcaption>
+        </figure>
+      ))}
     </section>
   );
 }
@@ -470,6 +516,8 @@ export default function App() {
 
               {/* Keyed by article: each panel holds its own draft, and without
                   this the draft would follow you to the next one. */}
+              <ArticleImages slug={detail.entity.slug} />
+
               <Frontmatter
                 key={detail.entity.slug}
                 detail={detail}

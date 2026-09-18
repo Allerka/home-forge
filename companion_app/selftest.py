@@ -677,6 +677,39 @@ def every_row_names_something() -> None:
           "; ".join(stranded[:6]))
 
 
+def article_images_resolve() -> None:
+    """The pictures an article carries, without asking World Anvil for them."""
+    print("\narticle images")
+    import wa_images
+    from api import entities
+
+    elias = entities.summarise(entities.find("elias-i"))
+    found = wa_images.referenced(elias.wa_id, elias.template)
+    check("a portrait is found on the article",
+          [f["key"] for f in found] == ["portrait"], str([f["key"] for f in found]))
+
+    norland = entities.summarise(entities.find("norland"))
+    check("and a flag on a nation",
+          "flag" in {f["key"] for f in wa_images.referenced(norland.wa_id, norland.template)})
+
+    # World Anvil gives every article a default cover with a negative id and no
+    # file behind it. Showing a frame for one is worse than showing nothing.
+    stub = entities.summarise(entities.find("rivermouther"))
+    check("the default cover is not counted as a picture",
+          not wa_images.referenced(stub.wa_id, stub.template),
+          str(wa_images.referenced(stub.wa_id, stub.template)))
+
+    # Resolving reads the cache. Without a fetch it returns what it holds and
+    # asks for nothing, which is what keeps the editor working with no key set.
+    ids = [f["id"] for f in found]
+    known = wa_images.resolve(ids, None)
+    check("a cached image resolves to a url with no credentials",
+          all(known[str(i)]["url"].startswith("https://") for i in ids if str(i) in known),
+          str(list(known)))
+    check("an image nobody has fetched is simply absent",
+          wa_images.resolve([-99], None) == {})
+
+
 def the_editor_prompts_are_carried() -> None:
     """World Anvil's own prompt under each field, read off the editor page."""
     print("\nfield prompts")
@@ -1221,6 +1254,7 @@ def main() -> int:
     open_blocks_are_editable()
     sidebar_choices_offered()
     the_editor_prompts_are_carried()
+    article_images_resolve()
     every_row_names_something()
     bootstrap_guards_hold()
     manifest_round_trips()
