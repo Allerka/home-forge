@@ -570,7 +570,9 @@ given a label and a key but no kind, and it closed the last eight drop-down
 lists at the same time: condition's type, origin, rarity and cycle, document's
 type and medium, material's type, profession's type. All 19 are complete.
 
-The probes are titled "ZZ Schema Probe <template>" and are private drafts.
+The probes were deleted once they had been read. Nothing in the corpus or the
+cache ever referred to them: they were fetched straight from the API and were
+never bootstrapped into entities, so their removal left nothing behind.
 
 ## 13. Closed
 
