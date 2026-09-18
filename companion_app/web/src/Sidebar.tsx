@@ -56,6 +56,12 @@ export default function Sidebar({
     return known.get(label.trim().toLowerCase());
   }
 
+  /** Where a row belongs on the published article. Anything the template does
+      not know sinks to the bottom, keeping the order it was written in. */
+  function position(label: string, index: number) {
+    return spec(label)?.order ?? 9000 + index;
+  }
+
   function freeText(slot: string, on: boolean) {
     setTyping((was) => {
       const next = new Set(was);
@@ -150,6 +156,20 @@ export default function Sidebar({
         >
           Add row
         </button>
+        <button
+          onClick={() =>
+            setDraft(
+              [...current]
+                .map((row, i) => ({ row, at: position(row.label, i) }))
+                .sort((a, b) => a.at - b.at)
+                .map(({ row }) => row),
+            )
+          }
+          title="Put the rows in the order they appear on World Anvil"
+          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs hover:bg-slate-100"
+        >
+          Sort
+        </button>
         {draft && (
           <>
             <button
@@ -184,7 +204,17 @@ export default function Sidebar({
             <Picker
               slot={`label-${i}`}
               value={row.label}
-              options={labels.filter((l) => l.offered).map((l) => l.label)}
+              options={labels
+                .filter(
+                  (l) =>
+                    l.offered &&
+                    // A field one row already holds is gone from the others. A
+                    // second row on one field publishes nothing extra; it
+                    // overwrites, and which row wins is not worth finding out.
+                    (l.label === row.label ||
+                      !current.some((r, j) => j !== i && r.label === l.label)),
+                )
+                .map((l) => l.label)}
               closed={false}
               placeholder="Label"
               onPick={(next) => edit(i, { label: next })}

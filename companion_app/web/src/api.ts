@@ -397,6 +397,8 @@ export type SidebarLabel = {
   composed: boolean;
   /** Whether to suggest it. A label is listed for recognition either way. */
   offered: boolean;
+  /** Where the value sits on the published article, reading down. */
+  order: number;
 };
 
 export function sidebarChoices(template: string) {

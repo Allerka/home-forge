@@ -748,6 +748,23 @@ def sidebar_choices_offered() -> None:
           ", ".join(label for label in ("Population", "Symbol", "Religious makeup")
                     if not rows[label]["offered"]))
 
+    # The editor sorts rows by where the value lands on the published article,
+    # reading down: the header's naming fields, then the composed panel, then
+    # the template's own short fields in editor order.
+    ordered = sorted((r for r in wa_sidebar.field_choices("person") if r["offered"]),
+                     key=lambda r: r["order"])
+    labels = [r["label"] for r in ordered]
+    check("the naming fields lead the order", labels[0] == "Honorific / Title", labels[0])
+    check("the composed rows follow them",
+          labels[labels.index("Personality Type") - 1] == "Nickname / Alias",
+          ", ".join(labels[:9]))
+    check("then the template's own fields, in editor order",
+          labels.index("Species") < labels.index("Age")
+          and labels.index("Age") < labels.index("Height"),
+          ", ".join(labels[9:14]))
+    check("every offered label has a place in it",
+          all(isinstance(r["order"], int) for r in ordered))
+
     # A field the editor does not show and the API has never returned. Nothing
     # can reach it, so the drop-down must not suggest it: `pastRanks`, whose
     # label in the reference reads "Past Rabks", is the clearest of the 68.

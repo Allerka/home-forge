@@ -546,6 +546,11 @@ def field_choices(template: str) -> list[dict]:
     for a choicesList field, the types the editor offers for a Type field, and
     the articles of the right class for a link field. Empty means free text.
 
+    `order` is where the value appears on the published article, reading down:
+    the header carries the naming fields, then Sidebar Panel Top holds the
+    composed rows, then the template's own short fields in editor order. It is
+    what the editor's sort button puts the rows into.
+
     Link candidates come from the cached world, so an article written since the
     last fetch will not appear. The label still takes what is typed; resolution
     at push time is what decides whether it names something.
@@ -565,7 +570,8 @@ def field_choices(template: str) -> list[dict]:
             continue
         row = {"label": field.label, "key": field.key, "kind": field.kind,
                "multi": field.is_multi, "options": [], "closed": False,
-               "composed": False, "offered": True}
+               "composed": False, "offered": True,
+               "order": 3000 + len(out)}
 
         if field.kind == "choice":
             entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}
@@ -583,10 +589,12 @@ def field_choices(template: str) -> list[dict]:
                      if cls in accepted for found in rows})
         out.append(row)
 
-    for label, key in wa_templates.publishable_header(template).items():
+    for index, (label, key) in enumerate(
+            wa_templates.publishable_header(template).items()):
         out.append({"label": label, "key": key, "kind": "text",
                     "multi": False, "options": [], "closed": False,
-                    "composed": False, "offered": True})
+                    "composed": False, "offered": True,
+                    "order": 1000 + index})
 
     # Labels with no field of their own that are still published, written into
     # the open-ended panel as a line of their own. Every one is listed, so a row
@@ -594,8 +602,9 @@ def field_choices(template: str) -> list[dict]:
     # only the ones this kind of article actually carries are offered: a Person
     # has no Population, and a drop-down that says otherwise is wrong.
     in_use = _panel_labels_in_use().get(template.lower(), frozenset())
-    for label in composed_labels(template):
+    for index, label in enumerate(composed_labels(template)):
         out.append({"label": label, "key": wa_templates.PANEL_KEY, "kind": "text",
                     "multi": False, "options": [], "closed": False,
-                    "composed": True, "offered": label in in_use})
+                    "composed": True, "offered": label in in_use,
+                    "order": 2000 + index})
     return sorted(out, key=lambda r: r["label"])
