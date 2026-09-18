@@ -1110,6 +1110,29 @@ def what_a_push_would_send() -> None:
           wa_push.normalise("a  b") == "a b"
           and wa_push.normalise("[ul] [li]x[/li] [/ul]") == "[ul][li]x[/li][/ul]")
 
+    # A conflict refuses by default and goes through only when asked. Both
+    # calls are replaced, so this asks World Anvil nothing.
+    from api import publish as publish_module
+    conflicted = {"tracked": True, "wa_id": "none", "changed": [], "sidebarLinks": [],
+                  "sidebarPanel": None,
+                  "conflict": {"cached": "then", "live": "now"}}
+    was = publish_module.status, publish_module.record, publish_module._keep_a_copy
+    try:
+        publish_module.status = lambda slug: conflicted
+        publish_module.record = lambda slug: None
+        publish_module._keep_a_copy = lambda wa_id: "schemas/overwritten/probe.json"
+        try:
+            publish_module.push("eastmarch")
+            check("a conflict refuses a push", False, "it went through")
+        except publish_module.PublishError:
+            check("a conflict refuses a push", True)
+        sent = publish_module.push("eastmarch", commit=False, force=True)
+        check("forcing goes through and keeps a copy",
+              sent["forced"] and sent["keptCopy"].startswith("schemas/overwritten/"),
+              str(sent.get("keptCopy")))
+    finally:
+        publish_module.status, publish_module.record, publish_module._keep_a_copy = was
+
     # A push with nothing to send still folds the file into the manifest. An
     # edit landing on something the site already holds sends nothing, and
     # without this the entity reads as locally changed for good: the push has

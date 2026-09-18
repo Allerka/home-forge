@@ -105,6 +105,10 @@ export type PublishStatus = {
   verified?: boolean;
   /** The commit a successful push made of this entity's own files. */
   commit?: Commit | null;
+  /** Set when the push overwrote an article that had moved on the site. */
+  forced?: boolean;
+  /** Where the overwritten article was saved, relative to the repository. */
+  keptCopy?: string | null;
 };
 
 export type Commit = {
@@ -134,8 +138,11 @@ export function publishStatus(slug: string) {
   return json<PublishStatus>(`/api/entities/${slug}/publish`);
 }
 
-export function publishPush(slug: string) {
-  return json<PublishStatus>(`/api/entities/${slug}/publish`, { method: "POST" });
+export function publishPush(slug: string, force = false) {
+  return json<PublishStatus>(
+    `/api/entities/${slug}/publish${force ? "?force=true" : ""}`,
+    { method: "POST" },
+  );
 }
 
 export function saveSidebar(slug: string, rows: { label: string; value: string }[]) {

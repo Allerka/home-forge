@@ -58,11 +58,22 @@ export default function Publish({
     }
   }
 
-  async function send() {
+  async function send(force = false) {
+    if (
+      force &&
+      !window.confirm(
+        `${title} has changed on World Anvil since this copy was read.\n\n` +
+          "Pushing anyway replaces what is there with the local copy. The live " +
+          "article is saved to companion_app/schemas/overwritten/ first.\n\n" +
+          "Overwrite it?",
+      )
+    ) {
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const result = await publishPush(slug);
+      const result = await publishPush(slug, force);
       setDone(result);
       setPlan(null);
       onPushed();
@@ -138,6 +149,16 @@ export default function Publish({
           <div className="mt-1 font-mono text-[11px]">
             here {plan.conflict.cached} · live {plan.conflict.live}
           </div>
+          {/* Opening an article in the editor is enough to move it, and that
+              alone has cleared a field the API had set, so the conflict is not
+              always somebody's work to protect. */}
+          <button
+            onClick={() => void send(true)}
+            disabled={busy}
+            className="mt-2 rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+          >
+            {busy ? "Pushing…" : "Push anyway, keeping a copy"}
+          </button>
         </div>
       )}
 
@@ -165,7 +186,7 @@ export default function Publish({
                 ))}
               </ul>
               <button
-                onClick={send}
+                onClick={() => void send()}
                 disabled={busy}
                 className="rounded bg-amber-700 px-3 py-1 font-medium text-white disabled:opacity-50"
               >
@@ -281,6 +302,12 @@ export default function Publish({
             <span className="text-red-700">
               {" "}
               {done.failed.length} did not land: {done.failed.join(", ")}
+            </span>
+          )}
+          {done.forced && (
+            <span className="text-amber-700">
+              {" "}
+              Overwrote the live article; it is saved at {done.keptCopy}.
             </span>
           )}
           {done.commit?.committed ? (

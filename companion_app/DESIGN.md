@@ -145,8 +145,17 @@ file never ran. The author had published and the article had not moved.
 2. Hash unchanged since last push → skip.
 3. Hash changed, remote `updateDate` matches the manifest → update (`PATCH`).
 4. Hash changed and remote `updateDate` does not match → **stop and report.**
-   Someone edited that article in the web UI. Never overwrite silently. The
-   operator resolves it by hand and re-runs.
+   Someone opened that article in the web UI. Never overwrite silently.
+
+**Forcing.** The refusal above cannot resolve the case where the local copy is
+the one to keep, and that case is common: opening an article in the editor
+saves it, which moves the timestamp and can change the article — one visit to
+Alex Girard cleared `languages`, a field the API had set, and left a bare
+`[right][/right]` in Sidebar Bottom. So a push can be forced, but only as its
+own act: the interface shows both timestamps, asks, and the live article is
+written whole to `schemas/overwritten/` before anything is sent. That directory
+is the one thing under `schemas/` that is committed and cannot be fetched
+again — the version it holds stops existing the moment the push lands.
 
 **Pull** exists in two forms: a bootstrap that seeds the local tree from the
 world export or the API, and a read-only drift check that compares remote state

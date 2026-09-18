@@ -291,10 +291,14 @@ def publish_status(slug: str) -> dict:
 
 
 @app.post("/api/entities/{slug}/publish")
-def publish_push(slug: str) -> dict:
-    """Send the differing fields to World Anvil."""
+def publish_push(slug: str, force: bool = False) -> dict:
+    """Send the differing fields to World Anvil.
+
+    `force` overwrites an article that has moved on the site since this copy
+    was read. The live article is saved under schemas/overwritten/ first.
+    """
     try:
-        return publish.push(slug)
+        return publish.push(slug, force=force)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
     except publish.PublishError as exc:

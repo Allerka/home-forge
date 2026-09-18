@@ -136,22 +136,30 @@ def status(slug: str) -> dict:
     }
 
 
-def push(slug: str, commit: bool = True) -> dict:
+def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     """Send the differing fields. Refuses while the remote has moved.
 
     A successful push commits the entity's own files and the manifest entry
     recording it, so the history holds what was published without anyone
     having to remember. Pass commit=False to leave the tree alone.
+
+    `force` is for the case the refusal was written for and cannot resolve:
+    the article moved on the site and the local copy is the one to keep.
+    Opening an article in the editor is enough to move it — that alone cleared
+    a field the API had set — so the conflict is not always somebody's work.
+    The live article is written to `schemas/overwritten/` first, whole, because
+    what force throws away is the only copy of it.
     """
     plan = status(slug)
     if not plan["tracked"]:
         raise PublishError(plan["reason"])
-    if plan["conflict"]:
+    if plan["conflict"] and not force:
         raise PublishError(
             "the article changed on World Anvil since it was last read here "
             f"(cached {plan['conflict']['cached']}, live {plan['conflict']['live']}). "
             "Re-read it before pushing."
         )
+    kept = _keep_a_copy(plan["wa_id"]) if plan["conflict"] and force else None
     moving = [row for row in plan["sidebarLinks"] if row.get("differs")]
     panel = plan["sidebarPanel"]
     writing_panel = bool(panel and panel["differs"] and panel["safe"])
@@ -163,6 +171,7 @@ def push(slug: str, commit: bool = True) -> dict:
         # for good: the push has nothing to do, so it never clears the mark.
         record(slug)
         return {**plan, "pushed": [], "verified": True,
+                "forced": bool(kept), "keptCopy": kept,
                 "commit": commit_for(slug, []) if commit else None}
 
     module = _push_module()
@@ -211,7 +220,7 @@ def push(slug: str, commit: bool = True) -> dict:
     # leaves the file and the site disagreeing, and a commit saying otherwise
     # would be the record a person trusts later.
     return {**plan, "pushed": sorted(payload), "failed": failed,
-            "verified": not failed,
+            "verified": not failed, "forced": bool(kept), "keptCopy": kept,
             "commit": commit_for(slug, sorted(payload))
             if commit and not failed else None}
 
@@ -263,6 +272,20 @@ def commit_for(slug: str, pushed: list[str]) -> dict:
     body = ("Fields sent: " + ", ".join(sorted(pushed)) if pushed else
             "Nothing to send; World Anvil already held what the file holds.")
     return commit_paths(REPO, [folder, MANIFEST], f"Publish {title}", body)
+
+
+OVERWRITTEN = APP / "schemas" / "overwritten"
+
+
+def _keep_a_copy(wa_id: str) -> str:
+    """Save the live article before a force overwrites it. -> where it went."""
+    module = _push_module()
+    live = module.fetch(wa_id)
+    OVERWRITTEN.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    path = OVERWRITTEN / f"{wa_id}-{stamp}.json"
+    path.write_text(json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path.relative_to(REPO).as_posix()
 
 
 def images(slug: str) -> dict:
