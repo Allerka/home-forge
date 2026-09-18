@@ -330,8 +330,8 @@ PANEL_KEY = "sidepanelcontenttop"
 
 # Where a template's composed rows go, where it is not the panel at the top.
 # A character's are incidental — a personality type, a favourite colour — and
-# read better under the fields than above them.
-PANEL_KEY_BY_TEMPLATE = {"person": "sidebarcontentbottom"}
+# belong under the fields, inside the panel rather than below the whole of it.
+PANEL_KEY_BY_TEMPLATE = {"person": "sidepanelcontent"}
 
 
 def panel_key(template: str) -> str:

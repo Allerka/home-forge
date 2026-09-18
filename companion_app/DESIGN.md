@@ -430,8 +430,11 @@ rather than trusting the tables.
 **Where the composed rows go depends on the template.** A nation's are the
 sidebar's headline facts and sit in Sidebar Panel Top, above the fields. A
 character's are incidental — a personality type, a favourite colour — and sit
-in Sidebar Bottom, under them. Moving them means clearing the block they came
-from in the same push, or the same rows read twice.
+in **Sidebar Panel Bottom**, under the fields and still inside the panel.
+Sidebar Bottom is the block below the whole panel, which is a different place
+and reads as detached from the fields it belongs with. Moving rows between
+blocks means clearing the one they came from in the same push, or the same rows
+read twice.
 
 **They are separated by a blank line.** Measured on a rendered article: World
 Anvil's own sidebar entries sit 10px apart, a single `[br]` gives 0 and runs

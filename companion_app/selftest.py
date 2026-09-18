@@ -818,10 +818,11 @@ def sidebar_choices_offered() -> None:
     check("a composed label names the block it is written into",
           all(r["key"] == wa_templates.panel_key("organization") and not r["options"]
               for r in rows.values() if r["composed"]))
-    # A character's incidental rows go under the fields rather than above them.
-    check("a character's composed rows go to Sidebar Bottom",
-          wa_templates.panel_key("person") == "sidebarcontentbottom"
-          and all(r["key"] == "sidebarcontentbottom"
+    # A character's incidental rows go under the fields and inside the panel.
+    # Sidebar Bottom is below the whole panel, which is somewhere else.
+    check("a character's composed rows go to Sidebar Panel Bottom",
+          wa_templates.panel_key("person") == "sidepanelcontent"
+          and all(r["key"] == "sidepanelcontent"
                   for r in wa_sidebar.field_choices("person") if r["composed"]))
     check("every template knows all four open blocks",
           all(len(wa_templates.open_blocks(t)) == 4 for t in wa_templates.registry()))
