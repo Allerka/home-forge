@@ -867,9 +867,9 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Related Technologies | `technologies` | search → Technology (multi) |
 | Related Professions | `professions` | search → Profession (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
-| element Abbreviation | `elementAbbreviation` |  | from the editor; input kind not captured |
-| element proton number | `elementNumber` |  | from the editor; input kind not captured |
-| element Weight | `elementWeight` |  | from the editor; input kind not captured |
+| element Abbreviation | `elementAbbreviation` | input |
+| element proton number | `elementNumber` | input |
+| element Weight | `elementWeight` | input |
 | Credits | `credits` | textarea |
 
 ---
@@ -903,7 +903,7 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Related Species | `relatedSpecies` | search → Species (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 | Credits | `credits` | textarea |
-| Parent technologies | `parentsTech` |  | from the editor; input kind not captured |
+| Parent technologies | `parentsTech` | search → Technology (multi) |
 
 No Portrait Image on this template.
 
@@ -1418,29 +1418,29 @@ Neutrals/Bystanders (`neutrals`), Competitors (`competitors`), Adversaries (`adv
 | Related Locations | `relatedlocations` | search → Location (multi) |
 | Related Session Reports | `reports` | search → Report (multi) | not on the editor page, never returned by the API |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
-| Sub-Structures (Scenes) | `scenes` |  | from the editor; input kind not captured |
-| Themes | `themes` |  | from the editor; input kind not captured |
-| Exposition | `exposition` |  | from the editor; input kind not captured |
-| Conflict | `conflict` |  | from the editor; input kind not captured |
-| Rising Action | `risingaction` |  | from the editor; input kind not captured |
-| Climax | `climax` |  | from the editor; input kind not captured |
-| Falling Action | `fallingaction` |  | from the editor; input kind not captured |
-| Resolution | `resolution` |  | from the editor; input kind not captured |
+| Sub-Structures (Scenes) | `scenes` | textarea |
+| Themes | `themes` | textarea |
+| Exposition | `exposition` | textarea |
+| Conflict | `conflict` | textarea |
+| Rising Action | `risingaction` | textarea |
+| Climax | `climax` | textarea |
+| Falling Action | `fallingaction` | textarea |
+| Resolution | `resolution` | textarea |
 | Goals | `goals` | textarea |
-| Hooks | `hooks` |  | from the editor; input kind not captured |
-| Stakes | `stakes` |  | from the editor; input kind not captured |
-| Moral Quandaries | `moralquandaries` |  | from the editor; input kind not captured |
-| Cruel Tricks | `crueltricks` |  | from the editor; input kind not captured |
-| Red Herrings | `redherrings` |  | from the editor; input kind not captured |
-| Protagonists | `protagonists` |  | from the editor; input kind not captured |
-| Allies | `allies` |  | from the editor; input kind not captured |
-| Neutrals | `neutrals` |  | from the editor; input kind not captured |
-| Competitors | `competitors` |  | from the editor; input kind not captured |
-| Adversaries | `adversaries` |  | from the editor; input kind not captured |
+| Hooks | `hooks` | textarea |
+| Stakes | `stakes` | textarea |
+| Moral Quandaries | `moralquandaries` | textarea |
+| Cruel Tricks | `crueltricks` | textarea |
+| Red Herrings | `redherrings` | textarea |
+| Protagonists | `protagonists` | textarea |
+| Allies | `allies` | textarea |
+| Neutrals | `neutrals` | textarea |
+| Competitors | `competitors` | textarea |
+| Adversaries | `adversaries` | textarea |
 | Locations | `locations` | search → Location (multi) |
-| Threats | `threats` |  | from the editor; input kind not captured |
-| Encounter | `encounters` |  | from the editor; input kind not captured |
-| Past Events / Histories | `pastevents` |  | from the editor; input kind not captured |
+| Threats | `threats` | textarea |
+| Encounter | `encounters` | textarea |
+| Past Events / Histories | `pastevents` | textarea |
 | Credits | `credits` | textarea |
 
 ---
@@ -1491,5 +1491,5 @@ Full Width Footer, Author Notes, Type.
 | Related plots | `plots` | search → Plot (multi) |
 | Related Characters | `relatedPersons` | search → Person (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
-| Related Campaign Session | `session` |  | from the editor; input kind not captured |
+| Related Campaign Session | `session` | choicesList |
 | Credits | `credits` | textarea |

@@ -114,34 +114,39 @@ def saving_is_lossless() -> None:
     print("\nsaving a field leaves the file as it found it")
     body_fails, sidebar_fails, checked_body, checked_sidebar = [], [], 0, 0
 
+    # Every probe writes to a file someone wrote by hand, so the restore sits in
+    # a finally. A read that failed part way through once left "Probe." in an
+    # article, which is the corpus damage this whole file exists to prevent.
     for path in entities.canon_paths():
         slug = path.parent.name
         before = path.read_bytes()
         detail = entities.detail(slug)
         values = {f["label"]: f["value"] for f in detail["fields"]}
 
-        if any(v.strip() for v in values.values()):
-            checked_body += 1
-            entities.rewrite(slug, values)
-            if path.read_bytes() != before:
-                body_fails.append(slug)
-                path.write_bytes(before)
-            else:
-                label = next(k for k, v in values.items() if v.strip())
-                entities.rewrite(slug, {label: values[label] + "\n\nProbe."})
-                got = next(f for f in entities.detail(slug)["fields"]
-                           if f["label"] == label)["value"]
-                entities.rewrite(slug, {label: values[label]})
-                if not got.endswith("Probe.") or path.read_bytes() != before:
+        try:
+            if any(v.strip() for v in values.values()):
+                checked_body += 1
+                entities.rewrite(slug, values)
+                if path.read_bytes() != before:
                     body_fails.append(slug)
-                    path.write_bytes(before)
+                else:
+                    label = next(k for k, v in values.items() if v.strip())
+                    entities.rewrite(slug, {label: values[label] + "\n\nProbe."})
+                    got = next(f for f in entities.detail(slug)["fields"]
+                               if f["label"] == label)["value"]
+                    entities.rewrite(slug, {label: values[label]})
+                    if not got.endswith("Probe.") or path.read_bytes() != before:
+                        body_fails.append(slug)
 
-        if detail["sidebar"]:
-            checked_sidebar += 1
-            entities.rewrite_sidebar(slug, detail["sidebar"])
+            if detail["sidebar"]:
+                checked_sidebar += 1
+                entities.rewrite_sidebar(slug, detail["sidebar"])
+                if path.read_bytes() != before:
+                    sidebar_fails.append(slug)
+        finally:
             if path.read_bytes() != before:
-                sidebar_fails.append(slug)
                 path.write_bytes(before)
+                entities.rebuild(path.parent)
 
     check(f"body fields, {checked_body} entities", not body_fails,
           ", ".join(body_fails[:5]))
@@ -747,18 +752,23 @@ def sidebar_choices_offered() -> None:
               and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
     check("a field neither the editor nor the API has is not offered", not absent,
           ", ".join(f"{t}.{label}" for t, label in absent[:4]))
-    # 82 the editor does not show and the API never returns, 26 read off a probe
-    # article's editor page without its widget. Both are in the reference for
-    # the record; neither can be offered.
+    # 82 fields the editor does not show and the API never returns. They stay in
+    # the reference for the record and cannot be offered. Nothing is held back
+    # for want of a widget any more: every kind was read from the editor's DOM.
     held = [f.note for t in wa_templates.registry()
             for f in wa_templates.fields(t) if not f.offered]
     check("the reference still records what it cannot offer",
-          len(held) == 108
-          and held.count(wa_templates.ABSENT) == 82
-          and held.count(wa_templates.UNKNOWN_KIND) == 26,
+          len(held) == 82 and held.count(wa_templates.ABSENT) == 82,
           "%d total, %d absent, %d without a kind"
           % (len(held), held.count(wa_templates.ABSENT),
              held.count(wa_templates.UNKNOWN_KIND)))
+
+    # Every drop-down the world can reach, with its whole option list.
+    import json
+    lists = json.loads((HERE / "schemas" / "_choices.json").read_text(encoding="utf-8"))
+    partial = [k for k, v in lists.items() if not v.get("complete")]
+    check("every drop-down list is captured in full", not partial,
+          ", ".join(partial))
 
     # A label that can hold nothing a row could give it: an image, or the far
     # side of a relationship. sidebar_plan reports one as naming nothing, so

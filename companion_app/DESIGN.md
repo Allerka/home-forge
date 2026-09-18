@@ -561,10 +561,14 @@ field, empty, and leaves out every empty link field, so the API alone still
 cannot tell an absent field from an unused one. The editor page is what settles
 that, and a probe gives one.
 
-26 of the added fields carry "from the editor; input kind not captured": the
-page gave a label and a key, not the widget. They are in the reference and not
-offered, the same as the absent ones, until an article of that template shows
-what the field takes.
+**The widget is in the DOM, so no field ever has to be filled in to read it.**
+A `<select>` carries its whole option list. A link field is a
+`div.relation-picker` whose `data-source-entity` names the class it searches
+and whose `data-is-multi` says whether it takes several. A text field is a
+textarea or an input with its type. That settled the 26 fields a probe had
+given a label and a key but no kind, and it closed the last eight drop-down
+lists at the same time: condition's type, origin, rarity and cycle, document's
+type and medium, material's type, profession's type. All 19 are complete.
 
 The probes are titled "ZZ Schema Probe <template>" and are private drafts.
 
