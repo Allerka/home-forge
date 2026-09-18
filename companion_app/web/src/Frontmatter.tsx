@@ -123,7 +123,8 @@ export default function Frontmatter({
 
       {error && <p className="mb-2 text-xs text-red-700">{error}</p>}
 
-      <div className="grid grid-cols-4 gap-x-4 gap-y-2 text-xs">
+      {/* Two columns when the picture beside it leaves no room for four. */}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs xl:grid-cols-4">
         <label>
           <span className="mb-0.5 block text-slate-500">era</span>
           <select
@@ -236,7 +237,7 @@ export default function Frontmatter({
         )}
       </div>
 
-      <dl className="mt-2 grid grid-cols-4 gap-x-4 text-[11px] text-slate-500">
+      <dl className="mt-2 grid grid-cols-2 gap-x-4 text-[11px] text-slate-500 xl:grid-cols-4">
         {readOnly.map(([key, value]) => (
           <div key={key} className="truncate">
             <dt className="inline text-slate-400">{key}: </dt>

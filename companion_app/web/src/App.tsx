@@ -237,47 +237,35 @@ function FieldEditor({
 }
 
 /**
- * The pictures World Anvil holds for this article.
+ * The pictures World Anvil holds for this article, as the frontmatter's last
+ * column.
  *
  * They are not in the canon file — an image is uploaded in the editor and the
  * article keeps a reference — so this is the one part of an article the app can
- * only show, not edit. The uploads URL needs no authentication, so the browser
+ * show and not edit. The uploads URL needs no authentication, so the browser
  * loads it directly.
  */
-function ArticleImages({ slug }: { slug: string }) {
-  const [images, setImages] = useState<ArticleImage[]>([]);
-
-  useEffect(() => {
-    let live = true;
-    setImages([]);
-    entityImages(slug)
-      .then((r) => live && setImages(r.images))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [slug]);
-
-  if (images.length === 0) return null;
-
+function ImageColumn({ images }: { images: ArticleImage[] }) {
   return (
-    <section className="flex flex-wrap gap-4 border-b border-slate-200 bg-slate-50 px-6 py-3">
+    <div className="flex w-44 shrink-0 flex-col gap-2 border-l border-slate-200 bg-slate-50 p-3">
       {images.map((image) => (
-        <figure key={image.id} className="w-40">
-          <a href={image.url} target="_blank" rel="noreferrer">
+        <figure key={image.id} className="min-h-0 flex-1">
+          <a href={image.url} target="_blank" rel="noreferrer" title="Open the full size">
             <img
               src={image.url}
               alt={image.title || image.label}
-              className="h-28 w-40 rounded border border-slate-300 bg-white object-contain"
+              className="max-h-48 w-full rounded border border-slate-300 bg-white object-contain"
             />
           </a>
-          <figcaption className="mt-1 truncate text-[11px] text-slate-500" title={image.title}>
+          <figcaption
+            className="mt-1 truncate text-[11px] text-slate-500"
+            title={`${image.title}${image.width ? ` · ${image.width}×${image.height}` : ""}`}
+          >
             {image.label}
-            {image.width ? ` · ${image.width}×${image.height}` : ""}
           </figcaption>
         </figure>
       ))}
-    </section>
+    </div>
   );
 }
 
@@ -302,6 +290,7 @@ export default function App() {
   // each says when it holds unsaved work. Without it, leaving an article took
   // an unsaved row with it and said nothing.
   const [panelDirty, setPanelDirty] = useState({ sidebar: false, frontmatter: false });
+  const [images, setImages] = useState<ArticleImage[]>([]);
 
   // The address bar holds which screen is open. Back, forward, reload and a
   // pasted link all land where they say they will.
@@ -331,6 +320,18 @@ export default function App() {
       .then((r) => setEntities(r.entities))
       .catch((e) => setError(String(e)));
   }, []);
+
+  useEffect(() => {
+    if (!slug) return;
+    let live = true;
+    setImages([]);
+    entityImages(slug)
+      .then((r) => live && setImages(r.images))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [slug]);
 
   useEffect(() => {
     if (!slug) return;
@@ -516,17 +517,23 @@ export default function App() {
 
               {/* Keyed by article: each panel holds its own draft, and without
                   this the draft would follow you to the next one. */}
-              <ArticleImages slug={detail.entity.slug} />
-
-              <Frontmatter
-                key={detail.entity.slug}
-                detail={detail}
-                onSaved={setDetail}
-                onDirty={(d) =>
-                  setPanelDirty((was) =>
-                    was.frontmatter === d ? was : { ...was, frontmatter: d })
-                }
-              />
+              {/* The picture sits beside the frontmatter rather than above
+                  it: a thumbnail on its own line is too small to read and
+                  costs a whole row of height. */}
+              <div className="flex items-stretch">
+                <div className="min-w-0 flex-1">
+                  <Frontmatter
+                    key={detail.entity.slug}
+                    detail={detail}
+                    onSaved={setDetail}
+                    onDirty={(d) =>
+                      setPanelDirty((was) =>
+                        was.frontmatter === d ? was : { ...was, frontmatter: d })
+                    }
+                  />
+                </div>
+                {images.length > 0 && <ImageColumn images={images} />}
+              </div>
 
               <Sidebar
                 key={detail.entity.slug}
