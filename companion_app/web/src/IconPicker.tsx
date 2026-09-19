@@ -67,8 +67,8 @@ export default function IconPicker({
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return icons.slice(0, 120);
-    return icons.filter((i) => i.name.includes(needle)).slice(0, 240);
+    if (!needle) return icons.slice(0, 96);
+    return icons.filter((i) => i.name.includes(needle)).slice(0, 180);
   }, [icons, query]);
 
   async function send() {
@@ -108,9 +108,9 @@ export default function IconPicker({
         className="flex w-full items-center gap-2 rounded border border-slate-300 bg-white px-1.5 py-1 text-left"
       >
         {value ? (
-          <i className={`${preview} w-4 text-center text-slate-700`} aria-hidden />
+          <i className={`${preview} w-5 text-center text-base text-slate-700`} aria-hidden />
         ) : (
-          <span className="w-4 text-center text-slate-300">·</span>
+          <span className="w-5 text-center text-slate-300">·</span>
         )}
         <span className="flex-1 truncate font-mono text-[11px] text-slate-600">
           {value || "none"}
@@ -118,7 +118,7 @@ export default function IconPicker({
       </button>
 
       {open && (
-        <div className="absolute z-20 mt-1 w-80 rounded border border-slate-300 bg-white p-2 shadow-lg">
+        <div className="absolute z-20 mt-1 w-[26rem] rounded border border-slate-300 bg-white p-2 shadow-lg">
           <div className="mb-2 flex gap-2">
             <input
               autoFocus
@@ -137,7 +137,8 @@ export default function IconPicker({
               Clear
             </button>
           </div>
-          <div className="grid max-h-64 grid-cols-8 gap-1 overflow-y-auto">
+          {/* Big enough to tell a castle from a keep without leaning in. */}
+          <div className="grid max-h-80 grid-cols-6 gap-1 overflow-y-auto">
             {shown.map((icon) => (
               <button
                 key={icon.cls}
@@ -146,15 +147,18 @@ export default function IconPicker({
                   onChange(icon.cls);
                   setOpen(false);
                 }}
-                className={`flex h-8 items-center justify-center rounded hover:bg-slate-100 ${
+                className={`flex h-14 flex-col items-center justify-center gap-0.5 rounded hover:bg-slate-100 ${
                   icon.cls === value ? "bg-slate-800 text-white hover:bg-slate-800" : ""
                 }`}
               >
-                <i className={icon.cls} aria-hidden />
+                <i className={`${icon.cls} text-2xl leading-none`} aria-hidden />
+                <span className="w-full truncate px-0.5 text-[9px] leading-none opacity-60">
+                  {icon.name}
+                </span>
               </button>
             ))}
             {shown.length === 0 && (
-              <p className="col-span-8 p-2 text-xs text-slate-500">
+              <p className="col-span-6 p-2 text-xs text-slate-500">
                 Nothing matches that.
               </p>
             )}

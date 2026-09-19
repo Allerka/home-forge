@@ -725,7 +725,14 @@ def the_icon_sets_are_vendored() -> None:
           "%d icons" % len(listed))
     sets = {i["set"] for i in listed}
     check("Font Awesome and RPG Awesome are both there",
-          sets == {"Font Awesome", "RPG Awesome"}, ", ".join(sorted(sets)))
+          sets == {"Font Awesome", "Font Awesome Brands", "RPG Awesome"},
+          ", ".join(sorted(sets)))
+    # A brand icon lives in its own font and renders as an empty square under
+    # fa-solid, which is how they all looked at first.
+    brands = [i for i in listed if i["set"].endswith("Brands")]
+    check("a brand icon asks for the brands font",
+          brands and all(i["cls"].startswith("fa-brands ") for i in brands),
+          "%d brands" % len(brands))
 
     # Vendored rather than fetched: the editor has to work with nothing running
     # but the two local processes.
