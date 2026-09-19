@@ -645,6 +645,12 @@ and RPG Awesome 0.2.0, with their webfonts and a generated `icons.json` of
 2,488 names. Nothing is fetched from a CDN at runtime, so the editor works with
 only the two local processes.
 
+World Anvil's own Icon field is a free-text box with `maxlength="50"` and a
+hint pointing at Font Awesome and RPG Awesome. There is no picker on the site
+and no curated set behind it: the article editor and the category editor both
+take whatever class is typed. So the list here is wider than anything World
+Anvil offers to choose from, and every name in it is one the site accepts.
+
 World Anvil runs **Font Awesome Pro**, which the free set does not cover. A
 Pro-only icon shows in the picker as a blank square and renders properly on the
 site. Some stored values also carry no style — `fa-building-columns` rather

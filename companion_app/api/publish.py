@@ -421,6 +421,12 @@ def resolve_category(name: str) -> dict:
 # the same button expects it to go.
 METADATA_KEYS = ("wa_icon", "wa_category")
 
+# What World Anvil's own Icon field accepts: a free-text box, `maxlength="50"`,
+# on both the article editor and the category editor. There is no picker on the
+# site and no curated set behind it — the hint points at Font Awesome and RPG
+# Awesome and leaves the class to the author.
+ICON_MAX = 50
+
 
 def _metadata_plan(path, live: dict) -> list[dict]:
     """Which article properties the file and the site disagree about.
@@ -430,7 +436,9 @@ def _metadata_plan(path, live: dict) -> list[dict]:
     front = entities._frontmatter(path.read_text(encoding="utf-8"))
     out = []
 
-    icon = (front.get("wa_icon") or "").strip()
+    # The editor's own field is `maxlength="50"`, so anything longer would be
+    # refused there and is refused here rather than sent.
+    icon = (front.get("wa_icon") or "").strip()[:ICON_MAX]
     if icon != (live.get("icon") or "").strip():
         out.append({"key": "icon", "label": "icon", "local": icon,
                     "live": (live.get("icon") or "").strip(), "payload": icon})
