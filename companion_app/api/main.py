@@ -305,6 +305,28 @@ def publish_push(slug: str, force: bool = False) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/entities/{slug}/icon")
+def icon_status(slug: str) -> dict:
+    """The icon the file asks for against the one the article carries."""
+    try:
+        return publish.icon_status(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/entities/{slug}/icon")
+def icon_push(slug: str) -> dict:
+    """Send the icon the file names to World Anvil."""
+    try:
+        return publish.push_icon(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/entities/{slug}/category")
 def category_status(slug: str) -> dict:
     """Where the file files this article, and where World Anvil has it."""

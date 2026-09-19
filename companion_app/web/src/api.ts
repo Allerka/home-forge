@@ -252,6 +252,37 @@ export function saveFrontmatter(slug: string, values: Record<string, string>) {
   });
 }
 
+export type IconStatus = {
+  slug: string;
+  tracked: boolean;
+  reason?: string;
+  local: string;
+  live?: string;
+  differs?: boolean;
+  moved?: boolean;
+  verified?: boolean;
+};
+
+export function iconStatus(slug: string) {
+  return json<IconStatus>(`/api/entities/${slug}/icon`);
+}
+
+export function pushIcon(slug: string) {
+  return json<IconStatus>(`/api/entities/${slug}/icon`, { method: "POST" });
+}
+
+export type IconChoice = { cls: string; name: string; set: string };
+
+let iconList: Promise<IconChoice[]> | null = null;
+
+/** The vendored icon sets, fetched once and kept for the session. */
+export function listIcons() {
+  if (!iconList) {
+    iconList = fetch("/icons/icons.json").then((r) => r.json() as Promise<IconChoice[]>);
+  }
+  return iconList;
+}
+
 export type CategoryStatus = {
   slug: string;
   tracked: boolean;

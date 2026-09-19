@@ -632,6 +632,26 @@ Nothing was captured for the thirteen templates with no article: the probes
 were deleted, and a prompt needs an editor page. Writing the first article of
 one of those types is what would settle it, the same as the fields were.
 
+### Icons
+
+An article's icon is a class name World Anvil stores as a plain string —
+`fa-building-columns`, `fa-solid fa-person-dress`, `ra ra-castle-flag` —
+written by the editor's picker and settable over the API like any other field.
+It is held in frontmatter as `wa_icon` and pushed the way the category is,
+which keeps it in the corpus rather than only on the site.
+
+The two sets are vendored under `web/public/icons/`: Font Awesome Free 7.3.1
+and RPG Awesome 0.2.0, with their webfonts and a generated `icons.json` of
+2,488 names. Nothing is fetched from a CDN at runtime, so the editor works with
+only the two local processes.
+
+World Anvil runs **Font Awesome Pro**, which the free set does not cover. A
+Pro-only icon shows in the picker as a blank square and renders properly on the
+site. Some stored values also carry no style — `fa-building-columns` rather
+than `fa-solid fa-building-columns` — which Pro resolves and the free set does
+not, so the preview assumes `fa-solid` where no style is named. What gets
+pushed is what the file says, never the assumption.
+
 ### Images
 
 An image is not in a canon file. It is uploaded in the editor and the article

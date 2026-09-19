@@ -714,6 +714,38 @@ def every_row_names_something() -> None:
           "; ".join(stranded[:6]))
 
 
+def the_icon_sets_are_vendored() -> None:
+    """The icon an article carries, and the sets the picker draws from."""
+    print("\narticle icons")
+    import json
+
+    icons = REPO / "companion_app" / "web" / "public" / "icons"
+    listed = json.loads((icons / "icons.json").read_text(encoding="utf-8"))
+    check("both sets are listed", len(listed) > 2000,
+          "%d icons" % len(listed))
+    sets = {i["set"] for i in listed}
+    check("Font Awesome and RPG Awesome are both there",
+          sets == {"Font Awesome", "RPG Awesome"}, ", ".join(sorted(sets)))
+
+    # Vendored rather than fetched: the editor has to work with nothing running
+    # but the two local processes.
+    for name in ("font-awesome.css", "rpg-awesome.css"):
+        css = (icons / name).read_text(encoding="utf-8")
+        check(f"{name} is here and points at local fonts",
+              (icons / name).exists() and "../" not in css)
+    fonts = list((icons / "webfonts").glob("*.woff2")) + list((icons / "fonts").glob("*.woff"))
+    check("the fonts came with them", len(fonts) >= 5, "%d files" % len(fonts))
+
+    # The icon is an ordinary string over the API, so the file holds it and a
+    # push sends it, the same as the category.
+    check("the icon is a frontmatter key a person can set",
+          "wa_icon" in entities.EDITABLE_FRONTMATTER
+          and "wa_icon" in entities.FRONTMATTER_KEYS)
+    front = entities.detail("rivermouth")["frontmatter"]
+    check("and Rivermouth's is recorded", front.get("wa_icon") == "fa-building-columns",
+          str(front.get("wa_icon")))
+
+
 def article_images_resolve() -> None:
     """The pictures an article carries, without asking World Anvil for them."""
     print("\narticle images")
@@ -1323,6 +1355,7 @@ def main() -> int:
     sidebar_choices_offered()
     the_editor_prompts_are_carried()
     article_images_resolve()
+    the_icon_sets_are_vendored()
     every_row_names_something()
     bootstrap_guards_hold()
     manifest_round_trips()

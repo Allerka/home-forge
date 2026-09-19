@@ -406,6 +406,51 @@ def resolve_category(name: str) -> dict:
     raise PublishError(f"World Anvil has no category at {name!r}")
 
 
+def icon_status(slug: str) -> dict:
+    """The icon the file asks for, and the one the article carries.
+
+    World Anvil keeps it as a class name — `fa-solid fa-city`, `ra ra-castle-
+    flag` — written by the editor's picker. It is an ordinary string over the
+    API, so the file can hold it like the category and push it the same way.
+    """
+    push_module = _push_module()
+    path = entities.find(slug)
+    local = entities._frontmatter(path.read_text(encoding="utf-8")).get("wa_icon") or ""
+
+    try:
+        _, wa_id = push_module.resolve(slug)
+    except SystemExit:
+        return {"slug": slug, "tracked": False, "local": local,
+                "reason": "no wa_id; this entity is not on World Anvil yet"}
+    try:
+        live = (push_module.fetch(wa_id).get("icon") or "").strip()
+    except Exception as exc:  # noqa: BLE001 - surfaced verbatim
+        raise PublishError(f"could not read the live article: {exc}") from exc
+
+    return {"slug": slug, "tracked": True, "wa_id": wa_id, "local": local,
+            "live": live, "differs": local != live}
+
+
+def push_icon(slug: str) -> dict:
+    """Send the icon the file names. An empty value clears the article's."""
+    plan = icon_status(slug)
+    if not plan["tracked"]:
+        raise PublishError(plan["reason"])
+    if not plan["differs"]:
+        return {**plan, "moved": False, "verified": True}
+
+    module = _push_module()
+    try:
+        module.patch(plan["wa_id"], {"icon": plan["local"]})
+        after = (module.fetch(plan["wa_id"]).get("icon") or "").strip()
+    except Exception as exc:  # noqa: BLE001
+        raise PublishError(f"the icon did not go over: {exc}") from exc
+
+    record(slug)
+    return {**plan, "live": after, "differs": after != plan["local"],
+            "moved": True, "verified": after == plan["local"]}
+
+
 def category_status(slug: str) -> dict:
     """Where the file says the article is filed, and where it actually is."""
     push_module = _push_module()

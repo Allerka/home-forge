@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { CategoryStatus, Detail } from "./api";
 import { categoryStatus, listCategories, pushCategory, saveFrontmatter } from "./api";
+import IconPicker from "./IconPicker";
 
 type Options = {
   categories: { id: string; title: string; path: string; articles: number }[];
@@ -197,7 +198,15 @@ export default function Frontmatter({
           </select>
         </label>
 
-        <label className="col-span-2">
+        <div className="col-span-2 text-xs xl:col-span-1">
+          <IconPicker
+            slug={detail.entity.slug}
+            value={current.wa_icon ?? ""}
+            onChange={(next) => edit("wa_icon", next)}
+          />
+        </div>
+
+        <label className="col-span-2 xl:col-span-1">
           <span className="mb-0.5 block text-slate-500">type</span>
           <input
             value={current.type ?? ""}
