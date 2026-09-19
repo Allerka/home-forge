@@ -99,6 +99,16 @@ def _publishable(canon: pathlib.Path, template: str) -> dict[str, str]:
     import wa_sidebar
 
     fields = dict(P.local_fields(canon))
+    # The article's own properties travel with a push, so a change to one has
+    # to move the hash or Publish All will not consider the entity at all.
+    front = {}
+    for line in canon.read_text(encoding="utf-8").split("\n"):
+        if line.startswith(("wa_icon:", "wa_category:")):
+            key, _, value = line.partition(":")
+            front[key.strip()] = value.strip()
+        elif line.startswith("## "):
+            break
+    fields.update(front)
     plan = wa_sidebar.sidebar_plan(canon, template)
     if plan["panel"]:
         fields[plan["panel"]["key"]] = plan["panel"]["text"]

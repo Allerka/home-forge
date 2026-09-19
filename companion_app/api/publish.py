@@ -133,6 +133,9 @@ def status(slug: str) -> dict:
         # Drop-down values nothing else in the world uses. World Anvil stores
         # these unchecked, so a read-back cannot tell a typo from a new option.
         "sidebarWarnings": sidebar["warnings"],
+        # The article's own properties: its icon and where it is filed. Not
+        # template fields, and just as much a pending change.
+        "metadata": _metadata_plan(path, live),
     }
 
 
@@ -164,7 +167,9 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     panel = plan["sidebarPanel"]
     writing_panel = bool(panel and panel["differs"] and panel["safe"])
     stale = (panel or {}).get("clear") or []
-    if not plan["changed"] and not moving and not writing_panel and not stale:
+    metadata = plan.get("metadata") or []
+    if (not plan["changed"] and not moving and not writing_panel
+            and not stale and not metadata):
         # Nothing to send, and the read that established it just confirmed the
         # site holds what the file holds. Record it, or an edit that lands on
         # something the site already had leaves the entity marked as changed
@@ -191,6 +196,8 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     # Emptied, not left: the rows they hold are about to appear elsewhere.
     for key in stale:
         payload[key] = ""
+    for item in metadata:
+        payload[item["key"]] = item["payload"]
 
     try:
         module.patch(plan["wa_id"], payload)
@@ -201,7 +208,10 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     failed = []
     for key, value in payload.items():
         landed = after.get(key)
-        if isinstance(value, list):
+        if key == "icon":
+            if (landed or "").strip() != value.strip():
+                failed.append(key)
+        elif isinstance(value, list):
             held = {v.get("id") for v in (landed or []) if isinstance(v, dict)}
             if held != {v["id"] for v in value}:
                 failed.append(key)
@@ -404,6 +414,41 @@ def resolve_category(name: str) -> dict:
             "Give the full path instead."
         )
     raise PublishError(f"World Anvil has no category at {name!r}")
+
+
+# Frontmatter keys that are article properties rather than template fields.
+# They travel with everything else, because a person who changes one and presses
+# the same button expects it to go.
+METADATA_KEYS = ("wa_icon", "wa_category")
+
+
+def _metadata_plan(path, live: dict) -> list[dict]:
+    """Which article properties the file and the site disagree about.
+
+    -> [{key, label, local, live, payload}] where payload is what a PATCH wants.
+    """
+    front = entities._frontmatter(path.read_text(encoding="utf-8"))
+    out = []
+
+    icon = (front.get("wa_icon") or "").strip()
+    if icon != (live.get("icon") or "").strip():
+        out.append({"key": "icon", "label": "icon", "local": icon,
+                    "live": (live.get("icon") or "").strip(), "payload": icon})
+
+    wanted = (front.get("wa_category") or "").strip()
+    if wanted:
+        here = live.get("category")
+        here_id = here.get("id") if isinstance(here, dict) else None
+        try:
+            target = resolve_category(wanted)
+        except PublishError:
+            target = None
+        if target and target["id"] != here_id:
+            known = {c["id"]: c for c in entities.categories()}
+            out.append({"key": "category", "label": "category", "local": wanted,
+                        "live": known.get(here_id, {}).get("path", "") or "",
+                        "payload": {"id": target["id"]}})
+    return out
 
 
 def icon_status(slug: str) -> dict:

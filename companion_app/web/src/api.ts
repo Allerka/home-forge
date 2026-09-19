@@ -93,6 +93,8 @@ export type PublishStatus = {
     differs?: boolean;
     safe?: boolean;
   } | null;
+  /** The article's own properties — its icon, where it is filed. */
+  metadata?: { key: string; label: string; local: string; live: string }[];
   sidebarWarnings?: {
     label: string;
     key: string;

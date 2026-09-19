@@ -89,7 +89,9 @@ export default function Publish({
   const movingLinks = (plan?.sidebarLinks ?? []).filter((r) => r.differs).length;
   const panel = plan?.sidebarPanel;
   const movingPanel = panel?.differs && panel?.safe ? 1 : 0;
-  const pending = (plan?.changed?.length ?? 0) + movingLinks + movingPanel;
+  const metadata = plan?.metadata ?? [];
+  const pending =
+    (plan?.changed?.length ?? 0) + movingLinks + movingPanel + metadata.length;
 
   return (
     <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
@@ -176,12 +178,21 @@ export default function Publish({
                   } would change`}
                 {movingPanel > 0 &&
                   `${plan.changed!.length > 0 || movingLinks > 0 ? ", and " : ", but "}the sidebar panel would be rewritten`}
+                {metadata.length > 0 &&
+                  `${plan.changed!.length > 0 || movingLinks > 0 || movingPanel > 0 ? ", and " : ", but "}${metadata
+                    .map((m) => m.label)
+                    .join(" and ")} would change`}
                 {plan.changed!.length > 0 ? ":" : "."}
               </p>
               <ul className="mb-2 space-y-0.5 font-mono text-[11px] text-slate-600">
                 {plan.changed!.map((c) => (
                   <li key={c.key}>
                     {c.key} · live {c.remote} → local {c.local} chars
+                  </li>
+                ))}
+                {metadata.map((m) => (
+                  <li key={m.key}>
+                    {m.label} · {m.live || "none"} → {m.local || "none"}
                   </li>
                 ))}
               </ul>

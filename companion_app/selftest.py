@@ -556,6 +556,22 @@ def the_hash_covers_what_a_push_sends() -> None:
     before = path.read_bytes()
     rows = wa_sidebar.sidebar_rows(path)
     was = wa_manifest.describe(path)["hash"]
+
+    # An article property is not a template field and is just as publishable,
+    # so the hash has to move for it too. The icon did not, so changing one
+    # left the entity reading as unchanged and Publish All skipped it.
+    icon_path = entities.find("rivermouth")
+    icon_was = wa_manifest.describe(icon_path)["hash"]
+    icon_front = icon_path.read_bytes()
+    try:
+        entities.set_frontmatter("rivermouth", {"wa_icon": "ra ra-selftest"})
+        check("changing the icon moves the hash",
+              wa_manifest.describe(icon_path)["hash"] != icon_was)
+    finally:
+        icon_path.write_bytes(icon_front)
+    check("and putting it back settles it",
+          wa_manifest.describe(icon_path)["hash"] == icon_was)
+
     try:
         entities.rewrite_sidebar("ali-belcourt", [
             {"label": label, "value": value} for label, value in rows
