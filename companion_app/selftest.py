@@ -563,14 +563,19 @@ def the_hash_covers_what_a_push_sends() -> None:
     icon_path = entities.find("rivermouth")
     icon_was = wa_manifest.describe(icon_path)["hash"]
     icon_front = icon_path.read_bytes()
+    # Whatever the icon is, the probe differs from it, so a run that was killed
+    # before its restore cannot leave a value that makes this pass by accident.
+    held = entities.detail("rivermouth")["frontmatter"].get("wa_icon", "")
     try:
-        entities.set_frontmatter("rivermouth", {"wa_icon": "ra ra-selftest"})
+        entities.set_frontmatter("rivermouth", {"wa_icon": held + " ra-probe"})
         check("changing the icon moves the hash",
               wa_manifest.describe(icon_path)["hash"] != icon_was)
     finally:
         icon_path.write_bytes(icon_front)
+        entities.rebuild(icon_path.parent)
     check("and putting it back settles it",
-          wa_manifest.describe(icon_path)["hash"] == icon_was)
+          wa_manifest.describe(icon_path)["hash"] == icon_was
+          and icon_path.read_bytes() == icon_front)
 
     try:
         entities.rewrite_sidebar("ali-belcourt", [
