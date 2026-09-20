@@ -510,6 +510,15 @@ The five gaps this section previously listed are closed:
 
 ## 12. Still open
 
+- **The editor says nothing useful when the backend is not there.** A page left
+  open while the servers are down keeps its last render and reports a fetch
+  failure as a raw string, or as nothing at all: the article list simply reads
+  "Nothing matches that filter", which is what it says when a filter matched
+  nothing. The two states have to look different. What is wanted: a plain banner
+  saying the backend is unreachable, with the address it tried; the list saying
+  it could not be read rather than that it is empty; and a retry that does not
+  need a reload. Every `catch` that currently ends in `setError(String(e))` or
+  an empty handler is part of the same gap.
 - **Two entities hold their prose in one field.** `order-of-dawn` and
   `shen-dao` were written before the field convention existed. Both publish now,
   through Article Content, which is where text with no assigned field belongs —

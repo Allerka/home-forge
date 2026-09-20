@@ -342,7 +342,15 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
                     "so there is nowhere to write it")
         start, end = span
         body = updated[start:end]
+        # Emptying a field is a thing a person can mean. The heading stays, so
+        # the file goes on saying the field exists and is empty, which is what
+        # lets a push clear it on World Anvil; deleting the heading would only
+        # say the field was never filled here.
+        # One newline is the shape an empty section already has in the corpus:
+        # the heading, a blank line, then whatever follows.
         if not value.strip():
+            if body.strip():
+                updated = updated[:start] + "\n" + updated[end:]
             continue
         # Reproduce the blank lines this section already has on each side. They
         # are not uniform across the corpus: Norland puts one after the heading

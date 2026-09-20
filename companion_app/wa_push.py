@@ -107,7 +107,13 @@ def local_fields(canon_path: pathlib.Path) -> dict[str, str]:
             break
     out = {}
     for label, key in wa_templates.publishable(template).items():
-        if label in sections and sections[label].strip():
+        # A heading with nothing under it says the field is empty, and that is
+        # sent: it is how a field is cleared on World Anvil. A heading the file
+        # does not carry at all says nothing about the field, so it is left out
+        # and the site keeps whatever it holds. Without the difference between
+        # those two, clearing a field here was invisible to a push and the site
+        # went on showing text the file no longer had.
+        if label in sections:
             out[key] = W.md_to_bb(sections[label].strip())
     out.update(sidebar_values(canon_path, template)[0])
     return out

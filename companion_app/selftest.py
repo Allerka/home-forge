@@ -176,6 +176,45 @@ def saving_is_lossless() -> None:
     check(f"the first row on an entity with no block, {opened} entities",
           not lost, ", ".join(lost[:5]))
 
+    # Emptying a field is something a person can mean, and for a long time it
+    # was the one edit the tool threw away: the save returned as though it had
+    # worked, the box refilled itself, and a push went on reporting that every
+    # field matched while the site kept the text.
+    import wa_push
+    slug = "rivermouth"
+    path = entities.find(slug)
+    before = path.read_bytes()
+    try:
+        held = next(f for f in entities.detail(slug)["fields"]
+                    if f["label"] == "Tourism")["value"]
+        entities.rewrite(slug, {"Tourism": ""})
+        shown = next(f for f in entities.detail(slug)["fields"]
+                     if f["label"] == "Tourism")["value"]
+        text = path.read_text(encoding="utf-8")
+        check("a field can be emptied", not shown.strip() and "## Tourism" in text)
+        # The heading stays: that is what says the field exists and is empty,
+        # and it is the difference between clearing a field and never having
+        # filled it here.
+        check("and a push sends the emptiness rather than skipping it",
+              wa_push.local_fields(path).get("tourism") == "",
+              repr(wa_push.local_fields(path).get("tourism")))
+        entities.rewrite(slug, {"Tourism": held})
+        check("and putting it back leaves the file as it was",
+              path.read_bytes() == before)
+    finally:
+        if path.read_bytes() != before:
+            path.write_bytes(before)
+            entities.rebuild(path.parent)
+
+    # A field the file never carried says nothing about the site's copy, so it
+    # stays out of the comparison and a push leaves that field alone.
+    sparse = entities.find("southlands")
+    keys = set(wa_push.local_fields(sparse))
+    everything = set(wa_templates.publishable(
+        entities.summarise(sparse).template).values())
+    check("a heading the file does not carry is not sent as empty",
+          keys < everything, f"{len(keys)} of {len(everything)}")
+
     # A body field with nowhere to go is refused rather than dropped.
     slug = entities.canon_paths()[0].parent.name
     before = entities.find(slug).read_bytes()
