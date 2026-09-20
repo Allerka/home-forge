@@ -1321,6 +1321,19 @@ def what_a_push_would_send() -> None:
     check("and the count is that payload, not a list beside it",
           publish_module._pending(everything) == len(sending),
           f"{publish_module._pending(everything)} counted, {len(sending)} sent")
+
+    # `all` of nothing is true, and a bulk run where every entity failed
+    # headed itself "all verified on the site" because of it.
+    was_push = publish_module.push
+    try:
+        publish_module.push = lambda slug, **kw: (_ for _ in ()).throw(
+            publish_module.PublishError("no"))
+        ruined = publish_module.push_all(["eastmarch", "southmere"])
+    finally:
+        publish_module.push = was_push
+    check("a bulk run that pushed nothing is not reported as verified",
+          ruined["verified"] is False and len(ruined["failed"]) == 2,
+          str(ruined["verified"]))
     check("a conflict is counted as nothing to send, since a push refuses it",
           publish_module._pending({**everything, "conflict": {"cached": "a", "live": "b"}}) == 0)
 

@@ -202,10 +202,27 @@ export default function PublishAll({
 
         {result && (
           <div className="space-y-2 text-xs">
-            <p className="font-medium text-emerald-800">
-              Pushed {result.pushed.length} article
-              {result.pushed.length === 1 ? "" : "s"}
-              {result.verified ? ", all verified on the site." : "."}
+            {/* A run where everything failed used to head itself "Pushed 0
+                articles, all verified on the site." in green, with the
+                failures underneath in red. The headline says the outcome. */}
+            <p
+              className={`font-medium ${
+                result.failed.length === 0
+                  ? "text-emerald-800"
+                  : result.pushed.length === 0
+                    ? "text-red-800"
+                    : "text-amber-800"
+              }`}
+            >
+              {result.pushed.length > 0
+                ? `Pushed ${result.pushed.length} article${
+                    result.pushed.length === 1 ? "" : "s"
+                  }${result.verified ? ", all verified on the site." : "."}`
+                : result.failed.length > 0
+                  ? "Nothing was pushed."
+                  : "Nothing needed pushing."}
+              {result.failed.length > 0 &&
+                ` ${result.failed.length} failed.`}
             </p>
             {result.pushed.map((r) => (
               <p key={r.slug} className="text-slate-600">

@@ -990,5 +990,8 @@ def push_all(slugs: list[str]) -> dict:
                          "verified": result["verified"],
                          "commit": result.get("commit")})
         time.sleep(module.THROTTLE)
+    # `all` of nothing is true, and a run where every entity failed reported
+    # itself verified because of it. Verified means something was sent and all
+    # of it landed.
     return {"pushed": done, "failed": failed, "skipped": skipped,
-            "verified": all(d["verified"] for d in done)}
+            "verified": bool(done) and all(d["verified"] for d in done)}
