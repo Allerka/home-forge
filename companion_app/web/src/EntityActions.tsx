@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Detail, RemovalRisk } from "./api";
-import { removalRisk, removeEntity, renameEntity } from "./api";
+import { readable, removalRisk, removeEntity, renameEntity } from "./api";
 
 /**
  * Renaming and deleting, both local only. The World Anvil article is never
@@ -39,7 +39,7 @@ export default function EntityActions({
     } else {
       setRisk(null);
       setTyped("");
-      removalRisk(detail.entity.slug).then(setRisk).catch((e) => setError(String(e)));
+      removalRisk(detail.entity.slug).then(setRisk).catch((e) => setError(readable(e)));
     }
   }
 
@@ -50,7 +50,7 @@ export default function EntityActions({
       onRenamed(await renameEntity(detail.entity.slug, { title, slug }));
       setMode("none");
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -64,7 +64,7 @@ export default function EntityActions({
       setMode("none");
       onRemoved();
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }

@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import type { CategoryStatus, Detail } from "./api";
-import { categoryStatus, listCategories, pushCategory, saveFrontmatter } from "./api";
+import {
+  categoryStatus,
+  listCategories,
+  pushCategory,
+  readable,
+  saveFrontmatter,
+} from "./api";
 import IconPicker from "./IconPicker";
 
 type Options = {
@@ -32,7 +38,7 @@ export default function Frontmatter({
   const [moving, setMoving] = useState(false);
 
   useEffect(() => {
-    listCategories().then(setOptions).catch((e) => setError(String(e)));
+    listCategories().then(setOptions).catch((e) => setError(readable(e)));
   }, []);
 
   // Where World Anvil actually has the article. Re-read after a save, since
@@ -56,7 +62,7 @@ export default function Frontmatter({
     try {
       setFiling(await pushCategory(detail.entity.slug));
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setMoving(false);
     }
@@ -84,7 +90,7 @@ export default function Frontmatter({
       onSaved(await saveFrontmatter(detail.entity.slug, draft));
       setDraft(null);
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }

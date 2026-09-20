@@ -6,6 +6,7 @@ import {
   publishStatus,
   pullApply,
   pullStatus,
+  readable,
 } from "./api";
 
 /**
@@ -47,7 +48,7 @@ export default function Publish({
       setPlan(null);
       onPushed();
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -60,7 +61,7 @@ export default function Publish({
     try {
       setPlan(await publishStatus(slug));
     } catch (e) {
-      setError(String(e));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -78,7 +79,7 @@ export default function Publish({
       setPlan(null);
       setDone(null);
     } catch (e) {
-      setError(String(e));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -102,7 +103,7 @@ export default function Publish({
       setIncoming(null);
       onPushed();
     } catch (e) {
-      setError(String(e));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
@@ -128,7 +129,7 @@ export default function Publish({
       setPlan(null);
       onPushed();
     } catch (e) {
-      setError(String(e));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }

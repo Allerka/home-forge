@@ -5,6 +5,7 @@ import {
   listChronology,
   publishChronology,
   updateChronology,
+  readable,
 } from "./api";
 
 /**
@@ -31,7 +32,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [sent, setSent] = useState<string | null>(null);
 
   function load() {
-    listChronology().then(setData).catch((e) => setError(String(e)));
+    listChronology().then(setData).catch((e) => setError(readable(e)));
   }
   useEffect(load, []);
 
@@ -55,7 +56,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
       replace(await editChronology(entry.key, patch));
       if (patch.title !== undefined) setOpen(null);
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(null);
     }
@@ -73,7 +74,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
         window.setTimeout(() => setSent(null), 2000);
       }
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(null);
     }
@@ -93,7 +94,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
       await publishChronology(entry.key);
       load();
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(null);
     }

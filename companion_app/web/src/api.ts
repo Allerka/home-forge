@@ -28,13 +28,80 @@ export type Detail = {
   frontmatter: Record<string, string>;
 };
 
+/**
+ * A request that did not work out, saying which kind of not working out.
+ *
+ * The two are different problems and want different words. "Offline" means
+ * nothing answered — the backend is not running, which is the ordinary case
+ * after a restart — and the page can only wait and retry. Anything else is an
+ * answer that said no, and the reason came from the backend.
+ */
+export class ApiError extends Error {
+  readonly kind: "offline" | "refused";
+  readonly status: number;
+  readonly url: string;
+  readonly detail: string;
+
+  constructor(kind: "offline" | "refused", url: string, status = 0, detail = "") {
+    super(
+      kind === "offline"
+        ? `the editor's backend is not answering at ${location.origin}`
+        : `${status} from ${url}: ${detail.slice(0, 200)}`,
+    );
+    this.name = "ApiError";
+    this.kind = kind;
+    this.status = status;
+    this.url = url;
+    this.detail = detail;
+  }
+
+  /** What to put in front of a person. */
+  get plain(): string {
+    return this.kind === "offline"
+      ? "The editor cannot reach its backend."
+      : this.detail.slice(0, 300) || this.message;
+  }
+}
+
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch {
+    // fetch only rejects when the request never got an answer: the server is
+    // down, or the browser is offline. A page left open while the backend is
+    // restarted lands here, and used to report a bare "TypeError: Failed to
+    // fetch" or nothing at all.
+    throw new ApiError("offline", url);
+  }
   if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`${response.status} ${url}: ${detail.slice(0, 200)}`);
+    const detail = await response.text().catch(() => "");
+    // In development the page is served by Vite, which proxies /api to the
+    // backend and answers 502 itself when nothing is listening. That is the
+    // same situation as a fetch that never got an answer, and reads the same
+    // way to whoever is looking at it.
+    const gateway = response.status === 502 || response.status === 503 ||
+      response.status === 504;
+    throw new ApiError(gateway ? "offline" : "refused", url, response.status, detail);
   }
   return response.json() as Promise<T>;
+}
+
+/** A failure as a person should read it, whatever threw it. */
+export function readable(e: unknown): string {
+  if (e instanceof ApiError) return e.plain;
+  return String(e).replace(/^Error:\s*/, "");
+}
+
+
+/** Whether the backend is answering at all. Used to wait out a restart. */
+export async function reachable(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/health", { cache: "no-store" });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function listEntities() {

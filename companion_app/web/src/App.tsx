@@ -3,7 +3,15 @@ import Todo from "./Todo";
 import Chronology from "./Chronology";
 import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
-import { entityImages, getEntity, listEntities, previewField, saveEntity } from "./api";
+import {
+  ApiError,
+  entityImages,
+  getEntity,
+  listEntities,
+  previewField,
+  reachable,
+  saveEntity,
+} from "./api";
 import type { ArticleImage } from "./api";
 import { useRoute } from "./route";
 import { useStored } from "./prefs";
@@ -31,6 +39,7 @@ function EntityList({
   entities,
   selected,
   unsaved,
+  unread,
   onSelect,
   onNew,
   onTodo,
@@ -40,6 +49,9 @@ function EntityList({
   entities: Entity[];
   selected: string | null;
   unsaved: string | null;
+  /** True when the list could not be read at all, which reads differently
+      from a filter that matched nothing. */
+  unread: boolean;
   onSelect: (slug: string) => void;
   onNew: () => void;
   onTodo: () => void;
@@ -247,7 +259,11 @@ function EntityList({
           ),
         )}
         {shown.length === 0 && (
-          <p className="p-4 text-sm text-slate-500">Nothing matches that filter.</p>
+          <p className="p-4 text-sm text-slate-500">
+            {unread
+              ? "The article list could not be read."
+              : "Nothing matches that filter."}
+          </p>
         )}
           </>
         )}
@@ -363,6 +379,9 @@ export default function App() {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // When the backend stopped answering, and what it was doing at the time. The
+  // page keeps whatever it had on screen; nothing here throws it away.
+  const [offline, setOffline] = useState<string | null>(null);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
   // The Vital Statistics rows and the frontmatter keep their own drafts, so
@@ -395,12 +414,6 @@ export default function App() {
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
   useEffect(() => {
-    listEntities()
-      .then((r) => setEntities(r.entities))
-      .catch((e) => setError(String(e)));
-  }, []);
-
-  useEffect(() => {
     if (!slug) return;
     let live = true;
     setImages([]);
@@ -423,7 +436,7 @@ export default function App() {
     setDetail(null);
     getEntity(slug)
       .then((d) => live && setDetail(d))
-      .catch((e) => live && setError(String(e)));
+      .catch((e) => live && failed(e));
     return () => {
       live = false;
     };
@@ -462,6 +475,46 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  /** Turn a failed call into something a person can read, and remember which
+      kind it was, so an unreachable backend can be waited out. */
+  const failed = useCallback((e: unknown) => {
+    if (e instanceof ApiError && e.kind === "offline") {
+      setOffline(e.message);
+      setError(null);
+      return;
+    }
+    setOffline(null);
+    setError(e instanceof ApiError ? e.plain : String(e));
+  }, []);
+
+  const load = useCallback(() => {
+    listEntities()
+      .then((r) => {
+        setEntities(r.entities);
+        setOffline(null);
+      })
+      .catch(failed);
+  }, [failed]);
+
+  // Waiting out a restart. The backend runs without --reload, so a Python
+  // change means stopping and starting it, and the page in front of you goes
+  // quiet in the meantime. It asks every couple of seconds and picks up on its
+  // own rather than leaving a stale screen and no explanation.
+  useEffect(() => {
+    if (offline === null) return;
+    const timer = window.setInterval(() => {
+      void reachable().then((up) => {
+        if (!up) return;
+        setOffline(null);
+        load();
+        if (slug) getEntity(slug).then(setDetail).catch(failed);
+      });
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [offline, load, slug, failed]);
+
+  useEffect(load, [load]);
+
   // A panel saving its own part of the file changes what the list shows: the
   // category it is grouped under, the status badge, whether it has drifted.
   // Taking the new detail without re-reading the list left the row stale until
@@ -482,7 +535,7 @@ export default function App() {
       const refreshed = await listEntities();
       setEntities(refreshed.entities);
     } catch (e) {
-      setError(String(e));
+      failed(e);
     } finally {
       setBusy(false);
     }
@@ -504,6 +557,7 @@ export default function App() {
   return (
     <div className="flex h-screen bg-white text-slate-900">
       <EntityList entities={entities} selected={slug}
+        unread={entities.length === 0 && offline !== null}
         unsaved={dirtyFields.length > 0 ? slug : null}
         onSelect={selectEntity}
         onNew={() => setCreating(true)}
@@ -540,6 +594,32 @@ export default function App() {
             onClose={back}
             onOpen={(next) => selectEntity(next)}
           />
+        )}
+
+        {offline !== null && (
+          <div className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-6 py-2 text-sm text-amber-900">
+            <span>
+              <strong>The editor cannot reach its backend.</strong> Nothing on
+              screen has been lost, and nothing can be saved until it answers.
+              Start it with{" "}
+              <span className="font-mono text-[12px]">
+                companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app
+              </span>
+              .
+            </span>
+            <button
+              onClick={() =>
+                void reachable().then((up) => {
+                  if (!up) return;
+                  setOffline(null);
+                  load();
+                })
+              }
+              className="ml-auto shrink-0 rounded border border-amber-400 bg-white px-2 py-0.5 text-xs font-medium hover:bg-amber-100"
+            >
+              Try now
+            </button>
+          </div>
         )}
 
         {error && (

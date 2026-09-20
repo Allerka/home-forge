@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { WritingTasks } from "./api";
-import { listWritingTasks } from "./api";
+import { listWritingTasks, readable } from "./api";
 
 /**
  * What is left to write, worked out from the corpus rather than kept by hand.
@@ -19,7 +19,7 @@ export default function Todo({
   const [open, setOpen] = useState<string>("decisions");
 
   useEffect(() => {
-    listWritingTasks().then(setTasks).catch((e) => setError(String(e)));
+    listWritingTasks().then(setTasks).catch((e) => setError(readable(e)));
   }, []);
 
   if (error) return <div className="p-6 text-sm text-red-700">{error}</div>;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Detail } from "./api";
-import { createEntity, listFolders } from "./api";
+import { createEntity, listFolders, readable } from "./api";
 
 type Folder = { folder: string; count: number; template: string | null };
 
@@ -35,7 +35,7 @@ export default function NewEntity({
           setTemplate(first.template ?? r.templates[0]);
         }
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => setError(readable(e)));
   }, []);
 
   // Picking a folder suggests the template most of its entities already use.
@@ -51,7 +51,7 @@ export default function NewEntity({
     try {
       onCreated(await createEntity({ title, template, folder, era }));
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy(false);
     }
