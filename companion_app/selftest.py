@@ -8,8 +8,10 @@ network, so it is safe to run at any time and without credentials.
 
 from __future__ import annotations
 
+import collections
 import pathlib
 import sys
+import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
@@ -1358,6 +1360,93 @@ def the_http_surface_answers() -> None:
         check("an unknown chronology date is a 404", exc.status_code == 404)
 
 
+def reading_back_holds() -> None:
+    """Taking World Anvil's copy into the files, without asking it for one."""
+    print("\npulling from World Anvil")
+    from api import main, publish
+    import wa_sidebar
+
+    paths = {(route.path, verb) for route in main.app.routes
+             for verb in getattr(route, "methods", ())}
+    check("the pull is reachable both ways",
+          {("/api/entities/{slug}/pull", "GET"),
+           ("/api/entities/{slug}/pull", "POST")} <= paths)
+
+    # A pull writes a field by the label its template gives it. Two labels
+    # sharing a key would write the same World Anvil field into two places in
+    # the file, and the next push would send whichever the reader met first.
+    doubled = []
+    for template in wa_templates.registry():
+        for group in (wa_templates.publishable(template),
+                      {**wa_templates.publishable_header(template),
+                       **wa_templates.publishable_sidebar(template)}):
+            seen = collections.Counter(group.values())
+            doubled += [f"{template}.{k}" for k, n in seen.items() if n > 1]
+    check("no template gives one field two labels", not doubled,
+          ", ".join(doubled[:4]))
+
+    # The round trip that matters: a row written under the template's own label
+    # has to resolve back to the field it came from, or the pull writes rows the
+    # next push cannot send.
+    lost = []
+    for template in wa_templates.registry():
+        available = wa_templates.publishable_sidebar(template)
+        for label, key in available.items():
+            if wa_sidebar._match_key(label, available) != key:
+                lost.append(f"{template}.{key}")
+    check("every row a pull writes resolves back to its own field", not lost,
+          ", ".join(lost[:4]))
+
+    check("a label spelt another way still finds its row",
+          publish._loose("Location under") == publish._loose("Location Under"))
+
+    # The open blocks hold rows this tool composed. Reading one back would put a
+    # second copy of the Vital Statistics into the file as prose.
+    composed, _ = wa_sidebar.compose_panel(
+        [("Population", "8 million"), ("Symbol", "A tree")], "organization")
+    check("a composed sidebar block is recognised as ours",
+          wa_sidebar.panel_is_composed(composed), composed[:40])
+
+    # A field World Anvil holds empty is never written over local text. Checked
+    # against the code that would do the writing, with the network stood in for.
+    slug = "rivermouth"
+    path = entities.find(slug)
+    before = path.read_bytes()
+    plan = {"slug": slug, "tracked": True, "wa_id": "x", "sections": [], "rows": [],
+            "metadata": [], "blank": [{"key": "content", "label": "Article Content",
+                                       "kind": "section", "local": 900}],
+            "composed": [], "uncommitted": []}
+    was_status, was_record, was_module = (
+        publish.pull_status, publish.record, publish._push_module)
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            publish.pull_status = lambda _slug: plan
+            publish.record = lambda _slug: None
+            publish._push_module = lambda: _StandIn(pathlib.Path(scratch))
+            result = publish.pull(slug, commit=False)
+        finally:
+            publish.pull_status, publish.record, publish._push_module = (
+                was_status, was_record, was_module)
+    check("a field the site holds empty is left alone",
+          result["pulled"] == [] and path.read_bytes() == before)
+
+
+class _StandIn:
+    """The push module with the network taken out, for the check above."""
+
+    def __init__(self, cache: pathlib.Path) -> None:
+        self.CACHE = cache
+
+    def fetch(self, _wa_id: str) -> dict:
+        return {}
+
+    def local_fields(self, _path) -> dict:
+        return {}
+
+    def normalise(self, text: str) -> str:
+        return (text or "").strip()
+
+
 def _entities_with_no_bucket(tasks: dict) -> int:
     """Entities with prose and no empty fields, which need nothing doing."""
     placed = {e["slug"] for k in ("empty", "thin", "uncompiled", "gaps")
@@ -1406,6 +1495,7 @@ def main() -> int:
     chronology_holds()
     what_a_push_would_send()
     publishing_commits_its_own_files()
+    reading_back_holds()
     the_http_surface_answers()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES

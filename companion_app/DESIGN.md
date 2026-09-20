@@ -124,8 +124,9 @@ correctly.
 
 ## 5. Sync model
 
-One-way push. Local is authoritative. The remote is never merged into local
-automatically.
+Local is authoritative and the remote is never merged into local automatically.
+Writing in the other direction is a second, deliberate act with its own button,
+described under **Pull** below.
 
 **Manifest** — one row per tracked file, holding the local path, the remote
 entity id, the entity type, a hash of the last successfully pushed content, and
@@ -157,9 +158,32 @@ written whole to `schemas/overwritten/` before anything is sent. That directory
 is the one thing under `schemas/` that is committed and cannot be fetched
 again — the version it holds stops existing the moment the push lands.
 
-**Pull** exists in two forms: a bootstrap that seeds the local tree from the
-world export or the API, and a read-only drift check that compares remote state
-to the manifest and reports differences without writing anything locally.
+**Pull.** Three forms. A bootstrap that seeds the local tree from the API; a
+read-only drift check that compares remote state to the manifest and writes
+nothing; and a per-article pull that writes what the site holds into the files,
+for the case a field was edited in the World Anvil editor. The last is the
+mirror of a push and is checked before it is taken, the same way:
+
+- The comparison is `status` read the other way round — the same field list,
+  the same `normalise`, so what one direction calls a difference the other does
+  too. Prose comes back as a `## Label` section, converted BBCode to markdown;
+  short values come back as Vital Statistics rows; the icon and the category
+  come back as frontmatter.
+- **Nothing local is ever emptied.** A field the site holds blank while the file
+  has text is reported and left, because a blank there means "never pushed" as
+  often as it means "cleared on purpose", and the file is where the writing is.
+- An open block holding rows this tool composed is not read back. The rows are
+  already in Vital Statistics, and taking the block as prose would put a second
+  copy of them in the file.
+- A row is matched to an existing one loosely, on case and punctuation, so
+  "Location under" is filled rather than joined by a second "Location Under".
+- The file is copied to `schemas/pulled-over/` first when git does not already
+  hold it — what is committed is recoverable from the history, and a copy of
+  every pull would be noise. That directory stays in the ignored half of
+  `schemas/`.
+- The result is verified the way a push is: the file is read back and compared
+  against the site field by field, and a pull that landed in full commits the
+  entity and its manifest row as `Pull <title>`.
 
 **Deletion is out of scope.** The tool never issues `DELETE`. Removing a local
 file un-tracks it and leaves the remote article alone.

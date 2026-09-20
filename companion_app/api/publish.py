@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import time
@@ -296,6 +297,212 @@ def _keep_a_copy(wa_id: str) -> str:
     path = OVERWRITTEN / f"{wa_id}-{stamp}.json"
     path.write_text(json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
     return path.relative_to(REPO).as_posix()
+
+
+PULLED = APP / "schemas" / "pulled-over"
+
+
+def _keep_the_file(slug: str) -> str:
+    """Save canon.md before a pull rewrites it. -> where it went.
+
+    Only needed for a file git does not already hold: what is committed is
+    recoverable from the history, and a copy of every pull would be noise.
+    This folder is under the ignored half of schemas/, so the copy stays on
+    disk without turning up in a status.
+    """
+    path = entities.find(slug)
+    PULLED.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    kept = PULLED / f"{slug}-{stamp}.md"
+    kept.write_text(path.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    return kept.relative_to(REPO).as_posix()
+
+
+def _loose(label: str) -> str:
+    """A Vital Statistics label reduced to what identifies it.
+
+    The hand-written blocks predate World Anvil and spell things their own way.
+    Matching strictly would leave "Location under" in place and add a second
+    row called "Location Under" holding the same field.
+    """
+    return re.sub(r"[^a-z0-9]", "", label.lower())
+
+
+def pull_status(slug: str) -> dict:
+    """What the live article holds that the file does not. Reads only.
+
+    The mirror of `status`, field for field, read the other way round. A field
+    World Anvil holds empty while the file has text is gathered separately and
+    never written: emptying a section is how an afternoon's writing disappears,
+    and a blank on the site is as likely to mean the field was never pushed as
+    it is to mean somebody cleared it.
+    """
+    push_module = _push_module()
+    path = entities.find(slug)
+    try:
+        _, wa_id = push_module.resolve(slug)
+    except SystemExit:
+        return {"slug": slug, "tracked": False,
+                "reason": "no wa_id; this entity is not on World Anvil yet"}
+
+    try:
+        live = push_module.fetch(wa_id)
+    except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
+        raise PublishError(f"could not read the live article: {exc}") from exc
+
+    import wa_bbcode as W
+    import wa_templates
+
+    template = entities.summarise(path).template
+    mine = push_module.local_fields(path)
+    # Body and footer sections, and the sidebar's open-ended blocks, are prose
+    # and come back as their own `## Label` section. The short values are one
+    # line each and come back as Vital Statistics rows.
+    body = {key: label for label, key in wa_templates.publishable(template).items()}
+    short = {key: label for label, key in {
+        **wa_templates.publishable_header(template),
+        **wa_templates.publishable_sidebar(template),
+    }.items()}
+
+    import wa_sidebar
+
+    sections, rows, blank, composed = [], [], [], []
+    for key, label in list(body.items()) + list(short.items()):
+        there = live.get(key)
+        there = there if isinstance(there, str) else ""
+        here = mine.get(key, "")
+        if push_module.normalise(there) == push_module.normalise(here):
+            continue
+        section = key in body
+        # An open block holding rows this tool composed is not text the site
+        # has and the file does not. The rows are in Vital Statistics, and
+        # writing the block back as a section would put a second copy of them
+        # in the file. A block holding anything else was written by hand there
+        # and does come back.
+        if (key in wa_templates.OPEN_BLOCK_KEYS
+                and there.strip() and wa_sidebar.panel_is_composed(there)):
+            composed.append({"key": key, "label": label, "live": len(there)})
+            continue
+        if not there.strip():
+            if here.strip():
+                blank.append({"key": key, "label": label,
+                              "kind": "section" if section else "row",
+                              "local": len(here)})
+            continue
+        value = W.bb_to_md(there).strip() if section else " ".join(there.split())
+        item = {"key": key, "label": label, "local": len(here),
+                "live": len(there), "value": value}
+        (sections if section else rows).append(item)
+
+    front = entities._frontmatter(path.read_text(encoding="utf-8"))
+    metadata = []
+    icon = (live.get("icon") or "").strip()
+    if icon and icon != (front.get("wa_icon") or "").strip():
+        metadata.append({"key": "wa_icon", "label": "icon", "value": icon,
+                         "local": (front.get("wa_icon") or "").strip(), "live": icon})
+    filed = live.get("category")
+    known = {c["id"]: c for c in entities.categories()}
+    # A category the local cache has never heard of resolves to nothing, and
+    # writing that empty string into the file would file the article nowhere.
+    here_path = known.get(filed.get("id"), {}).get("path", "") if isinstance(filed, dict) else ""
+    if here_path and here_path != (front.get("wa_category") or "").strip():
+        metadata.append({"key": "wa_category", "label": "category",
+                         "value": here_path,
+                         "local": (front.get("wa_category") or "").strip(),
+                         "live": here_path})
+
+    return {
+        "slug": slug,
+        "tracked": True,
+        "wa_id": wa_id,
+        "url": live.get("url"),
+        "state": live.get("state"),
+        "title": live.get("title") or "",
+        "updateDate": (live.get("updateDate") or {}).get("date"),
+        # What would be written, by where it lands in the file.
+        "sections": sections,
+        "rows": rows,
+        "metadata": metadata,
+        # Differences a pull will not act on, reported so they are not silent.
+        "blank": blank,
+        "composed": composed,
+        "uncommitted": entities._uncommitted(path.parent),
+    }
+
+
+def pull(slug: str, commit: bool = True) -> dict:
+    """Write what the live article holds into the local files.
+
+    The file is copied to `schemas/pulled-over/` first, whole, and the entity is
+    committed afterwards, so what the pull replaced is recoverable two ways.
+    Nothing is sent to World Anvil by this, and nothing local is emptied.
+    """
+    plan = pull_status(slug)
+    if not plan["tracked"]:
+        raise PublishError(plan["reason"])
+
+    coming = plan["sections"] + plan["rows"] + plan["metadata"]
+    module = _push_module()
+    if not coming:
+        # The read that established this is also proof the two agree. Record it,
+        # or an entity the site already matches keeps its changed mark for good.
+        _cache(module, plan["wa_id"])
+        record(slug)
+        return {**plan, "pulled": [], "failed": [], "kept": None, "commit": None}
+
+    kept = _keep_the_file(slug) if plan["uncommitted"] else None
+    if plan["sections"]:
+        entities.rewrite(slug, {item["label"]: item["value"]
+                                for item in plan["sections"]})
+    if plan["rows"]:
+        held = [dict(row) for row in entities.detail(slug)["sidebar"]]
+        at = {_loose(row["label"]): i for i, row in enumerate(held)}
+        for item in plan["rows"]:
+            index = at.get(_loose(item["label"]))
+            if index is None:
+                held.append({"label": item["label"], "value": item["value"]})
+            else:
+                held[index]["value"] = item["value"]
+        entities.rewrite_sidebar(slug, held)
+    if plan["metadata"]:
+        entities.set_frontmatter(slug, {item["key"]: item["value"]
+                                        for item in plan["metadata"]})
+    entities.rebuild(entities.find(slug).parent)
+
+    # Read it back and compare the way the push does, so a field that did not
+    # land in the file is reported rather than assumed.
+    after = _cache(module, plan["wa_id"])
+    now = module.local_fields(entities.find(slug))
+    failed = [item["key"] for item in plan["sections"] + plan["rows"]
+              if module.normalise(now.get(item["key"], ""))
+              != module.normalise(after.get(item["key"]) or "")]
+    front = entities._frontmatter(entities.find(slug).read_text(encoding="utf-8"))
+    failed += [item["key"] for item in plan["metadata"]
+               if (front.get(item["key"]) or "").strip() != item["value"]]
+
+    import wa_sidebar
+    wa_sidebar.forget()
+    record(slug)
+    pulled = sorted(item["key"] for item in coming)
+    return {**plan, "pulled": pulled, "failed": failed, "kept": kept,
+            "commit": commit_for_pull(slug, pulled) if commit and not failed else None}
+
+
+def _cache(module, wa_id: str) -> dict:
+    """Read the article and record it as what the site holds. -> the article."""
+    live = module.fetch(wa_id)
+    (module.CACHE / f"{wa_id}.json").write_text(
+        json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
+    return live
+
+
+def commit_for_pull(slug: str, pulled: list[str]) -> dict:
+    """Commit what a pull just wrote, and the manifest entry recording it."""
+    path = entities.find(slug)
+    folder = str(path.parent.relative_to(REPO)).replace("\\", "/")
+    title = entities.summarise(path).title
+    body = "Fields taken from World Anvil: " + ", ".join(sorted(pulled))
+    return commit_paths(REPO, [folder, MANIFEST], f"Pull {title}", body)
 
 
 def images(slug: str) -> dict:

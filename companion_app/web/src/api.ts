@@ -140,6 +140,35 @@ export function publishStatus(slug: string) {
   return json<PublishStatus>(`/api/entities/${slug}/publish`);
 }
 
+/** What the live article holds that the file does not, and what a pull wrote. */
+export type PullStatus = {
+  slug: string;
+  tracked: boolean;
+  reason?: string;
+  url?: string;
+  state?: string;
+  title?: string;
+  updateDate?: string;
+  sections?: { key: string; label: string; local: number; live: number }[];
+  rows?: { key: string; label: string; local: number; live: number; value: string }[];
+  metadata?: { key: string; label: string; local: string; live: string }[];
+  blank?: { key: string; label: string; kind: string; local: number }[];
+  composed?: { key: string; label: string; live: number }[];
+  uncommitted?: string[];
+  pulled?: string[];
+  failed?: string[];
+  kept?: string | null;
+  commit?: { committed: boolean; sha?: string; reason?: string } | null;
+};
+
+export function pullStatus(slug: string) {
+  return json<PullStatus>(`/api/entities/${slug}/pull`);
+}
+
+export function pullApply(slug: string) {
+  return json<PullStatus>(`/api/entities/${slug}/pull`, { method: "POST" });
+}
+
 export function publishPush(slug: string, force = false) {
   return json<PublishStatus>(
     `/api/entities/${slug}/publish${force ? "?force=true" : ""}`,

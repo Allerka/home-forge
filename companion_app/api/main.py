@@ -305,6 +305,32 @@ def publish_push(slug: str, force: bool = False) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/entities/{slug}/pull")
+def pull_status(slug: str) -> dict:
+    """What the live article holds that the file does not. Writes nothing."""
+    try:
+        return publish.pull_status(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
+@app.post("/api/entities/{slug}/pull")
+def pull_apply(slug: str) -> dict:
+    """Write what World Anvil holds into the local files.
+
+    The file is copied to schemas/pulled-over/ first and committed after.
+    Nothing is sent to World Anvil, and no local field is emptied.
+    """
+    try:
+        return publish.pull(slug)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/entities/{slug}/icon")
 def icon_status(slug: str) -> dict:
     """The icon the file asks for against the one the article carries."""

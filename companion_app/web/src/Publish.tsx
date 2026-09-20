@@ -1,6 +1,12 @@
 import { useState } from "react";
-import type { PublishStatus } from "./api";
-import { createOnWorldAnvil, publishPush, publishStatus } from "./api";
+import type { PublishStatus, PullStatus } from "./api";
+import {
+  createOnWorldAnvil,
+  publishPush,
+  publishStatus,
+  pullApply,
+  pullStatus,
+} from "./api";
 
 /**
  * Publishing is two deliberate steps. Checking reads the live article and shows
@@ -21,6 +27,8 @@ export default function Publish({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PublishStatus | null>(null);
   const [created, setCreated] = useState<{ wa_id: string; state: string } | null>(null);
+  const [incoming, setIncoming] = useState<PullStatus | null>(null);
+  const [tookIn, setTookIn] = useState<PullStatus | null>(null);
 
   async function createArticle() {
     if (
@@ -51,6 +59,48 @@ export default function Publish({
     setDone(null);
     try {
       setPlan(await publishStatus(slug));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // The other direction. An article edited in the World Anvil editor is the
+  // newer copy, and reading it back is the only way to keep writing here
+  // without losing what was done there.
+  async function look() {
+    setBusy(true);
+    setError(null);
+    setTookIn(null);
+    try {
+      setIncoming(await pullStatus(slug));
+      setPlan(null);
+      setDone(null);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function take(count: number) {
+    if (
+      !window.confirm(
+        `Write ${count} field${count === 1 ? "" : "s"} from World Anvil into ${title}?\n\n` +
+          "The local text in those fields is replaced. Everything else in the " +
+          "file is left alone, and the entity is committed afterwards.",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await pullApply(slug);
+      setTookIn(result);
+      setIncoming(null);
+      onPushed();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -93,6 +143,12 @@ export default function Publish({
   const pending =
     (plan?.changed?.length ?? 0) + movingLinks + movingPanel + metadata.length;
 
+  const arriving = [
+    ...(incoming?.sections ?? []),
+    ...(incoming?.rows ?? []),
+    ...(incoming?.metadata ?? []),
+  ];
+
   return (
     <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
       <div className="flex items-center gap-3">
@@ -105,6 +161,14 @@ export default function Publish({
           className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-50"
         >
           {busy && !plan ? "Checking…" : "Check for changes"}
+        </button>
+        <button
+          onClick={look}
+          disabled={busy}
+          title="Read the live article and show what it holds that the file does not"
+          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-50"
+        >
+          Pull from World Anvil
         </button>
         {plan?.url && (
           <a
@@ -154,14 +218,118 @@ export default function Publish({
           {/* Opening an article in the editor is enough to move it, and that
               alone has cleared a field the API had set, so the conflict is not
               always somebody's work to protect. */}
-          <button
-            onClick={() => void send(true)}
-            disabled={busy}
-            className="mt-2 rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-          >
-            {busy ? "Pushing…" : "Push anyway, keeping a copy"}
-          </button>
+          <div className="mt-2 flex gap-2">
+            <button
+              onClick={() => void send(true)}
+              disabled={busy}
+              className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            >
+              {busy ? "Pushing…" : "Push anyway, keeping a copy"}
+            </button>
+            {/* The other way out of the same conflict: the edit on the site is
+                the one worth keeping, so take it rather than overwrite it. */}
+            <button
+              onClick={look}
+              disabled={busy}
+              className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+            >
+              Pull the site's version instead
+            </button>
+          </div>
         </div>
+      )}
+
+      {incoming && !incoming.tracked && (
+        <p className="mt-2 text-xs text-slate-600">{incoming.reason}</p>
+      )}
+
+      {incoming?.tracked && (
+        <div className="mt-2 rounded border border-sky-200 bg-sky-50 p-2 text-xs">
+          {arriving.length > 0 ? (
+            <>
+              <p className="mb-1 text-slate-700">
+                World Anvil holds {arriving.length} field
+                {arriving.length === 1 ? "" : "s"} the file does not, last saved
+                there {incoming.updateDate?.slice(0, 16)}:
+              </p>
+              <ul className="mb-2 space-y-0.5 font-mono text-[11px] text-slate-600">
+                {(incoming.sections ?? []).map((s) => (
+                  <li key={s.key}>
+                    {s.label} · section · here {s.local} → site {s.live} chars
+                  </li>
+                ))}
+                {(incoming.rows ?? []).map((r) => (
+                  <li key={r.key}>
+                    {r.label} · row · {r.value.slice(0, 60)}
+                    {r.value.length > 60 ? "…" : ""}
+                  </li>
+                ))}
+                {(incoming.metadata ?? []).map((m) => (
+                  <li key={m.key}>
+                    {m.label} · {m.local || "none"} → {m.live}
+                  </li>
+                ))}
+              </ul>
+              {(incoming.uncommitted?.length ?? 0) > 0 && (
+                <p className="mb-2 rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900">
+                  This entity has changes git has not seen yet. A copy of the
+                  file is saved under{" "}
+                  <span className="font-mono">schemas/pulled-over/</span> before
+                  anything is written.
+                </p>
+              )}
+              <button
+                onClick={() => void take(arriving.length)}
+                disabled={busy}
+                className="rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:opacity-50"
+              >
+                {busy
+                  ? "Writing…"
+                  : `Take ${arriving.length} change${arriving.length === 1 ? "" : "s"}`}
+              </button>
+            </>
+          ) : (
+            <p className="text-slate-600">
+              Nothing on World Anvil that the file does not already hold.
+            </p>
+          )}
+
+          {(incoming.blank?.length ?? 0) > 0 && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              Empty on World Anvil while the file has text, so left alone:{" "}
+              {incoming.blank!.map((b) => b.label).join(", ")}. Clear those here
+              if the site is right.
+            </p>
+          )}
+          {(incoming.composed?.length ?? 0) > 0 && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Written from Vital Statistics rows rather than read back:{" "}
+              {incoming.composed!.map((c) => c.label).join(", ")}.
+            </p>
+          )}
+        </div>
+      )}
+
+      {tookIn && (
+        <p className="mt-2 text-xs text-emerald-800">
+          {tookIn.pulled && tookIn.pulled.length > 0
+            ? `Took ${tookIn.pulled.length} field${tookIn.pulled.length === 1 ? "" : "s"} from World Anvil.`
+            : "Nothing needed taking."}
+          {tookIn.failed && tookIn.failed.length > 0 && (
+            <span className="text-red-700">
+              {" "}
+              {tookIn.failed.length} did not land: {tookIn.failed.join(", ")}
+            </span>
+          )}
+          {tookIn.kept && (
+            <span className="text-slate-500"> The file as it was is at {tookIn.kept}.</span>
+          )}
+          {tookIn.commit?.committed ? (
+            <span className="text-slate-500"> Committed as {tookIn.commit.sha}.</span>
+          ) : tookIn.commit && tookIn.commit.reason !== "nothing to commit" ? (
+            <span className="text-amber-700"> Not committed: {tookIn.commit.reason}</span>
+          ) : null}
+        </p>
       )}
 
       {plan?.tracked && !plan.conflict && (

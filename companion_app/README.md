@@ -40,6 +40,9 @@ publish path needs them, and it says so plainly when they are missing.
   options each one accepts.
 - Checks an article against the live copy and reports which fields differ.
   Pushing is a separate, second action.
+- Pulls the other way for an article edited on the site: it shows what World
+  Anvil holds that the file does not, writes it in on a second press, and
+  commits the result. No local field is ever emptied by a pull.
 - Publishes the whole corpus from one page, entity by entity, with the same
   guards a single push has.
 - Edits the chronology against the markdown that owns the dates, and holds a
