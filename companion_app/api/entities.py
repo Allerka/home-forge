@@ -468,9 +468,23 @@ def create_entity(title: str, template: str, folder: str,
     if template.lower() not in wa_templates.registry():
         raise ValueError(f"no template named {template!r}")
 
-    target = REPO / folder
+    # An entity folder sits exactly two levels down — `meridia/persons/<slug>`
+    # — because that is where `canon_paths` looks for one. Anywhere else and
+    # the file would be written and then invisible to everything that reads the
+    # corpus. A path climbing out of the repository is refused for the obvious
+    # reason: `is_dir` was the only check, and `../..` passes it.
+    target = (REPO / folder).resolve()
     if not target.is_dir():
         raise ValueError(f"no folder named {folder!r}")
+    try:
+        inside = target.relative_to(REPO.resolve())
+    except ValueError:
+        raise ValueError(f"{folder!r} is outside the repository") from None
+    if len(inside.parts) != 2:
+        raise ValueError(
+            f"{folder!r} is not an entity folder. One sits two levels down, "
+            "like meridia/persons, and a file written anywhere else is not "
+            "found again.")
 
     slug = slugify(title)
     if not slug:

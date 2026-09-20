@@ -299,6 +299,16 @@ def entity_lifecycle_holds() -> None:
         except ValueError:
             check("a duplicate name is refused", True)
 
+        # An entity folder sits two levels down, which is where the corpus is
+        # read from. `is_dir` was the whole check, and it passes for `..`.
+        for bad in ("..", "../..", "meridia", "meridia/events/bastion-wars"):
+            try:
+                entities.create_entity("Selftest Elsewhere", "militaryConflict",
+                                       bad, "post-fall")
+                check(f"a file cannot be written to {bad!r}", False, "it was allowed")
+            except ValueError:
+                check(f"a file cannot be written to {bad!r}", True)
+
         risk = entities.removal_risk(slug)
         check("removal reports what it would cost",
               risk["files"] and risk["folder"].endswith(slug), str(risk.get("folder")))
