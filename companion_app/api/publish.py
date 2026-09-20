@@ -140,6 +140,39 @@ def status(slug: str) -> dict:
     }
 
 
+def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
+    """Everything a push would send for this plan, keyed as the API wants it.
+
+    One place decides what goes over, because two places drift. Counting used to
+    be its own list, and twice it fell behind what a push actually sends — first
+    the icon, then the category — so the bulk page reported nothing to do for an
+    entity a single push would have written. `_pending` counts this, and the
+    push sends it. Pass `mine` to fill in the field text; without it the keys
+    are right and the values are empty, which is all counting needs.
+    """
+    mine = mine or {}
+    payload = {row["key"]: mine.get(row["key"], "") for row in plan["changed"]}
+    # A link field takes the article's id, the same shape as a category. A field
+    # holding several takes a list of the same, and the write replaces the whole
+    # list rather than adding to it.
+    payload.update({
+        row["key"]: ([{"id": t["id"]} for t in row["targets"]]
+                     if row.get("multi") else {"id": row["target"]["id"]})
+        for row in plan["sidebarLinks"] if row.get("differs")
+    })
+    panel = plan["sidebarPanel"]
+    if panel and panel["differs"] and panel["safe"]:
+        payload[panel["key"]] = panel["text"]
+    # Emptied, not left: the rows they hold are about to appear elsewhere.
+    for key in (panel or {}).get("clear") or []:
+        payload[key] = ""
+    # The article's own properties. Not template fields, which is exactly why
+    # they kept being left out of everything that counts.
+    for item in plan.get("metadata") or []:
+        payload[item["key"]] = item["payload"]
+    return payload
+
+
 def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     """Send the differing fields. Refuses while the remote has moved.
 
@@ -164,13 +197,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
             "Re-read it before pushing."
         )
     kept = _keep_a_copy(plan["wa_id"]) if plan["conflict"] and force else None
-    moving = [row for row in plan["sidebarLinks"] if row.get("differs")]
-    panel = plan["sidebarPanel"]
-    writing_panel = bool(panel and panel["differs"] and panel["safe"])
-    stale = (panel or {}).get("clear") or []
-    metadata = plan.get("metadata") or []
-    if (not plan["changed"] and not moving and not writing_panel
-            and not stale and not metadata):
+    if not _payload(plan):
         # Nothing to send, and the read that established it just confirmed the
         # site holds what the file holds. Record it, or an edit that lands on
         # something the site already had leaves the entity marked as changed
@@ -182,23 +209,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
 
     module = _push_module()
     path = entities.find(slug)
-    mine = module.local_fields(path)
-    payload = {row["key"]: mine[row["key"]] for row in plan["changed"]}
-    # A link field takes the article's id, the same shape as a category. A field
-    # holding several takes a list of the same, and the write replaces the whole
-    # list rather than adding to it.
-    payload.update({
-        row["key"]: ([{"id": t["id"]} for t in row["targets"]]
-                     if row.get("multi") else {"id": row["target"]["id"]})
-        for row in moving
-    })
-    if writing_panel:
-        payload[panel["key"]] = panel["text"]
-    # Emptied, not left: the rows they hold are about to appear elsewhere.
-    for key in stale:
-        payload[key] = ""
-    for item in metadata:
-        payload[item["key"]] = item["payload"]
+    payload = _payload(plan, module.local_fields(path))
 
     try:
         module.patch(plan["wa_id"], payload)
@@ -862,10 +873,7 @@ def _pending(plan: dict) -> int:
     """How many things a push would send for one entity."""
     if not plan.get("tracked") or plan.get("conflict"):
         return 0
-    links = sum(1 for row in plan["sidebarLinks"] if row.get("differs"))
-    panel = plan["sidebarPanel"]
-    return (len(plan["changed"]) + links
-            + (1 if panel and panel["differs"] and panel["safe"] else 0))
+    return len(_payload(plan))
 
 
 def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
@@ -905,6 +913,7 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
             "links": [row["label"] for row in plan["sidebarLinks"] if row.get("differs")],
             "panel": bool(plan["sidebarPanel"] and plan["sidebarPanel"]["differs"]
                           and plan["sidebarPanel"]["safe"]),
+            "properties": [item["label"] for item in plan.get("metadata") or []],
             "conflict": plan["conflict"],
             "blocked": [row["label"] for row in plan["sidebarLinks"]
                         if not row.get("target") and not row.get("targets")],

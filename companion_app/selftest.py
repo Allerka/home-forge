@@ -1184,6 +1184,32 @@ def what_a_push_would_send() -> None:
           wa_push.normalise("a  b") == "a b"
           and wa_push.normalise("[ul] [li]x[/li] [/ul]") == "[ul][li]x[/li][/ul]")
 
+    # Counting and sending are one function. They were two lists, and the count
+    # fell behind twice: an icon change, then a category change, each reported
+    # as nothing to publish by the page that publishes several at once.
+    from api import publish as publish_module
+    everything = {
+        "tracked": True, "conflict": None,
+        "changed": [{"key": "history", "local": 9, "remote": 4}],
+        "sidebarLinks": [{"key": "leader", "differs": True,
+                          "target": {"id": "abc", "title": "A Ruler"}}],
+        "sidebarPanel": {"key": "sidepanelcontenttop", "text": "[b]Symbol:[/b] x",
+                         "differs": True, "safe": True, "clear": ["sidebarcontent"]},
+        "metadata": [{"key": "icon", "label": "icon", "payload": "fa-solid fa-city"},
+                     {"key": "category", "label": "category",
+                      "payload": {"id": "def"}}],
+    }
+    sending = publish_module._payload(everything)
+    check("every kind of change reaches the payload",
+          set(sending) == {"history", "leader", "sidepanelcontenttop",
+                           "sidebarcontent", "icon", "category"},
+          ", ".join(sorted(sending)))
+    check("and the count is that payload, not a list beside it",
+          publish_module._pending(everything) == len(sending),
+          f"{publish_module._pending(everything)} counted, {len(sending)} sent")
+    check("a conflict is counted as nothing to send, since a push refuses it",
+          publish_module._pending({**everything, "conflict": {"cached": "a", "live": "b"}}) == 0)
+
     # A conflict refuses by default and goes through only when asked. Both
     # calls are replaced, so this asks World Anvil nothing.
     from api import publish as publish_module

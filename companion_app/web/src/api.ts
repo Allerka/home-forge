@@ -7,6 +7,8 @@ export type Entity = {
   wa_id: string | null;
   wa_state: string | null;
   folder: string;
+  /** The World Anvil category, as a full path. The list groups by it. */
+  category: string;
   words: number;
   dirty: boolean;
 };
@@ -429,6 +431,8 @@ export type BulkEntry = {
   fields: string[];
   links: string[];
   panel: boolean;
+  /** The article's own properties — its icon, where it is filed. */
+  properties: string[];
   conflict: { cached: string; live: string } | null;
   blocked: string[];
 };

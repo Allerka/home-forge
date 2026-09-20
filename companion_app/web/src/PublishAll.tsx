@@ -74,6 +74,7 @@ export default function PublishAll({
     if (e.fields.length) parts.push(`${e.fields.length} field${e.fields.length === 1 ? "" : "s"}`);
     if (e.links.length) parts.push(`${e.links.length} link${e.links.length === 1 ? "" : "s"}`);
     if (e.panel) parts.push("the sidebar panel");
+    if (e.properties?.length) parts.push(e.properties.join(" and "));
     return parts.join(", ");
   }
 
