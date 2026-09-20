@@ -453,6 +453,15 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // A panel saving its own part of the file changes what the list shows: the
+  // category it is grouped under, the status badge, whether it has drifted.
+  // Taking the new detail without re-reading the list left the row stale until
+  // something else happened to refresh it.
+  const absorb = useCallback((next: Detail) => {
+    setDetail(next);
+    void listEntities().then((r) => setEntities(r.entities));
+  }, []);
+
   async function save() {
     if (!slug || dirtyFields.length === 0) return;
     setBusy(true);
@@ -604,7 +613,7 @@ export default function App() {
                   <Frontmatter
                     key={detail.entity.slug}
                     detail={detail}
-                    onSaved={setDetail}
+                    onSaved={absorb}
                     onDirty={(d) =>
                       setPanelDirty((was) =>
                         was.frontmatter === d ? was : { ...was, frontmatter: d })
@@ -619,7 +628,7 @@ export default function App() {
                 slug={detail.entity.slug}
                 template={detail.entity.template}
                 rows={detail.sidebar}
-                onSaved={setDetail}
+                onSaved={absorb}
                 onDirty={(d) =>
                   setPanelDirty((was) => (was.sidebar === d ? was : { ...was, sidebar: d }))
                 }
