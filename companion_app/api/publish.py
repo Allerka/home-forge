@@ -596,11 +596,42 @@ def create(slug: str, title: str | None = None) -> dict:
     if not article_id:
         raise PublishError("created, but no article id came back")
 
-    updated = text.replace("wa_template:", f"wa_id: {article_id}\nwa_template:", 1)
-    if "wa_id:" not in updated:
-        updated = text.replace("status:", f"wa_id: {article_id}\nstatus:", 1)
+    # The article exists on World Anvil from here on. Losing its id means the
+    # file cannot find it again and the next press creates a second copy, so
+    # the id is written into the frontmatter block itself rather than at
+    # whichever key happens to be named first, and the file is read back to
+    # confirm it landed. A failure here names the id so it can be put in by
+    # hand; it is not something to discover later.
+    updated = _with_wa_id(text, article_id)
     path.write_text(updated, encoding="utf-8", newline="\n")
+    if entities._frontmatter(path.read_text(encoding="utf-8")).get("wa_id") != article_id:
+        raise PublishError(
+            f"{slug} was created on World Anvil as {article_id}, but its id "
+            f"could not be written into {path.name}. Add `wa_id: {article_id}` "
+            "to the frontmatter by hand before creating it again, or a second "
+            "article will be made.")
     return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}
+
+
+def _with_wa_id(text: str, article_id: str) -> str:
+    """The file with `wa_id` set in its frontmatter, wherever that block is."""
+    if not text.startswith("---"):
+        return text
+    close = text.find("\n---", 3)
+    if close == -1:
+        return text
+    lines = text[4:close].split("\n")
+    at = next((i for i, line in enumerate(lines)
+               if line.split(":", 1)[0].strip() == "wa_id"), None)
+    if at is None:
+        # Above wa_template where there is one, since that is the order every
+        # other file in the corpus uses.
+        at = next((i for i, line in enumerate(lines)
+                   if line.split(":", 1)[0].strip() == "wa_template"), len(lines))
+        lines.insert(at, f"wa_id: {article_id}")
+    else:
+        lines[at] = f"wa_id: {article_id}"
+    return "---\n" + "\n".join(lines) + text[close:]
 
 
 def _category_by_path() -> dict:

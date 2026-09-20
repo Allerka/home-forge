@@ -1210,6 +1210,24 @@ def creating_and_filing_hold() -> None:
     check("a key that is absent reads as nothing",
           wa_create.frontmatter_value(canon, "not_a_key") is None)
 
+    # The id of a newly created article is the one thing that cannot be worked
+    # out again: without it in the file, the next press makes a second article
+    # on the site. It used to be written by replacing whichever of two keys came
+    # first, and a file carrying neither lost the id with no error.
+    shapes = {
+        "the usual frontmatter": "---\nentity: x\nstatus: draft\nwa_template: organization\n---\n\n# X\n",
+        "no wa_template line": "---\nentity: x\nstatus: draft\n---\n\n# X\n",
+        "neither key": "---\nentity: x\nera: post-fall\n---\n\n# X\n",
+        "an id already there": "---\nentity: x\nwa_id: old\nwa_template: organization\n---\n\n# X\n",
+    }
+    missed = [name for name, text in shapes.items()
+              if entities._frontmatter(publish._with_wa_id(text, "NEW")).get("wa_id") != "NEW"]
+    check("a new article's id reaches the frontmatter whatever shape it is in",
+          not missed, ", ".join(missed))
+    check("and it goes above wa_template, where the corpus keeps it",
+          publish._with_wa_id(shapes["the usual frontmatter"], "NEW").index("wa_id:")
+          < publish._with_wa_id(shapes["the usual frontmatter"], "NEW").index("wa_template:"))
+
     # A create names its template in a case-sensitive string the API rejects if
     # it is wrong. Every article on the site reports the value it was made with,
     # so the mapping is checkable for each template in use without creating one.
