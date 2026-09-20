@@ -247,17 +247,21 @@ def _block_hint(spec, value: str, template: str, path: pathlib.Path) -> str:
 def _section_span(text: str, label: str) -> tuple[int, int] | None:
     """Character range of the body under `## label`, excluding the heading line.
 
-    The body ends at the next `## ` heading, and also at the two things that
-    close the body of a canon file: the `---` rule and the `# Footer Fields`
-    heading under it. Scanning only for `## ` runs the last body section through
-    that marker, and saving the field would then swallow it.
+    The body ends at the next `## ` heading, and the last body field also ends
+    at the rule and the `# Footer Fields` heading that close the article:
+    scanning only for `## ` runs it through that marker, and saving the field
+    would then swallow it.
+
+    Only that exact marker. Ending at any `---` or any `# ` line meant a rule or
+    a heading written inside a field cut the field short, so the editor showed
+    half of it while a push sent the whole thing.
     """
     heading = "\n## " + label + "\n"
     at = text.find(heading)
     if at == -1:
         return None
     start = at + len(heading)
-    ends = [text.find(marker, start) for marker in ("\n## ", "\n---", "\n# ")]
+    ends = [text.find(marker, start) for marker in ("\n## ", FOOTER_MARKER)]
     found = [i for i in ends if i != -1]
     return start, (min(found) + 1 if found else len(text))
 

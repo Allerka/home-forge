@@ -436,6 +436,36 @@ def converter_handles_the_corpus() -> None:
         "---\nentity: x\ntype: nation\n---\n\n# Title\n\n## One\n\nalpha\n")
     check("frontmatter splits off", "entity: x" in front and "## One" in body)
 
+    # The editor and the push read the same file and have to agree about where
+    # a field ends. They did not: one stopped at any `---` or `# ` line, the
+    # other at neither, so a rule written inside a field showed as half a field
+    # and published whole — and the last body field carried the rule and the
+    # Footer Fields heading into six live articles.
+    from api import entities as ents
+    probe = ("---\nentity: probe\nwa_template: organization\n---\n\n"
+             "# Probe — Working Source\n\n"
+             "## Culture\n\nOne.\n\n---\n\nTwo, after a rule.\n\n"
+             "## History\n\nLater.\n\n---\n\n# Footer Fields\n\n"
+             "## Footnotes\n\nA source.\n")
+    both = W.split_sections(probe)
+    span = ents._section_span(probe, "Culture")
+    check("a rule inside a field belongs to the field, for both readers",
+          probe[span[0]:span[1]].strip() == both["Culture"].strip()
+          == "One.\n\n---\n\nTwo, after a rule.",
+          repr(both["Culture"].strip()))
+    last = ents._section_span(probe, "History")
+    check("and the footer marker belongs to neither",
+          probe[last[0]:last[1]].strip() == both["History"].strip() == "Later.",
+          repr(both["History"].strip()))
+    check("while the fields below the marker read normally",
+          both["Footnotes"].strip() == "A source.")
+
+    marked = [p.parent.name for p in entities.canon_paths()
+              for value in W.split_sections(p.read_text(encoding="utf-8")).values()
+              if "# Footer Fields" in value]
+    check("no field in the corpus carries the marker", not marked,
+          ", ".join(sorted(set(marked))))
+
     sections = W.split_sections("# T\n\n## One\n\nalpha\n\n## Two\n\nbeta\n")
     check("sections split on their headings",
           sections.get("One", "").strip() == "alpha"

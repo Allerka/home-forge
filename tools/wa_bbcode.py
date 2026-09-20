@@ -257,8 +257,21 @@ def is_field(name):
     return not any(name.startswith(p) for p in NON_FIELD)
 
 
+FOOTER_HEADING = "# Footer Fields"
+
+
 def split_sections(text):
-    """-> OrderedDict of '## ' heading -> body, in document order."""
+    """-> OrderedDict of '## ' heading -> body, in document order.
+
+    A body ends at the next `## ` heading, and the last body field also ends at
+    the rule and the `# Footer Fields` heading that close the article. Those two
+    lines belong to no field: without this the last field carried them, and six
+    published articles show `---` and a Footer Fields heading at the end of
+    their text because a push sent them.
+
+    Nothing else ends a body. A rule or a heading written inside a field is that
+    field's own text and stays in it.
+    """
     sections = OrderedDict()
     name, buf = None, []
     for line in text.split("\n"):
@@ -266,6 +279,9 @@ def split_sections(text):
             if name is not None:
                 sections[name] = "\n".join(buf)
             name, buf = line[3:].strip(), []
+        elif line.rstrip() == FOOTER_HEADING:
+            while buf and (not buf[-1].strip() or buf[-1].rstrip() == "---"):
+                buf.pop()
         elif name is not None:
             buf.append(line)
     if name is not None:
