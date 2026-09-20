@@ -215,6 +215,28 @@ def saving_is_lossless() -> None:
     check("a heading the file does not carry is not sent as empty",
           keys < everything, f"{len(keys)} of {len(everything)}")
 
+    # Which labels a template composes is read from the corpus and cached, and
+    # the cache was only dropped by a push. Saving the first row of a kind
+    # changed nothing about what the sidebar offered until a restart.
+    import wa_sidebar
+    slug = "elias-i"
+    path = entities.find(slug)
+    before = path.read_bytes()
+    try:
+        held = entities.detail(slug)["sidebar"]
+        was_offered = set(wa_sidebar._panel_labels_in_use().get("person", ()))
+        entities.rewrite_sidebar(
+            slug, held + [{"label": "Religious makeup", "value": "probe"}])
+        now = set(wa_sidebar._panel_labels_in_use().get("person", ()))
+        check("a row just saved reaches the sidebar without a restart",
+              now - was_offered == {"Religious makeup"}, str(sorted(now)))
+    finally:
+        path.write_bytes(before)
+        entities.rebuild(path.parent)
+        wa_sidebar.forget_corpus()
+    check("and taking it away puts the offer back",
+          set(wa_sidebar._panel_labels_in_use().get("person", ())) == was_offered)
+
     # A body field with nowhere to go is refused rather than dropped.
     slug = entities.canon_paths()[0].parent.name
     before = entities.find(slug).read_bytes()

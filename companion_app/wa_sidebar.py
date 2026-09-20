@@ -117,6 +117,18 @@ def forget() -> None:
     _index.cache_clear()
     _choice_lists.cache_clear()
     _choice_free_types.cache_clear()
+    forget_corpus()
+
+
+def forget_corpus() -> None:
+    """Drop what was read from the corpus, so a row just saved is seen.
+
+    Kept apart from `forget` because the two go stale for different reasons.
+    The lookups above come from `schemas/`, which only a fetch changes. The
+    labels a template composes are read from the corpus itself, so writing one
+    Vital Statistics row can change what the sidebar offers — and did not, for
+    the life of the process, until this was called on a save.
+    """
     _panel_labels_in_use.cache_clear()
 
 

@@ -370,8 +370,21 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
 
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
+        _wrote(path)
         rebuild(path.parent)
     return detail(slug)
+
+
+def _wrote(path: pathlib.Path) -> None:
+    """Called after every write to a canon file.
+
+    The sidebar reads the corpus to decide which labels a template composes,
+    and cached that for the life of the process. Adding the first Symbol row to
+    an article changed nothing about what the sidebar offered until the backend
+    was restarted, or until a push happened to clear it.
+    """
+    import wa_sidebar
+    wa_sidebar.forget_corpus()
 
 
 def rebuild(folder: pathlib.Path) -> str | None:
@@ -478,6 +491,7 @@ def create_entity(title: str, template: str, folder: str,
         "\n",
         encoding="utf-8", newline="\n",
     )
+    _wrote(canon)
     return detail(slug)
 
 
@@ -565,6 +579,7 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
     updated = "---\n" + "\n".join(lines) + text[close:]
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
+        _wrote(path)
     return detail(slug)
 
 
@@ -613,6 +628,7 @@ def remove(slug: str) -> dict:
     risk = removal_risk(slug)
     import shutil
     shutil.rmtree(REPO / risk["folder"])
+    _wrote(REPO / risk["folder"])
 
     rows = wa_manifest.load()
     if rows.pop(slug, None) is not None:
@@ -649,6 +665,7 @@ def rename(slug: str, title: str | None = None,
         text = re.sub(r"^entity: .+$", f"entity: {target_slug}", text,
                       count=1, flags=re.M)
     path.write_text(text, encoding="utf-8", newline="\n")
+    _wrote(path)
 
     if target_slug != slug:
         path.parent.rename(path.parent.parent / target_slug)
@@ -697,6 +714,7 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
 
     if updated != text:
         path.write_text(updated, encoding="utf-8", newline="\n")
+        _wrote(path)
     return detail(slug)
 
 
