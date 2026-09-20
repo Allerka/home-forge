@@ -6,3 +6,8 @@
 
 # The World Anvil publishing copies are text, whatever the extension suggests.
 *.bbcode text eol=lf
+
+# Batch files keep CRLF. cmd.exe is unreliable with LF-only scripts — a
+# parenthesised if/else block is where it shows first — and a checkout under
+# the rule above would hand it one.
+*.bat text eol=crlf
