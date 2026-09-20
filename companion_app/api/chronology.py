@@ -13,6 +13,7 @@ already been pushed.
 
 from __future__ import annotations
 
+import collections
 import json
 import pathlib
 import re
@@ -51,17 +52,30 @@ def _day_of_year(month: str, day: int) -> int:
 
 
 def parse() -> list[dict]:
-    """Every entry in the markdown, in file order."""
+    """Every entry in the markdown, in file order.
+
+    Keyed by date, so adding an entry in the middle does not renumber the ones
+    after it and lose the record of what has already been pushed. A date can
+    hold more than one entry — a battle and the treaty that ended it can fall on
+    one day — so the second and later ones on a date carry `#2`, `#3` and so on.
+    Without that they shared a key: the second could never be created, since the
+    first's article id answered for it, and an update wrote the second's text
+    over the first's entry on the site.
+    """
     text = SOURCE.read_text(encoding="utf-8")
     marks = list(HEADING.finditer(text))
     entries = []
+    on_date: collections.Counter[str] = collections.Counter()
     for i, m in enumerate(marks):
         body = text[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(text)]
         body = body.strip()
         month = m.group("month")
         day = int(m.group("start"))
+        date = f"{m.group('year')}-{month}-{m.group('start')}"
+        on_date[date] += 1
         entries.append({
-            "key": f"{m.group('year')}-{month}-{m.group('start')}",
+            "key": date if on_date[date] == 1 else f"{date}#{on_date[date]}",
+            "nth_on_date": on_date[date],
             "year": int(m.group("year")),
             "month": month,
             "day_start": day,

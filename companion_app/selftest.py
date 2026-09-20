@@ -1069,6 +1069,33 @@ def chronology_holds() -> None:
     rows = chronology.entries()
     check("the markdown parses", len(rows) > 100, f"{len(rows)} entries")
 
+    # Two things can happen on one day. They used to share a key, which meant
+    # the second could never be created — the first's article id answered for
+    # it — and an update wrote the second's text over the first's entry.
+    import tempfile
+    was_source = chronology.SOURCE
+    twice = ("**5 Quarto, CE 421:** A storehouse is found.\n\n"
+             "**5 Quarto, CE 421:** The Union begins to reform.\n\n"
+             "**6 Quarto, CE 421:** Word reaches the capital.\n")
+    with tempfile.TemporaryDirectory() as scratch:
+        fake = pathlib.Path(scratch) / "chronology.md"
+        fake.write_text(twice, encoding="utf-8")
+        try:
+            chronology.SOURCE = fake
+            keys = [e["key"] for e in chronology.parse()]
+        finally:
+            chronology.SOURCE = was_source
+    check("two entries on one day keep separate keys",
+          len(set(keys)) == 3 and keys[1].endswith("#2"), ", ".join(keys))
+    check("and the first keeps the key it always had",
+          keys[0] == "421-Quarto-5", keys[0])
+
+    live = [e["key"] for e in rows]
+    check("every key in the chronology is unique", len(set(live)) == len(live))
+    check("and every entry already pushed still answers to its key",
+          set(chronology._state()) <= set(live),
+          ", ".join(sorted(set(chronology._state()) - set(live))[:3]))
+
     keys = [e["key"] for e in rows]
     dupes = sorted({k for k in keys if keys.count(k) > 1})
     check("every entry has its own date", not dupes, ", ".join(dupes[:4]))
