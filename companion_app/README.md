@@ -5,7 +5,12 @@ v2 API. `canon.md` on disk stays authoritative; the site is written from it.
 
 ## Running it
 
-Two processes. From the repository root:
+Double-click `companion_app/start.bat`. It starts both servers, each in its own
+window, and opens the page. A server already listening is left alone, so running
+it twice is harmless — which is what makes it the way to bring the backend back
+after stopping it for a Python change.
+
+Two processes, if starting them by hand from the repository root:
 
 ```
 companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app --app-dir companion_app --port 8766
@@ -14,6 +19,11 @@ npm run dev --prefix companion_app/web
 
 Then open http://localhost:5173. The frontend proxies `/api` to the backend, so
 only that one address matters. Both are also in `.claude/launch.json`.
+
+The backend runs without `--reload`, so a change to Python needs its window
+stopped and started again. The page says plainly when the backend is not
+answering and picks up on its own when it comes back, so there is nothing to
+reload by hand.
 
 Each screen has its own address — `/e/norland`, `/todo`, `/chronology`,
 `/publish` — so a reload comes back to what was open.
