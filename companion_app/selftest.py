@@ -1386,6 +1386,66 @@ def the_http_surface_answers() -> None:
         check("an unknown chronology date is a 404", exc.status_code == 404)
 
 
+def a_new_property_wires_itself() -> None:
+    """Declare one at runtime; every path that deals in changes has to find it.
+
+    An article property is not a template field, so nothing about a template
+    carries it. Twice it was added to its own endpoint and left out of the
+    places anybody looks — the check, the push, the count on the bulk page, the
+    manifest hash — and both times a change to it read as nothing to publish.
+    They all read one table now, and this adds a third entry to that table to
+    prove none of them holds a list of its own.
+    """
+    print("\na property added in one place")
+    import wa_manifest
+    import wa_properties
+    from api import entities as ents
+    from api import publish
+
+    invented = wa_properties.Property(front="wa_selftest", key="selftest",
+                                      label="a made-up property", kind="text")
+    path = ents.find("rivermouth")
+    before = path.read_bytes()
+    was = wa_properties.PROPERTIES
+    try:
+        wa_properties.PROPERTIES = was + (invented,)
+
+        check("it is offered in frontmatter without being listed there",
+              "wa_selftest" in wa_properties.front_keys()
+              and set(wa_properties.front_keys()) <= set(ents.FRONTMATTER_KEYS + ("wa_selftest",)))
+
+        # The hash decides whether Publish All considers the entity at all.
+        quiet = wa_manifest.describe(path)["hash"]
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("\nwa_template:", "\nwa_selftest: probe\nwa_template:", 1),
+                        encoding="utf-8", newline="\n")
+        moved = wa_manifest.describe(path)["hash"]
+        check("a change to it moves the manifest hash", quiet != moved)
+
+        # The check reports it, and the push sends what the check reported.
+        # The live article stands in for itself: what the file holds for every
+        # other property, so this one is the only difference left.
+        live = {prop.key: (ents._frontmatter(path.read_text(encoding="utf-8"))
+                           .get(prop.front) or "")
+                for prop in wa_properties.PROPERTIES if prop.kind == "text"}
+        live["selftest"] = "something else"
+        plan = [item for item in publish._metadata_plan(path, live)
+                if item["key"] != "category"]
+        check("the check reports it against the live article",
+              [item["key"] for item in plan] == ["selftest"], str(plan))
+        sending = publish._payload({"changed": [], "sidebarLinks": [],
+                                    "sidebarPanel": None, "metadata": plan})
+        check("the push carries it", sending == {"selftest": "probe"}, str(sending))
+        check("and the bulk page counts it",
+              publish._pending({"tracked": True, "conflict": None, "changed": [],
+                                "sidebarLinks": [], "sidebarPanel": None,
+                                "metadata": plan}) == 1)
+    finally:
+        wa_properties.PROPERTIES = was
+        path.write_bytes(before)
+    check("the corpus is as it was found", path.read_bytes() == before)
+
+
 def reading_back_holds() -> None:
     """Taking World Anvil's copy into the files, without asking it for one."""
     print("\npulling from World Anvil")
@@ -1521,6 +1581,7 @@ def main() -> int:
     chronology_holds()
     what_a_push_would_send()
     publishing_commits_its_own_files()
+    a_new_property_wires_itself()
     reading_back_holds()
     the_http_surface_answers()
     derived_copies_match()

@@ -96,14 +96,18 @@ def _publishable(canon: pathlib.Path, template: str) -> dict[str, str]:
     at all: rows that compose into the sidebar panel, and rows naming another
     article, which are sent as ids.
     """
+    import wa_properties
     import wa_sidebar
 
     fields = dict(P.local_fields(canon))
     # The article's own properties travel with a push, so a change to one has
-    # to move the hash or Publish All will not consider the entity at all.
+    # to move the hash or Publish All will not consider the entity at all. The
+    # keys come from the one table that declares them, so a property added
+    # there reaches this hash without anyone remembering to come here.
+    wanted = tuple(key + ":" for key in wa_properties.front_keys())
     front = {}
     for line in canon.read_text(encoding="utf-8").split("\n"):
-        if line.startswith(("wa_icon:", "wa_category:")):
+        if line.startswith(wanted):
             key, _, value = line.partition(":")
             front[key.strip()] = value.strip()
         elif line.startswith("## "):

@@ -20,14 +20,17 @@ for path in (str(APP), str(REPO / "tools")):
 
 import wa_bbcode as W  # noqa: E402
 import wa_manifest  # noqa: E402
+import wa_properties  # noqa: E402
 import wa_templates  # noqa: E402
 
 # Fed to the sidebar rather than a template field, so it is edited as key/value
 # pairs instead of a prose box.
 SIDEBAR_SECTION = "Vital Statistics"
 
+# The article's own properties sit among these, and come from the table that
+# declares them rather than being spelt out again here.
 FRONTMATTER_KEYS = ("entity", "type", "era", "status", "wa_id", "wa_template",
-                    "wa_state", "wa_category", "wa_icon", "nations")
+                    "wa_state", *wa_properties.front_keys(), "nations")
 
 # The corpus's own entity kind, where it differs from the World Anvil template.
 # Country, Military and Religion are all variant presets on Organization, and a
@@ -469,7 +472,7 @@ def create_entity(title: str, template: str, folder: str,
 # Frontmatter a person edits. The rest is machine-managed: entity follows the
 # folder name and rename moves it, wa_id and wa_template are set on adoption or
 # creation, wa_state reports what World Anvil holds.
-EDITABLE_FRONTMATTER = ("type", "era", "status", "wa_category", "wa_icon", "nations")
+EDITABLE_FRONTMATTER = ("type", "era", "status", *wa_properties.front_keys(), "nations")
 
 ERAS = ("pre-fall", "post-fall", "both")
 STATUSES = ("canon", "derived", "frozen", "draft", "stub")

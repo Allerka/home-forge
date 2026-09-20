@@ -21,6 +21,7 @@ for path in (str(APP), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+import wa_properties  # noqa: E402
 from api import entities  # noqa: E402
 
 WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
@@ -407,20 +408,15 @@ def pull_status(slug: str) -> dict:
 
     front = entities._frontmatter(path.read_text(encoding="utf-8"))
     metadata = []
-    icon = (live.get("icon") or "").strip()
-    if icon and icon != (front.get("wa_icon") or "").strip():
-        metadata.append({"key": "wa_icon", "label": "icon", "value": icon,
-                         "local": (front.get("wa_icon") or "").strip(), "live": icon})
-    filed = live.get("category")
-    known = {c["id"]: c for c in entities.categories()}
-    # A category the local cache has never heard of resolves to nothing, and
-    # writing that empty string into the file would file the article nowhere.
-    here_path = known.get(filed.get("id"), {}).get("path", "") if isinstance(filed, dict) else ""
-    if here_path and here_path != (front.get("wa_category") or "").strip():
-        metadata.append({"key": "wa_category", "label": "category",
-                         "value": here_path,
-                         "local": (front.get("wa_category") or "").strip(),
-                         "live": here_path})
+    for prop in wa_properties.PROPERTIES:
+        # Empty is never written back, the same rule the fields follow: a
+        # category the local cache has never heard of also reads as empty here,
+        # and writing that in would file the article nowhere.
+        there = _live_property(prop, live)
+        here = (front.get(prop.front) or "").strip()
+        if there and there != here:
+            metadata.append({"key": prop.front, "label": prop.label,
+                             "value": there, "local": here, "live": there})
 
     return {
         "slug": slug,
@@ -634,16 +630,19 @@ def resolve_category(name: str) -> dict:
     raise PublishError(f"World Anvil has no category at {name!r}")
 
 
-# Frontmatter keys that are article properties rather than template fields.
-# They travel with everything else, because a person who changes one and presses
-# the same button expects it to go.
-METADATA_KEYS = ("wa_icon", "wa_category")
+# The article's own properties are declared in wa_properties, and every path
+# that deals in pending changes reads that table rather than a list of its own.
+METADATA_KEYS = wa_properties.front_keys
+ICON_MAX = wa_properties.ICON_MAX
 
-# What World Anvil's own Icon field accepts: a free-text box, `maxlength="50"`,
-# on both the article editor and the category editor. There is no picker on the
-# site and no curated set behind it — the hint points at Font Awesome and RPG
-# Awesome and leaves the class to the author.
-ICON_MAX = 50
+
+def _live_property(prop, live: dict) -> str:
+    """What the site holds for this property, as text a person can read."""
+    if prop.kind == "category":
+        filed = live.get(prop.key)
+        known = {c["id"]: c for c in entities.categories()}
+        return known.get(filed.get("id"), {}).get("path", "") if isinstance(filed, dict) else ""
+    return (live.get(prop.key) or "").strip()
 
 
 def _metadata_plan(path, live: dict) -> list[dict]:
@@ -653,27 +652,29 @@ def _metadata_plan(path, live: dict) -> list[dict]:
     """
     front = entities._frontmatter(path.read_text(encoding="utf-8"))
     out = []
-
-    # The editor's own field is `maxlength="50"`, so anything longer would be
-    # refused there and is refused here rather than sent.
-    icon = (front.get("wa_icon") or "").strip()[:ICON_MAX]
-    if icon != (live.get("icon") or "").strip():
-        out.append({"key": "icon", "label": "icon", "local": icon,
-                    "live": (live.get("icon") or "").strip(), "payload": icon})
-
-    wanted = (front.get("wa_category") or "").strip()
-    if wanted:
-        here = live.get("category")
-        here_id = here.get("id") if isinstance(here, dict) else None
-        try:
-            target = resolve_category(wanted)
-        except PublishError:
-            target = None
-        if target and target["id"] != here_id:
-            known = {c["id"]: c for c in entities.categories()}
-            out.append({"key": "category", "label": "category", "local": wanted,
-                        "live": known.get(here_id, {}).get("path", "") or "",
-                        "payload": {"id": target["id"]}})
+    for prop in wa_properties.PROPERTIES:
+        # The editor's own field carries a maxlength, so anything longer would
+        # be refused there and is cut here rather than sent.
+        here = (front.get(prop.front) or "").strip()
+        here = here[:prop.limit] if prop.limit else here
+        there = _live_property(prop, live)
+        if here == there:
+            continue
+        if prop.kind == "category":
+            # A category is sent as an id, and a path naming none cannot be
+            # sent at all. World Anvil also has no way to say "no category",
+            # so clearing one locally is not something a push can carry.
+            if not here:
+                continue
+            try:
+                target = resolve_category(here)
+            except PublishError:
+                continue
+            payload = {"id": target["id"]}
+        else:
+            payload = here
+        out.append({"key": prop.key, "label": prop.label, "local": here,
+                    "live": there, "payload": payload})
     return out
 
 
