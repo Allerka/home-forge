@@ -892,11 +892,19 @@ def update_history(key: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         raise PublishError(f"the update failed: {exc}") from exc
 
-    landed = {
-        "title": after.get("title"),
-        "significance": after.get("significance"),
-    }
-    failed = [k for k, v in landed.items() if str(v) != str(payload.get(k))]
+    # Every field that was sent is read back, the way an article push does it.
+    # Checking the title and the significance alone meant the prose could fail
+    # to land and the entry still report itself verified.
+    module_normalise = module.normalise
+    landed, failed = {}, []
+    for key, sent in payload.items():
+        got = after.get(key)
+        landed[key] = got
+        if isinstance(sent, str):
+            if module_normalise(got or "") != module_normalise(sent):
+                failed.append(key)
+        elif str(got) != str(sent):
+            failed.append(key)
     return {**entry, "updated": True, "verified": not failed, "failed": failed,
             "live": landed}
 

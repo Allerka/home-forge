@@ -1090,6 +1090,37 @@ def chronology_holds() -> None:
     check("and the first keeps the key it always had",
           keys[0] == "421-Quarto-5", keys[0])
 
+    # An update reads the entry back, and used to compare the title and the
+    # significance alone: the prose could fail to land and the entry still
+    # reported itself verified. Checked with the network stood in for.
+    from api import publish as publish_module
+
+    class _Site:
+        THROTTLE = 0
+        sent: dict = {}
+
+        @staticmethod
+        def normalise(text):
+            return " ".join((text or "").split())
+
+        def patch_history(self, _id, payload):
+            _Site.sent = payload
+            return {}
+
+        def fetch_history(self, _id):
+            # The site kept everything but the text.
+            return {**_Site.sent, "content": "something else entirely"}
+
+    was = publish_module._push_module
+    try:
+        publish_module._push_module = lambda: _Site()
+        result = publish_module.update_history(rows[0]["key"])
+    finally:
+        publish_module._push_module = was
+    check("an update that failed to land its text says so",
+          result["verified"] is False and result["failed"] == ["content"],
+          str(result["failed"]))
+
     live = [e["key"] for e in rows]
     check("every key in the chronology is unique", len(set(live)) == len(live))
     check("and every entry already pushed still answers to its key",
