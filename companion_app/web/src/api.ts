@@ -95,8 +95,16 @@ export type PublishStatus = {
     differs?: boolean;
     safe?: boolean;
   } | null;
-  /** The article's own properties — its icon, where it is filed. */
-  metadata?: { key: string; label: string; local: string; live: string }[];
+  /** The article's own properties — its icon, where it is filed. A `problem`
+      is a value that cannot be sent, such as a category the world does not
+      have; it carries no payload and is reported rather than pushed. */
+  metadata?: {
+    key: string;
+    label: string;
+    local: string;
+    live: string;
+    problem?: string;
+  }[];
   sidebarWarnings?: {
     label: string;
     key: string;
@@ -433,6 +441,8 @@ export type BulkEntry = {
   panel: boolean;
   /** The article's own properties — its icon, where it is filed. */
   properties: string[];
+  /** Properties the file names that World Anvil cannot take, with the reason. */
+  refused: string[];
   conflict: { cached: string; live: string } | null;
   blocked: string[];
 };

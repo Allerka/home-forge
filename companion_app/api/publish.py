@@ -168,9 +168,12 @@ def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     for key in (panel or {}).get("clear") or []:
         payload[key] = ""
     # The article's own properties. Not template fields, which is exactly why
-    # they kept being left out of everything that counts.
+    # they kept being left out of everything that counts. One carrying a
+    # problem cannot be sent — a category naming nothing the world has — so it
+    # is reported by the plan and left out here.
     for item in plan.get("metadata") or []:
-        payload[item["key"]] = item["payload"]
+        if "payload" in item:
+            payload[item["key"]] = item["payload"]
     return payload
 
 
@@ -692,14 +695,19 @@ def _metadata_plan(path, live: dict) -> list[dict]:
         if here == there:
             continue
         if prop.kind == "category":
-            # A category is sent as an id, and a path naming none cannot be
-            # sent at all. World Anvil also has no way to say "no category",
-            # so clearing one locally is not something a push can carry.
+            # World Anvil has no way to say "no category", so clearing one
+            # locally is not something a push can carry.
             if not here:
                 continue
             try:
                 target = resolve_category(here)
-            except PublishError:
+            except PublishError as exc:
+                # A path naming no category cannot be sent, and saying nothing
+                # about it meant the check reported no pending change at all.
+                # It is carried as a problem instead: named in the plan, and
+                # left out of what a push sends.
+                out.append({"key": prop.key, "label": prop.label, "local": here,
+                            "live": there, "problem": str(exc)})
                 continue
             payload = {"id": target["id"]}
         else:
@@ -953,7 +961,10 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
             "links": [row["label"] for row in plan["sidebarLinks"] if row.get("differs")],
             "panel": bool(plan["sidebarPanel"] and plan["sidebarPanel"]["differs"]
                           and plan["sidebarPanel"]["safe"]),
-            "properties": [item["label"] for item in plan.get("metadata") or []],
+            "properties": [item["label"] for item in plan.get("metadata") or []
+                           if "payload" in item],
+            "refused": [f'{item["label"]}: {item["problem"]}'
+                        for item in plan.get("metadata") or [] if item.get("problem")],
             "conflict": plan["conflict"],
             "blocked": [row["label"] for row in plan["sidebarLinks"]
                         if not row.get("target") and not row.get("targets")],

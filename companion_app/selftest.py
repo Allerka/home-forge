@@ -1591,6 +1591,7 @@ def a_new_property_wires_itself() -> None:
                 if item["key"] != "category"]
         check("the check reports it against the live article",
               [item["key"] for item in plan] == ["selftest"], str(plan))
+
         sending = publish._payload({"changed": [], "sidebarLinks": [],
                                     "sidebarPanel": None, "metadata": plan})
         check("the push carries it", sending == {"selftest": "probe"}, str(sending))
@@ -1602,6 +1603,39 @@ def a_new_property_wires_itself() -> None:
         wa_properties.PROPERTIES = was
         path.write_bytes(before)
     check("the corpus is as it was found", path.read_bytes() == before)
+
+
+def a_refused_property_speaks_up() -> None:
+    """A property World Anvil cannot take is named, never quietly dropped."""
+    print("\na property that cannot be sent")
+    from api import entities as ents
+    from api import publish
+
+    path = ents.find("rivermouth")
+    before = path.read_bytes()
+    try:
+        ents.set_frontmatter("rivermouth", {"wa_category": "No Such Category Here"})
+        # The site agrees about everything else, so the category is the only
+        # thing left for the plan to have an opinion about.
+        front = ents._frontmatter(path.read_text(encoding="utf-8"))
+        live = {"icon": front.get("wa_icon") or "", "category": None}
+        plan = publish._metadata_plan(path, live)
+        refused = [item for item in plan if item.get("problem")]
+        check("a category the world does not have is reported",
+              len(refused) == 1 and "no category" in refused[0]["problem"],
+              str(plan))
+        check("and it is not in what a push would send",
+              "category" not in publish._payload({
+                  "changed": [], "sidebarLinks": [], "sidebarPanel": None,
+                  "metadata": plan}),
+              str(plan))
+        check("so the count does not promise to send it",
+              publish._pending({"tracked": True, "conflict": None, "changed": [],
+                                "sidebarLinks": [], "sidebarPanel": None,
+                                "metadata": plan}) == 0)
+    finally:
+        path.write_bytes(before)
+    check("the file is as it was found", path.read_bytes() == before)
 
 
 def reading_back_holds() -> None:
@@ -1740,6 +1774,7 @@ def main() -> int:
     what_a_push_would_send()
     publishing_commits_its_own_files()
     a_new_property_wires_itself()
+    a_refused_property_speaks_up()
     reading_back_holds()
     the_http_surface_answers()
     derived_copies_match()

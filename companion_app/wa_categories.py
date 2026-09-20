@@ -6,6 +6,10 @@ than here, so this reads it and writes it into frontmatter. Nothing is pushed.
     python wa_categories.py            what the site says, and what is unsorted
     python wa_categories.py --sync     write it into frontmatter
     python wa_categories.py --fetch    re-read the site first
+
+The fetch also rebuilds `schemas/_categories.json`, which is the file the
+app's category picker reads. Run it after adding or removing a category on
+World Anvil, or the picker will not know.
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 CATEGORIES = HERE / "schemas" / "_timelines.json"
+# The categories as the app reads them: id -> title, parent, article count.
+NESTED = HERE / "schemas" / "_categories.json"
 for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
@@ -59,6 +65,28 @@ def refetch() -> int:
     meta = json.loads(CATEGORIES.read_text(encoding="utf-8")) if CATEGORIES.is_file() else {}
     meta["categories"] = categories
     CATEGORIES.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+    # The nested file is what the app reads: the listing gives no parent, and a
+    # path is what identifies a category when two share a title. Nothing wrote
+    # this before, so the drop-down went on offering categories that had been
+    # deleted on the site and could not offer one newly made there.
+    nested = {}
+    for row in categories:
+        r = requests.get(f"{base}/category", params={"id": row["id"], "granularity": 2},
+                         headers=headers, timeout=25)
+        if r.status_code == 404:
+            continue
+        r.raise_for_status()
+        detail = r.json()
+        parent = detail.get("parent")
+        nested[row["id"]] = {
+            "title": detail.get("title") or row.get("title") or "",
+            "parent": parent.get("id") if isinstance(parent, dict) else None,
+            "articles": len(detail.get("articles") or []),
+        }
+        time.sleep(0.4)
+    NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
 
     stubs, offset = [], 0
     while True:

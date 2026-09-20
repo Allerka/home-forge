@@ -139,7 +139,8 @@ export default function Publish({
   const movingLinks = (plan?.sidebarLinks ?? []).filter((r) => r.differs).length;
   const panel = plan?.sidebarPanel;
   const movingPanel = panel?.differs && panel?.safe ? 1 : 0;
-  const metadata = plan?.metadata ?? [];
+  const metadata = (plan?.metadata ?? []).filter((m) => !m.problem);
+  const refused = (plan?.metadata ?? []).filter((m) => m.problem);
   const pending =
     (plan?.changed?.length ?? 0) + movingLinks + movingPanel + metadata.length;
 
@@ -377,6 +378,24 @@ export default function Publish({
               Every field matches the live article. Nothing to push.
             </p>
           )}
+        </div>
+      )}
+
+      {/* A property the file names and World Anvil cannot take — a category
+          that is not there any more, or was mistyped. It used to be dropped
+          without a word, so the check reported nothing pending at all. */}
+      {plan?.tracked && refused.length > 0 && (
+        <div className="mt-2 space-y-1">
+          {refused.map((m) => (
+            <p
+              key={m.key}
+              className="rounded border border-red-300 bg-red-50 p-2 text-[11px] text-red-900"
+            >
+              <strong>{m.label}</strong> — not sent: {m.problem} The file says{" "}
+              <span className="font-mono">{m.local}</span>; the article is filed
+              under <span className="font-mono">{m.live || "nothing"}</span>.
+            </p>
+          ))}
         </div>
       )}
 
