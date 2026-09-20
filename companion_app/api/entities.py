@@ -66,6 +66,9 @@ class Entity:
     wa_state: str | None
     folder: str
     words: int
+    # Where World Anvil files it, as a path: "People / Notable Persons". The
+    # folder says what kind of thing it is; this says where a reader finds it.
+    category: str
 
 
 def _frontmatter(text: str) -> dict[str, str]:
@@ -146,6 +149,7 @@ def summarise(path: pathlib.Path) -> Entity:
         wa_state=front.get("wa_state"),
         folder=path.parent.parent.relative_to(REPO).as_posix(),
         words=words,
+        category=front.get("wa_category", ""),
     )
 
 

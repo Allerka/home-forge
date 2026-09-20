@@ -294,6 +294,17 @@ def searching_and_listing_hold() -> None:
     paths = {c["path"] for c in entities.categories()}
     check("every category path is unique",
           len(paths) == len(entities.categories()))
+
+    # The list groups by the World Anvil category, so the summary has to carry
+    # it, and a category the world does not have would file an article into a
+    # heading of its own with nothing else in it.
+    check("a summary carries the article's category",
+          entities.summarise(entities.find("aldwin-viii")).category
+          == "People / Notable Persons / Norland (People)",
+          entities.summarise(entities.find("aldwin-viii")).category)
+    filed = {e.category for e in entities.listing() if e.category}
+    check("every category an article names is one the world has",
+          filed <= paths, ", ".join(sorted(filed - paths)[:3]))
     check("slugify strips punctuation and case",
           entities.slugify("Shen'Da-o's Temple!") == "shenda-os-temple",
           entities.slugify("Shen'Da-o's Temple!"))

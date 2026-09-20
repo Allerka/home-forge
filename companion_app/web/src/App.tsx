@@ -22,6 +22,11 @@ const STATUS_TONE: Record<string, string> = {
   derived: "bg-violet-100 text-violet-800",
 };
 
+/** One line of the article list: a heading that folds, or an article. */
+type Row =
+  | { kind: "head"; key: string; label: string; depth: number; count: number }
+  | { kind: "item"; entity: Entity; depth: number };
+
 function EntityList({
   entities,
   selected,
@@ -46,6 +51,8 @@ function EntityList({
   // something to re-choose every time the page comes back.
   const [showStubs, setShowStubs] = useStored("showStubs", false);
   const [fullText, setFullText] = useStored("searchText", false);
+  const [by, setBy] = useStored<"category" | "folder">("groupBy", "category");
+  const [collapsed, setCollapsed] = useStored<string[]>("collapsedGroups", []);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -60,15 +67,66 @@ function EntityList({
     });
   }, [entities, query, showStubs]);
 
-  const grouped = useMemo(() => {
-    const out = new Map<string, Entity[]>();
+  const hidden = useMemo(() => new Set(collapsed), [collapsed]);
+
+  function fold(key: string) {
+    setCollapsed(
+      hidden.has(key) ? collapsed.filter((c) => c !== key) : [...collapsed, key],
+    );
+  }
+
+  // Grouped the way World Anvil files them, which is the shape a reader sees
+  // and the shape that separates fifty-six lineage stubs from the nine
+  // characters anyone is writing. Category paths nest, so every level of one
+  // is a heading that folds and takes what sits under it. Grouping by folder
+  // stays available, since a folder says what kind of thing something is
+  // rather than where it is filed.
+  const rows = useMemo(() => {
+    const sep = by === "category" ? " / " : "/";
+    const keyOf = (e: Entity) =>
+      by === "category" ? e.category || "Unfiled" : e.folder;
+
+    const members = new Map<string, Entity[]>();
     for (const e of shown) {
-      const list = out.get(e.folder) ?? [];
+      const key = keyOf(e);
+      const list = members.get(key) ?? [];
       list.push(e);
-      out.set(e.folder, list);
+      members.set(key, list);
     }
-    return [...out.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [shown]);
+
+    const paths = new Set<string>();
+    for (const key of members.keys()) {
+      const parts = key.split(sep);
+      for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join(sep));
+    }
+
+    const out: Row[] = [];
+    for (const path of [...paths].sort((a, b) => a.localeCompare(b))) {
+      if ([...hidden].some((c) => path.startsWith(c + sep))) continue;
+      const parts = path.split(sep);
+      const count = shown.filter((e) => {
+        const key = keyOf(e);
+        return key === path || key.startsWith(path + sep);
+      }).length;
+      out.push({
+        kind: "head",
+        key: path,
+        label: parts[parts.length - 1],
+        depth: parts.length - 1,
+        count,
+      });
+      if (hidden.has(path)) continue;
+      // By title inside a group: the order the files happen to sit in says
+      // nothing once the grouping is the category rather than the folder.
+      const list = [...(members.get(path) ?? [])].sort((a, b) =>
+        a.title.localeCompare(b.title),
+      );
+      for (const e of list) {
+        out.push({ kind: "item", entity: e, depth: parts.length - 1 });
+      }
+    }
+    return out;
+  }, [shown, by, hidden]);
 
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
@@ -89,6 +147,13 @@ function EntityList({
             Show stubs ({entities.filter((e) => e.status === "stub").length})
           </label>
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => setBy(by === "category" ? "folder" : "category")}
+              title="Group the way World Anvil files them, or by corpus folder"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              {by === "category" ? "By category" : "By folder"}
+            </button>
             <button
               onClick={() => setFullText(!fullText)}
               title="Search the text of every file, not just names"
@@ -135,38 +200,52 @@ function EntityList({
           <SearchResults query={query} onOpen={onSelect} />
         ) : (
           <>
-        {grouped.map(([folder, list]) => (
-          <div key={folder}>
-            <div className="sticky top-0 bg-slate-100 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              {folder.split("/").slice(-1)[0]} ({list.length})
-            </div>
-            {list.map((e) => (
-              <button
-                key={e.slug}
-                onClick={() => onSelect(e.slug)}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-200 ${
-                  selected === e.slug ? "bg-slate-800 text-white hover:bg-slate-800" : ""
-                }`}
-              >
-                <span className="flex-1 truncate">{e.title}</span>
-                {unsaved === e.slug && (
-                  <span
-                    title="unsaved changes"
-                    className="shrink-0 text-[10px] font-semibold text-amber-600"
-                  >
-                    ●
-                  </span>
-                )}
-                {e.dirty && (
-                  <span
-                    title="differs from the last recorded push"
-                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
-                  />
-                )}
-              </button>
-            ))}
-          </div>
-        ))}
+        {rows.map((row) =>
+          row.kind === "head" ? (
+            <button
+              key={"h:" + row.key}
+              onClick={() => fold(row.key)}
+              title={row.key}
+              style={{ paddingLeft: `${0.5 + row.depth * 0.75}rem` }}
+              className="flex w-full items-center gap-1 bg-slate-100 py-1 pr-3 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500 hover:bg-slate-200"
+            >
+              <span className="w-3 shrink-0 text-slate-400">
+                {hidden.has(row.key) ? "▸" : "▾"}
+              </span>
+              <span className="flex-1 truncate">{row.label}</span>
+              <span className="shrink-0 font-normal tabular-nums text-slate-400">
+                {row.count}
+              </span>
+            </button>
+          ) : (
+            <button
+              key={row.entity.slug}
+              onClick={() => onSelect(row.entity.slug)}
+              style={{ paddingLeft: `${1.25 + row.depth * 0.75}rem` }}
+              className={`flex w-full items-center gap-2 py-1.5 pr-3 text-left text-sm hover:bg-slate-200 ${
+                selected === row.entity.slug
+                  ? "bg-slate-800 text-white hover:bg-slate-800"
+                  : ""
+              }`}
+            >
+              <span className="flex-1 truncate">{row.entity.title}</span>
+              {unsaved === row.entity.slug && (
+                <span
+                  title="unsaved changes"
+                  className="shrink-0 text-[10px] font-semibold text-amber-600"
+                >
+                  ●
+                </span>
+              )}
+              {row.entity.dirty && (
+                <span
+                  title="differs from the last recorded push"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
+                />
+              )}
+            </button>
+          ),
+        )}
         {shown.length === 0 && (
           <p className="p-4 text-sm text-slate-500">Nothing matches that filter.</p>
         )}

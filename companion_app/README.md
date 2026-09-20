@@ -29,8 +29,10 @@ publish path needs them, and it says so plainly when they are missing.
 
 ## What the editor does
 
-- Lists every entity, grouped by folder, marking what has drifted from the
-  manifest. Stubs are hidden by default.
+- Lists every entity under its World Anvil category, nested and collapsible the
+  way the site files them, marking what has drifted from the manifest. Stubs are
+  hidden by default, the corpus folder is the other grouping, and which headings
+  are folded is remembered.
 - Edits each template field, with a word count and a per-field BBCode preview
   showing exactly what will be sent.
 - Edits the Vital Statistics block as label/value pairs, which is what the
