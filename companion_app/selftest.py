@@ -1571,6 +1571,21 @@ def the_http_surface_answers() -> None:
         except HTTPException as exc:
             check(name, exc.status_code == 404, str(exc.status_code))
 
+    # What a bulk check is about to read, worked out locally so the page can
+    # count the articles off as they arrive rather than waiting in silence.
+    from api import publish as publish_module
+    every = publish_module.candidates(only_changed=False)
+    tracked = [e for e in entities.listing() if e.wa_id]
+    check("a check says up front how many articles it will read",
+          every["slugs"] and len(every["slugs"]) == len(tracked) == every["tracked"],
+          f"{len(every['slugs'])} of {len(tracked)}")
+    check("and names each one, so progress can say which is in hand",
+          set(every["titles"]) == set(every["slugs"]))
+    drifted = publish_module.candidates(only_changed=True)
+    check("the default scope is what differs from the manifest",
+          set(drifted["slugs"]) == {s for s, moved in entities.dirty().items() if moved},
+          ", ".join(sorted(drifted["slugs"])[:4]))
+
     check("categories come with the values the other fields take",
           {"categories", "eras", "statuses"} <= set(main.list_categories()))
     check("folders come back", "folders" in main.list_folders())

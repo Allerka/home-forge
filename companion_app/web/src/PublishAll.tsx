@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BulkEntry, BulkPlan, BulkResult } from "./api";
-import { planAll, pushAll } from "./api";
+import { planAll, planCandidates, pushAll, readable } from "./api";
 
 /**
  * Publishing several entities at once. Checking and sending stay two separate
@@ -18,19 +18,78 @@ export default function PublishAll({
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<BulkResult | null>(null);
   const [busy, setBusy] = useState<"" | "checking" | "pushing">("");
+  // How far a check has got: articles read, of how many, and the one in hand.
+  const [read, setRead] = useState({ done: 0, total: 0, now: "" });
+  // Reading is a request per article and runs across many batches. Leaving the
+  // page stops it rather than letting it go on asking World Anvil for articles
+  // nobody is waiting to see.
+  const wanted = useRef(true);
+  useEffect(() => {
+    wanted.current = true;
+    return () => {
+      wanted.current = false;
+    };
+  }, []);
   const [everything, setEverything] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Read in batches rather than as one silent wait. Each article is a request
+  // of its own on the backend, so a full check is a hundred-odd of them; asking
+  // for a few at a time is what lets the page say where it has got to, and show
+  // what it has found so far.
+  const BATCH = 4;
 
   async function check() {
     setBusy("checking");
     setError(null);
     setResult(null);
+    setPlan(null);
+    setRead({ done: 0, total: 0, now: "" });
     try {
-      const found = await planAll(!everything);
-      setPlan(found);
-      setChosen(new Set(found.entries.filter((e) => e.pending > 0).map((e) => e.slug)));
+      const candidates = await planCandidates(!everything);
+      setRead({ done: 0, total: candidates.slugs.length, now: "" });
+      const gathered: BulkPlan = {
+        scope: candidates.scope,
+        considered: 0,
+        tracked: candidates.tracked,
+        changedLocally: candidates.changedLocally,
+        entries: [],
+        unreadable: [],
+      };
+      if (candidates.slugs.length === 0) {
+        setPlan(gathered);
+        return;
+      }
+      for (let at = 0; at < candidates.slugs.length; at += BATCH) {
+        if (!wanted.current) return;
+        const batch = candidates.slugs.slice(at, at + BATCH);
+        setRead({
+          done: at,
+          total: candidates.slugs.length,
+          now: candidates.titles[batch[0]] ?? batch[0],
+        });
+        const part = await planAll(!everything, batch);
+        gathered.entries = [...gathered.entries, ...part.entries];
+        gathered.unreadable = [...gathered.unreadable, ...part.unreadable];
+        gathered.considered += batch.length;
+        // Sorted the way one whole plan was: most to send first.
+        setPlan({
+          ...gathered,
+          entries: [...gathered.entries].sort(
+            (a, b) => b.pending - a.pending || a.title.localeCompare(b.title),
+          ),
+        });
+        setRead({
+          done: Math.min(at + BATCH, candidates.slugs.length),
+          total: candidates.slugs.length,
+          now: "",
+        });
+      }
+      setChosen(
+        new Set(gathered.entries.filter((e) => e.pending > 0).map((e) => e.slug)),
+      );
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy("");
     }
@@ -116,9 +175,27 @@ export default function PublishAll({
 
       <div className="flex-1 overflow-y-auto px-6 py-3">
         {busy === "checking" && (
-          <p className="text-sm text-slate-500">
-            Reading articles from World Anvil. This takes a moment per article.
-          </p>
+          <div className="mb-3">
+            <p className="text-sm text-slate-600">
+              {read.total === 0
+                ? "Working out which articles to read…"
+                : `Read ${read.done} of ${read.total} article${
+                    read.total === 1 ? "" : "s"
+                  } from World Anvil${read.now ? ` · reading ${read.now}` : ""}`}
+            </p>
+            {read.total > 0 && (
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-200">
+                <div
+                  className="h-full bg-amber-600 transition-all duration-200"
+                  style={{ width: `${(read.done / read.total) * 100}%` }}
+                />
+              </div>
+            )}
+            <p className="mt-1 text-[11px] text-slate-400">
+              One request per article, a moment apiece. What has been read so far
+              is listed below as it arrives.
+            </p>
+          </div>
         )}
 
         {plan && (
@@ -127,7 +204,7 @@ export default function PublishAll({
               {plan.considered} of {plan.tracked} tracked articles read
               {plan.scope === "changed" &&
                 ` · ${plan.changedLocally} differ from the manifest`}
-              {sendable.length === 0 && " · nothing to send"}
+              {sendable.length === 0 && busy !== "checking" && " · nothing to send"}
             </p>
 
             {sendable.length > 0 && (

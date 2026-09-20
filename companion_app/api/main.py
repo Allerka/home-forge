@@ -177,6 +177,12 @@ class BulkPushRequest(BaseModel):
     slugs: list[str]
 
 
+@app.get("/api/publish/candidates")
+def publish_candidates(onlyChanged: bool = True) -> dict:  # noqa: N803 - query name
+    """Which entities a check would read. Local only; asks World Anvil nothing."""
+    return publish.candidates(onlyChanged)
+
+
 @app.post("/api/publish/plan")
 def publish_plan_all(body: BulkPlanRequest) -> dict:
     """What a push would send across the corpus. Sends nothing."""

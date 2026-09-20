@@ -536,12 +536,27 @@ export type BulkResult = {
   verified: boolean;
 };
 
-export function planAll(onlyChanged: boolean) {
+export function planAll(onlyChanged: boolean, slugs?: string[]) {
   return json<BulkPlan>("/api/publish/plan", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ onlyChanged }),
+    body: JSON.stringify(slugs ? { slugs } : { onlyChanged }),
   });
+}
+
+/** Which entities a check would read. Local, so it answers at once. */
+export type BulkCandidates = {
+  slugs: string[];
+  titles: Record<string, string>;
+  tracked: number;
+  changedLocally: number;
+  scope: "changed" | "everything";
+};
+
+export function planCandidates(onlyChanged: boolean) {
+  return json<BulkCandidates>(
+    `/api/publish/candidates?onlyChanged=${onlyChanged}`,
+  );
 }
 
 export function pushAll(slugs: string[]) {

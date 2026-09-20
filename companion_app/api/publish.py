@@ -925,6 +925,26 @@ def _pending(plan: dict) -> int:
     return len(_payload(plan))
 
 
+def candidates(only_changed: bool = True) -> dict:
+    """Which entities a check would read, without reading any of them.
+
+    Local only, so the page can say how many articles it is about to ask for
+    before the first request goes out, and count them off as they arrive. A
+    check is one request per article and ran as a single silent wait.
+    """
+    tracked = [e for e in entities.listing() if e.wa_id]
+    changed_locally = entities.dirty()
+    wanted = ([e for e in tracked if changed_locally.get(e.slug)]
+              if only_changed else tracked)
+    return {
+        "slugs": [e.slug for e in wanted],
+        "titles": {e.slug: e.title for e in wanted},
+        "tracked": len(tracked),
+        "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
+        "scope": "changed" if only_changed else "everything",
+    }
+
+
 def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
     """What a push would send across the corpus, without sending anything.
 
