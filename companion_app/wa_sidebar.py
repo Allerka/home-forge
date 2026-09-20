@@ -17,6 +17,7 @@ back.
 
 from __future__ import annotations
 
+import copy
 import functools
 import json
 import pathlib
@@ -130,6 +131,11 @@ def forget_corpus() -> None:
     the life of the process, until this was called on a save.
     """
     _panel_labels_in_use.cache_clear()
+    _plan_at.cache_clear()
+    # The manifest hashes what a push would send, so it goes stale for exactly
+    # the same reasons. Imported here: it reads this module in turn.
+    import wa_manifest
+    wa_manifest.forget()
 
 
 CHOICES = HERE / "schemas" / "_choices.json"
@@ -480,6 +486,31 @@ def panel_is_composed(text: str) -> bool:
 
 
 def sidebar_plan(canon_path: pathlib.Path, template: str) -> dict:
+    """What the Vital Statistics block holds, sorted by what can be done with it.
+
+    Worked out once per file per save. Building a plan resolves every link row
+    against the whole world index, and it was built twice for every entity on
+    every listing — once inside `local_fields`, once beside it — which was most
+    of what the article list cost. The reading is keyed by the file's own
+    timestamp and size, so a saved file is read again and nothing else is.
+
+    Callers write their own findings into the plan they get back, so each gets
+    a copy of its own.
+    """
+    try:
+        stat = canon_path.stat()
+    except OSError:
+        return _build_plan(canon_path, template)
+    plan = _plan_at(str(canon_path), template, stat.st_mtime_ns, stat.st_size)
+    return copy.deepcopy(plan)
+
+
+@functools.lru_cache(maxsize=512)
+def _plan_at(path: str, template: str, _mtime: int, _size: int) -> dict:
+    return _build_plan(pathlib.Path(path), template)
+
+
+def _build_plan(canon_path: pathlib.Path, template: str) -> dict:
     """What the Vital Statistics block holds, sorted by what can be done with it.
 
     The three outcomes are different problems. A value whose label names a text

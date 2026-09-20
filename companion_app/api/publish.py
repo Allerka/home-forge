@@ -477,16 +477,17 @@ def pull(slug: str, commit: bool = True) -> dict:
     if plan["metadata"]:
         entities.set_frontmatter(slug, {item["key"]: item["value"]
                                         for item in plan["metadata"]})
-    entities.rebuild(entities.find(slug).parent)
+    path = entities.find(slug)
+    entities.rebuild(path.parent)
 
     # Read it back and compare the way the push does, so a field that did not
     # land in the file is reported rather than assumed.
     after = _cache(module, plan["wa_id"])
-    now = module.local_fields(entities.find(slug))
+    now = module.local_fields(path)
     failed = [item["key"] for item in plan["sections"] + plan["rows"]
               if module.normalise(now.get(item["key"], ""))
               != module.normalise(after.get(item["key"]) or "")]
-    front = entities._frontmatter(entities.find(slug).read_text(encoding="utf-8"))
+    front = entities._frontmatter(path.read_text(encoding="utf-8"))
     failed += [item["key"] for item in plan["metadata"]
                if (front.get(item["key"]) or "").strip() != item["value"]]
 

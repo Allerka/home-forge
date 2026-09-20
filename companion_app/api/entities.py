@@ -168,7 +168,16 @@ def listing() -> list[Entity]:
 
 
 def detail(slug: str) -> dict:
-    path = find(slug)
+    return detail_at(find(slug))
+
+
+def detail_at(path: pathlib.Path) -> dict:
+    """The editor's view of one entity, from its path.
+
+    Taking the path rather than the slug saves a caller that already has one
+    from a lookup that walks the whole tree. The to-do page did that twice per
+    entity and spent most of its time in it.
+    """
     text = _read(path)
     entity = summarise(path)
     sections = W.split_sections(text)

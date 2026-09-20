@@ -22,6 +22,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import pathlib
@@ -68,6 +69,32 @@ def entities() -> list[tuple[str, pathlib.Path]]:
 
 
 def describe(canon: pathlib.Path) -> dict | None:
+    """The manifest row for one file: its id, template and content hash.
+
+    Hashing means building everything a push would send, which is the whole
+    cost of asking which entities have drifted. Keyed by the file's own
+    timestamp and size, so a listing after a save reads the one file that
+    changed and takes the rest from memory.
+    """
+    try:
+        stat = canon.stat()
+    except OSError:
+        return _describe(canon)
+    row = _described(str(canon), stat.st_mtime_ns, stat.st_size)
+    return dict(row) if row else None
+
+
+@functools.lru_cache(maxsize=512)
+def _described(path: str, _mtime: int, _size: int) -> dict | None:
+    return _describe(pathlib.Path(path))
+
+
+def forget() -> None:
+    """Drop the cached rows. Called wherever a canon file has been written."""
+    _described.cache_clear()
+
+
+def _describe(canon: pathlib.Path) -> dict | None:
     text = canon.read_text(encoding="utf-8")
     wa_id = next((l.split(":", 1)[1].strip() for l in text.split("\n")
                   if l.startswith("wa_id:")), None)

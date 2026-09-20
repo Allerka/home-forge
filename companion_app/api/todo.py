@@ -37,9 +37,10 @@ def _uncompiled(path: pathlib.Path) -> bool:
     return len(body.strip()) > 400 and "\n## " not in body
 
 
-def _empty_fields(slug: str) -> list[str]:
+def _empty_fields(path: pathlib.Path) -> list[str]:
     """Template fields carrying nothing, for an article that has some text."""
-    return [f["label"] for f in entities.detail(slug)["fields"] if not f["value"].strip()]
+    return [f["label"] for f in entities.detail_at(path)["fields"]
+            if not f["value"].strip()]
 
 
 def notes() -> list[dict]:
@@ -65,9 +66,13 @@ def survey() -> dict:
     missing: dict[str, list[str]] = {}
     gaps = []
 
-    for row in entities.listing():
-        path = entities.find(row.slug)
-        template = entities.summarise(path).template
+    # The listing already carries the path and the template. Looking each one
+    # up again walked the whole tree per entity, twice over, which was most of
+    # what this page cost.
+    rows = entities.listing()
+    for row in rows:
+        path = REPO / row.path
+        template = row.template
         item = {"slug": row.slug, "title": row.title, "template": template,
                 "folder": row.folder, "words": row.words}
 
@@ -76,9 +81,9 @@ def survey() -> dict:
         elif row.words == 0:
             empty.append(item)
         elif row.words < THIN:
-            thin.append({**item, "empty": len(_empty_fields(row.slug))})
+            thin.append({**item, "empty": len(_empty_fields(path))})
         else:
-            blank = _empty_fields(row.slug)
+            blank = _empty_fields(path)
             if blank:
                 gaps.append({**item, "fields": blank})
 
@@ -111,7 +116,7 @@ def survey() -> dict:
 
     return {
         "counts": {
-            "entities": len(entities.listing()),
+            "entities": len(rows),
             "empty": len(empty),
             "thin": len(thin),
             "uncompiled": len(uncompiled),

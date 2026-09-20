@@ -237,6 +237,25 @@ def saving_is_lossless() -> None:
     check("and taking it away puts the offer back",
           set(wa_sidebar._panel_labels_in_use().get("person", ())) == was_offered)
 
+    # The plan and the manifest row are both worked out once per version of a
+    # file. A save has to be seen through both, or the article list would go on
+    # reporting what the file held before.
+    import wa_manifest
+    path = entities.find("elias-i")
+    before = path.read_bytes()
+    quiet = wa_manifest.describe(path)["hash"]
+    try:
+        held = entities.detail("elias-i")["sidebar"]
+        entities.rewrite_sidebar("elias-i", held + [{"label": "Eyes", "value": "probe"}])
+        check("a saved file is hashed again rather than remembered",
+              wa_manifest.describe(path)["hash"] != quiet)
+    finally:
+        path.write_bytes(before)
+        entities.rebuild(path.parent)
+        wa_sidebar.forget_corpus()
+    check("and undoing the save brings the hash back",
+          wa_manifest.describe(path)["hash"] == quiet)
+
     # A body field with nowhere to go is refused rather than dropped.
     slug = entities.canon_paths()[0].parent.name
     before = entities.find(slug).read_bytes()
