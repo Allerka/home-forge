@@ -624,6 +624,47 @@ def _uncommitted(folder: pathlib.Path) -> list[str]:
     return [line[3:] for line in result.stdout.split("\n") if line.strip()]
 
 
+def uncommitted() -> set[str]:
+    """-> the slugs of entities holding work git has not recorded.
+
+    One call for the whole corpus rather than one per entity: 145 of those
+    would cost more than everything else the listing does. A push commits the
+    entity it sent, so anything that does not change what gets published — a
+    Vital Statistics row reordered, a status changed, a label that composes
+    nowhere — is never committed by the app at all and would otherwise pile up
+    unnoticed.
+    """
+    import subprocess
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=all", "--",
+             *CORPUS_ROOTS],
+            cwd=REPO, capture_output=True, text=True, timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if result.returncode != 0:
+        return set()
+
+    known = {p.parent.relative_to(REPO).as_posix(): p.parent.name
+             for p in canon_paths()}
+    found = set()
+    for line in result.stdout.split("\n"):
+        if not line.strip():
+            continue
+        # `XY path`, and a rename reads `XY old -> new`. Either side naming an
+        # entity folder counts: both are work that is not in the history yet.
+        path = line[3:].strip().strip('"')
+        for part in path.split(" -> "):
+            folder = part.rsplit("/", 1)[0] if "/" in part else part
+            while folder:
+                if folder in known:
+                    found.add(known[folder])
+                    break
+                folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
+    return found
+
+
 def removal_risk(slug: str) -> dict:
     """What deleting this entity would cost, without deleting it."""
     path = find(slug)

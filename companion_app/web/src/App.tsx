@@ -255,6 +255,20 @@ function EntityList({
                   className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500"
                 />
               )}
+              {/* Two different kinds of unfinished. Filled amber means World
+                  Anvil has not been told; hollow means git has not. An edit
+                  that changes nothing publishable is never committed by a
+                  push, so only this one would ever show it. */}
+              {row.entity.uncommitted && (
+                <span
+                  title="changed since the last commit"
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full border ${
+                    selected === row.entity.slug
+                      ? "border-white/70"
+                      : "border-slate-400"
+                  }`}
+                />
+              )}
             </button>
           ),
         )}

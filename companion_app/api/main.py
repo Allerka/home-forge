@@ -55,9 +55,15 @@ def health() -> dict:
 def list_entities() -> dict:
     rows = entities.listing()
     changed = entities.dirty()
+    # Two different kinds of unfinished: differing from the last push, and not
+    # in the history at all. A push commits what it sends, so the second only
+    # happens for an edit that changes nothing publishable.
+    unrecorded = entities.uncommitted()
     return {
         "entities": [
-            {**vars(e), "dirty": changed.get(e.slug, False)} for e in rows
+            {**vars(e), "dirty": changed.get(e.slug, False),
+             "uncommitted": e.slug in unrecorded}
+            for e in rows
         ],
         "folders": sorted({e.folder for e in rows}),
         "templates": sorted({e.template for e in rows}),

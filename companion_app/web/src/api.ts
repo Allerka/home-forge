@@ -10,7 +10,11 @@ export type Entity = {
   /** The World Anvil category, as a full path. The list groups by it. */
   category: string;
   words: number;
+  /** Differs from what the manifest recorded at the last push. */
   dirty: boolean;
+  /** Holds work git has no copy of. A push commits what it sends, so this is
+      an edit that changed nothing publishable. */
+  uncommitted: boolean;
 };
 
 export type Field = {

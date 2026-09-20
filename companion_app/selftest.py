@@ -1571,6 +1571,22 @@ def the_http_surface_answers() -> None:
         except HTTPException as exc:
             check(name, exc.status_code == 404, str(exc.status_code))
 
+    # Work git has no copy of. A push commits the entity it sent, so an edit
+    # changing nothing publishable — a row reordered, a status changed — is
+    # never committed by the app and would otherwise pile up unseen.
+    probe = entities.find("elias-i")
+    before = probe.read_bytes()
+    check("a clean corpus reports nothing uncommitted",
+          "elias-i" not in entities.uncommitted())
+    try:
+        probe.write_bytes(before + b"\n")
+        check("a file git has not seen is reported against its entity",
+              "elias-i" in entities.uncommitted())
+    finally:
+        probe.write_bytes(before)
+    check("and it stops being reported once the file is back",
+          "elias-i" not in entities.uncommitted())
+
     # What a bulk check is about to read, worked out locally so the page can
     # count the articles off as they arrive rather than waiting in silence.
     from api import publish as publish_module
