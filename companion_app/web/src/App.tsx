@@ -414,10 +414,19 @@ export default function App() {
 
   useEffect(() => {
     if (!slug) return;
+    // A reply for the article just left has to be dropped. Two quick presses
+    // and the slower read landed last, putting one article's text on screen
+    // under another's name.
+    let live = true;
     setEdits({});
     setPanelDirty({ sidebar: false, frontmatter: false });
     setDetail(null);
-    getEntity(slug).then(setDetail).catch((e) => setError(String(e)));
+    getEntity(slug)
+      .then((d) => live && setDetail(d))
+      .catch((e) => live && setError(String(e)));
+    return () => {
+      live = false;
+    };
   }, [slug]);
 
   const dirtyFields = [
@@ -564,6 +573,9 @@ export default function App() {
               </span>
               <EntityActions
                 detail={detail}
+                mayLeave={() =>
+                  allowLeaving(dirtyFields, detail.entity.title)
+                }
                 onRenamed={(next) => {
                   setDetail(next);
                   go({ kind: "entity", slug: next.entity.slug }, true);

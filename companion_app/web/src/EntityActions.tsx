@@ -11,10 +11,15 @@ export default function EntityActions({
   detail,
   onRenamed,
   onRemoved,
+  mayLeave,
 }: {
   detail: Detail;
   onRenamed: (next: Detail) => void;
   onRemoved: () => void;
+  /** Asks about unsaved work first. Renaming reloads the article under its new
+      name, and deleting takes it away entirely; both used to drop what was in
+      the boxes without a word. */
+  mayLeave: () => boolean;
 }) {
   const [mode, setMode] = useState<"none" | "rename" | "delete">("none");
   const [title, setTitle] = useState(detail.entity.title);
@@ -25,6 +30,7 @@ export default function EntityActions({
   const [error, setError] = useState<string | null>(null);
 
   function open(next: "rename" | "delete") {
+    if (!mayLeave()) return;
     setError(null);
     setMode(next);
     if (next === "rename") {
