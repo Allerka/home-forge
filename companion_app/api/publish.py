@@ -315,7 +315,9 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
 
     try:
         module.patch(plan["wa_id"], payload)
-        after = module.fetch(plan["wa_id"])
+        # Read back through the cache: the copy it holds is what the next
+        # check compares timestamps against, and this write moved them.
+        after = _cache(module, plan["wa_id"])
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "sending the article") from exc
 
@@ -334,8 +336,6 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
                 failed.append(key)
         elif module.normalise(landed or "") != module.normalise(value):
             failed.append(key)
-    (module.CACHE / f"{plan['wa_id']}.json").write_text(
-        json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
     import wa_sidebar
     wa_sidebar.forget()
 
@@ -725,6 +725,16 @@ def create(slug: str, title: str | None = None) -> dict:
             f"could not be written into {path.name}. Add `wa_id: {article_id}` "
             "to the frontmatter by hand before creating it again, or a second "
             "article will be made.")
+
+    # Anything written to World Anvil is read back into what this tool holds.
+    # A new article was the one write that was not: nothing knew its title, so
+    # no sidebar row could link to it until the next full fetch, and the
+    # manifest had no row for it.
+    module = _push_module()
+    _cache(module, article_id)
+    import wa_sidebar
+    wa_sidebar.forget()
+    record(slug)
     return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}
 
 
@@ -1054,13 +1064,17 @@ def push_icon(slug: str) -> dict:
     module = _push_module()
     try:
         module.patch(plan["wa_id"], {"icon": plan["local"]})
-        after = (module.fetch(plan["wa_id"]).get("icon") or "").strip()
+        # Read back through the cache, not past it. A PATCH moves the article's
+        # timestamp, and the cached copy is what a check compares that against:
+        # leaving it behind made our own write look like somebody else editing
+        # on the site, and the next check refused to push over it.
+        landed = (_cache(module, plan["wa_id"]).get("icon") or "").strip()
     except Exception as exc:  # noqa: BLE001
-        raise PublishError(f"the icon did not go over: {exc}") from exc
+        raise _failure(exc, "sending the icon") from exc
 
     record(slug)
-    return {**plan, "live": after, "differs": after != plan["local"],
-            "moved": True, "verified": after == plan["local"]}
+    return {**plan, "live": landed, "differs": landed != plan["local"],
+            "moved": True, "verified": landed == plan["local"]}
 
 
 def category_status(slug: str, live_article: dict | None = None) -> dict:
@@ -1122,13 +1136,12 @@ def push_category(slug: str) -> dict:
     target = resolve_category(plan["local"])
     try:
         module.patch(plan["wa_id"], {"category": {"id": target["id"]}})
-        after = module.fetch(plan["wa_id"])
+        after = _cache(module, plan["wa_id"])
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "filing the article") from exc
 
     landed = (after.get("category") or {}).get("id") if isinstance(after.get("category"), dict) else None
-    (module.CACHE / f"{plan['wa_id']}.json").write_text(
-        json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
+    record(slug)
 
     return {**plan, "live": target["path"], "liveId": landed, "differs": False,
             "moved": True, "verified": landed == target["id"]}
