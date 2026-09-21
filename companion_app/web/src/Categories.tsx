@@ -228,9 +228,9 @@ export default function Categories({
                           plan.rewrites.length === 1 ? "" : "s"
                         } name it and will be rewritten to match, then committed.`}
                     {plan.descendants.length > 0 &&
-                      ` ${plan.descendants.length} categor${
-                        plan.descendants.length === 1 ? "y" : "ies"
-                      } filed inside it move with it.`}
+                      (plan.descendants.length === 1
+                        ? " 1 category filed inside it moves with it."
+                        : ` ${plan.descendants.length} categories filed inside it move with it.`)}
                   </p>
                 </>
               ) : (

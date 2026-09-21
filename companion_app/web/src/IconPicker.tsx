@@ -8,7 +8,7 @@ import { previewClass } from "./grouping";
  * stores as a plain string, so it is held in frontmatter and pushed like the
  * category.
  *
- * 2,488 of them, so the grid only renders what the search matches. The glyphs
+ * 3,102 of them, so the grid only renders what the search matches. The glyphs
  * come from the vendored sets; World Anvil uses Font Awesome Pro, and a Pro-only
  * icon shows here as a blank square while rendering properly on the site.
  */
