@@ -606,6 +606,8 @@ export type BulkPlan = {
   changedLocally: number;
   entries: BulkEntry[];
   unreadable: { slug: string; title: string; reason: string }[];
+  /** Entities with no article yet. A push has nothing to send for one. */
+  uncreated: Uncreated[];
 };
 
 export type BulkResult = {
@@ -636,12 +638,27 @@ export type BulkCandidates = {
   tracked: number;
   changedLocally: number;
   scope: "changed" | "everything";
+  uncreated: Uncreated[];
 };
 
 export function planCandidates(onlyChanged: boolean) {
   return json<BulkCandidates>(
     `/api/publish/candidates?onlyChanged=${onlyChanged}`,
   );
+}
+
+/** Entities that exist here and not yet on World Anvil. */
+export type Uncreated = { slug: string; title: string; template: string };
+
+export function createAll(slugs: string[]) {
+  return json<{
+    created: { slug: string; wa_id: string; state: string }[];
+    failed: { slug: string; reason: string }[];
+  }>("/api/publish/create", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slugs }),
+  });
 }
 
 export function pushAll(slugs: string[]) {

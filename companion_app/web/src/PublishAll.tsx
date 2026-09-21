@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { BulkEntry, BulkPlan, BulkResult } from "./api";
-import { planAll, planCandidates, pushAll, readable } from "./api";
+import type { BulkEntry, BulkPlan, BulkResult, Uncreated } from "./api";
+import { createAll, planAll, planCandidates, pushAll, readable } from "./api";
 
 /**
  * Publishing several entities at once. Checking and sending stay two separate
@@ -17,9 +17,17 @@ export default function PublishAll({
   const [plan, setPlan] = useState<BulkPlan | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<BulkResult | null>(null);
-  const [busy, setBusy] = useState<"" | "checking" | "pushing">("");
+  const [busy, setBusy] = useState<"" | "checking" | "pushing" | "creating">("");
   // How far a check has got: articles read, of how many, and the one in hand.
   const [read, setRead] = useState({ done: 0, total: 0, now: "" });
+  // The same, for the sending half.
+  const [sent, setSent] = useState({ done: 0, total: 0, now: "" });
+  // Entities with no article on World Anvil at all. A push has nothing to send
+  // for one, so they were left out of this page entirely and a new article
+  // could sit unpublished while the page that publishes everything said
+  // nothing about it. Creating stays its own act, and its own button.
+  const [uncreated, setUncreated] = useState<Uncreated[]>([]);
+  const [making, setMaking] = useState<Set<string>>(new Set());
   // Reading is a request per article and runs across many batches. Leaving the
   // page stops it rather than letting it go on asking World Anvil for articles
   // nobody is waiting to see.
@@ -47,6 +55,8 @@ export default function PublishAll({
     setRead({ done: 0, total: 0, now: "" });
     try {
       const candidates = await planCandidates(!everything);
+      setUncreated(candidates.uncreated);
+      setMaking(new Set(candidates.uncreated.map((u) => u.slug)));
       setRead({ done: 0, total: candidates.slugs.length, now: "" });
       const gathered: BulkPlan = {
         scope: candidates.scope,
@@ -55,6 +65,7 @@ export default function PublishAll({
         changedLocally: candidates.changedLocally,
         entries: [],
         unreadable: [],
+        uncreated: candidates.uncreated,
       };
       if (candidates.slugs.length === 0) {
         setPlan(gathered);
@@ -102,6 +113,12 @@ export default function PublishAll({
     }
   }
 
+  // Sent a couple at a time, for the same reason they are read that way: each
+  // article is a read, a write, a read back and a commit on the backend, so a
+  // run of forty is minutes of silence otherwise. Small batches also mean
+  // leaving the page stops it within one article rather than forty.
+  const SENDING = 2;
+
   async function send() {
     const slugs = [...chosen];
     if (
@@ -113,9 +130,71 @@ export default function PublishAll({
     }
     setBusy("pushing");
     setError(null);
+    setSent({ done: 0, total: slugs.length, now: "" });
+    const titles = new Map((plan?.entries ?? []).map((e) => [e.slug, e.title]));
+    const gathered: BulkResult = {
+      pushed: [], failed: [], skipped: [], verified: false,
+    };
     try {
-      setResult(await pushAll(slugs));
+      for (let at = 0; at < slugs.length; at += SENDING) {
+        if (!wanted.current) return;
+        const batch = slugs.slice(at, at + SENDING);
+        setSent({
+          done: at,
+          total: slugs.length,
+          now: titles.get(batch[0]) ?? batch[0],
+        });
+        const part = await pushAll(batch);
+        gathered.pushed = [...gathered.pushed, ...part.pushed];
+        gathered.failed = [...gathered.failed, ...part.failed];
+        gathered.skipped = [...gathered.skipped, ...part.skipped];
+        gathered.verified =
+          gathered.pushed.length > 0 &&
+          gathered.pushed.every((row) => row.verified);
+        setResult({ ...gathered });
+        setSent({
+          done: Math.min(at + SENDING, slugs.length),
+          total: slugs.length,
+          now: "",
+        });
+        // Nothing sent and nothing skipped means World Anvil is not answering;
+        // the rest of the run would fail the same way, one timeout each.
+        if (part.pushed.length === 0 && part.failed.length > 0) {
+          setError(part.failed[0].reason);
+          break;
+        }
+      }
       setPlan(null);
+      onPushed();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function make() {
+    const slugs = [...making];
+    if (
+      !window.confirm(
+        `Create ${slugs.length} article${slugs.length === 1 ? "" : "s"} on World Anvil?
+
+` +
+          "Each arrives as a private draft and stays off the live world until " +
+          "you publish it there. Their text is sent by a push afterwards.",
+      )
+    ) {
+      return;
+    }
+    setBusy("creating");
+    setError(null);
+    try {
+      const done = await createAll(slugs);
+      if (done.failed.length > 0) setError(done.failed[0].reason);
+      setUncreated((was) =>
+        was.filter((u) => !done.created.some((c) => c.slug === u.slug)),
+      );
+      setMaking(new Set());
       onPushed();
     } catch (e) {
       setError(readable(e));
@@ -205,6 +284,29 @@ export default function PublishAll({
           </div>
         )}
 
+        {busy === "pushing" && (
+          <div className="mb-3">
+            <p className="text-sm text-slate-600">
+              {`Pushed ${sent.done} of ${sent.total} article${
+                sent.total === 1 ? "" : "s"
+              }${sent.now ? ` · sending ${sent.now}` : ""}`}
+            </p>
+            {sent.total > 0 && (
+              <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-200">
+                <div
+                  className="h-full bg-amber-700 transition-all duration-200"
+                  style={{ width: `${(sent.done / sent.total) * 100}%` }}
+                />
+              </div>
+            )}
+            <p className="mt-1 text-[11px] text-slate-400">
+              Each one is read, written, read back and committed. What has gone
+              so far is listed below as it lands; leaving this page stops the
+              rest.
+            </p>
+          </div>
+        )}
+
         {plan && (
           <>
             <p className="mb-3 text-xs text-slate-600">
@@ -261,6 +363,55 @@ export default function PublishAll({
                   </label>
                 ))}
               </>
+            )}
+
+            {uncreated.length > 0 && (
+              <div className="mt-4 rounded border border-sky-200 bg-sky-50 p-3 text-xs">
+                <p className="mb-2 text-slate-700">
+                  <strong>
+                    {uncreated.length} article
+                    {uncreated.length === 1 ? " exists" : "s exist"} here and not
+                    on World Anvil.
+                  </strong>{" "}
+                  A push has nothing to send for one until it has been created.
+                  Each arrives as a private draft, off the live world until you
+                  publish it there.
+                </p>
+                {uncreated.map((u) => (
+                  <label
+                    key={u.slug}
+                    className="flex items-baseline gap-3 border-b border-sky-100 py-1 last:border-0"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={making.has(u.slug)}
+                      onChange={() =>
+                        setMaking((was) => {
+                          const next = new Set(was);
+                          if (next.has(u.slug)) next.delete(u.slug);
+                          else next.add(u.slug);
+                          return next;
+                        })
+                      }
+                    />
+                    <span className="w-52 shrink-0 truncate font-medium">
+                      {u.title}
+                    </span>
+                    <span className="text-slate-500">{u.template}</span>
+                  </label>
+                ))}
+                <button
+                  onClick={make}
+                  disabled={busy !== "" || making.size === 0}
+                  className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
+                >
+                  {busy === "creating"
+                    ? "Creating…"
+                    : `Create ${making.size} as private draft${
+                        making.size === 1 ? "" : "s"
+                      }`}
+                </button>
+              </div>
             )}
 
             {plan.entries.some((e) => e.conflict) && (

@@ -266,6 +266,17 @@ def publish_plan_all(body: BulkPlanRequest) -> dict:
         raise HTTPException(status_code=502, detail=str(exc))
 
 
+@app.post("/api/publish/create")
+def publish_create_all(body: BulkPushRequest) -> dict:
+    """Create the named entities on World Anvil, each as a private draft."""
+    if not body.slugs:
+        raise HTTPException(status_code=400, detail="name at least one entity")
+    try:
+        return publish.create_all(body.slugs)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/publish/push")
 def publish_push_all(body: BulkPushRequest) -> dict:
     """Push the named entities, one at a time."""
