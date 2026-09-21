@@ -1,0 +1,182 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import App from "./App";
+
+/**
+ * What the editor says about itself when something is wrong with it.
+ *
+ * Both of these were found by the author rather than by anything here: a page
+ * left open while the servers were down said "Nothing matches that filter",
+ * and a backend running code older than the files on disk said nothing at all
+ * until a create returned a 500.
+ */
+
+function entity(title: string, extra: Record<string, unknown> = {}) {
+  return {
+    slug: title.toLowerCase(),
+    path: `meridia/nations/${title}/canon.md`,
+    title,
+    template: "organization",
+    status: "canon",
+    wa_id: "id-" + title,
+    wa_state: "public",
+    folder: "meridia/nations",
+    category: "Locations / Nations",
+    words: 100,
+    dirty: false,
+    uncommitted: false,
+    ...extra,
+  };
+}
+
+/** A backend that answers, until it is told to stop. */
+function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
+  const state = { up: true, stale: options.stale ?? false };
+  const fetcher = vi.fn((url: string) => {
+    if (!state.up) return Promise.reject(new TypeError("Failed to fetch"));
+    const ok = (body: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    if (url.startsWith("/api/health")) {
+      return ok({ ok: true, templates: 26, stale: state.stale });
+    }
+    if (url === "/api/entities") {
+      return ok({
+        entities: options.entities ?? [entity("Norland")],
+        folders: ["meridia/nations"],
+        templates: ["organization"],
+      });
+    }
+    return ok({});
+  });
+  return { fetcher, state };
+}
+
+beforeEach(() => vi.stubGlobal("confirm", () => true));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("when the backend is not there", () => {
+  test("says so, rather than showing an empty list", async () => {
+    const { fetcher, state } = backend();
+    state.up = false;
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+
+    await waitFor(() =>
+      expect(screen.getByText(/cannot reach its backend/)).toBeDefined(),
+    );
+    expect(screen.getByText(/could not be read/)).toBeDefined();
+    expect(screen.queryByText(/Nothing matches that filter/)).toBeNull();
+  });
+
+  test("names the command that starts it", async () => {
+    const { fetcher, state } = backend();
+    state.up = false;
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText(/start\.bat/)).toBeDefined(),
+    );
+  });
+
+  test("picks up again when asked, without a reload", async () => {
+    const { fetcher, state } = backend();
+    state.up = false;
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText(/cannot reach its backend/)).toBeDefined(),
+    );
+
+    state.up = true;
+    await userEvent.click(screen.getByRole("button", { name: "Try now" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/cannot reach its backend/)).toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined();
+  });
+
+  test("an empty corpus still reads as empty, not as unreachable", async () => {
+    const { fetcher } = backend({ entities: [] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText(/Nothing matches that filter/)).toBeDefined(),
+    );
+    expect(screen.queryByText(/cannot reach its backend/)).toBeNull();
+  });
+});
+
+describe("when the backend is running older code", () => {
+  test("says so, and what to do about it", async () => {
+    const { fetcher } = backend({ stale: true });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByText(/running older code than the files on disk/))
+        .toBeDefined(),
+    );
+    expect(screen.getByText(/does not reload itself/)).toBeDefined();
+  });
+
+  test("and says nothing when it is current", async () => {
+    const { fetcher } = backend({ stale: false });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
+    );
+    expect(screen.queryByText(/running older code/)).toBeNull();
+  });
+});
+
+describe("the marks against an article", () => {
+  test("amber for differing from the last push", async () => {
+    const { fetcher } = backend({ entities: [entity("Norland", { dirty: true })] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTitle(/differs from the last recorded push/))
+        .toBeDefined(),
+    );
+  });
+
+  test("hollow for work git has no copy of", async () => {
+    const { fetcher } = backend({
+      entities: [entity("Norland", { uncommitted: true })],
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTitle(/changed since the last commit/)).toBeDefined(),
+    );
+  });
+
+  test("both at once, being different kinds of unfinished", async () => {
+    const { fetcher } = backend({
+      entities: [entity("Norland", { dirty: true, uncommitted: true })],
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByTitle(/differs from the last recorded push/))
+        .toBeDefined(),
+    );
+    expect(screen.getByTitle(/changed since the last commit/)).toBeDefined();
+  });
+
+  test("and neither when there is nothing to say", async () => {
+    const { fetcher } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
+    );
+    expect(screen.queryByTitle(/differs from the last recorded push/)).toBeNull();
+    expect(screen.queryByTitle(/changed since the last commit/)).toBeNull();
+  });
+});
