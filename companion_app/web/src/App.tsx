@@ -14,6 +14,7 @@ import {
   saveEntity,
 } from "./api";
 import type { ArticleImage, LiveView } from "./api";
+import { group } from "./grouping";
 import { useRoute } from "./route";
 import { useStored } from "./prefs";
 import Publish from "./Publish";
@@ -30,11 +31,6 @@ const STATUS_TONE: Record<string, string> = {
   frozen: "bg-sky-100 text-sky-800",
   derived: "bg-violet-100 text-violet-800",
 };
-
-/** One line of the article list: a heading that folds, or an article. */
-type Row =
-  | { kind: "head"; key: string; label: string; depth: number; count: number }
-  | { kind: "item"; entity: Entity; depth: number };
 
 function EntityList({
   entities,
@@ -88,58 +84,7 @@ function EntityList({
     );
   }
 
-  // Grouped the way World Anvil files them, which is the shape a reader sees
-  // and the shape that separates fifty-six lineage stubs from the nine
-  // characters anyone is writing. Category paths nest, so every level of one
-  // is a heading that folds and takes what sits under it. Grouping by folder
-  // stays available, since a folder says what kind of thing something is
-  // rather than where it is filed.
-  const rows = useMemo(() => {
-    const sep = by === "category" ? " / " : "/";
-    const keyOf = (e: Entity) =>
-      by === "category" ? e.category || "Unfiled" : e.folder;
-
-    const members = new Map<string, Entity[]>();
-    for (const e of shown) {
-      const key = keyOf(e);
-      const list = members.get(key) ?? [];
-      list.push(e);
-      members.set(key, list);
-    }
-
-    const paths = new Set<string>();
-    for (const key of members.keys()) {
-      const parts = key.split(sep);
-      for (let i = 1; i <= parts.length; i++) paths.add(parts.slice(0, i).join(sep));
-    }
-
-    const out: Row[] = [];
-    for (const path of [...paths].sort((a, b) => a.localeCompare(b))) {
-      if ([...hidden].some((c) => path.startsWith(c + sep))) continue;
-      const parts = path.split(sep);
-      const count = shown.filter((e) => {
-        const key = keyOf(e);
-        return key === path || key.startsWith(path + sep);
-      }).length;
-      out.push({
-        kind: "head",
-        key: path,
-        label: parts[parts.length - 1],
-        depth: parts.length - 1,
-        count,
-      });
-      if (hidden.has(path)) continue;
-      // By title inside a group: the order the files happen to sit in says
-      // nothing once the grouping is the category rather than the folder.
-      const list = [...(members.get(path) ?? [])].sort((a, b) =>
-        a.title.localeCompare(b.title),
-      );
-      for (const e of list) {
-        out.push({ kind: "item", entity: e, depth: parts.length - 1 });
-      }
-    }
-    return out;
-  }, [shown, by, hidden]);
+  const rows = useMemo(() => group(shown, by, hidden), [shown, by, hidden]);
 
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-slate-200 bg-slate-50">

@@ -89,6 +89,22 @@ Everything the editor does is also a script, and some things only exist there.
 
 `../tools/wa_bbcode.py` holds the converter and is shared by all of them.
 
+## Tests
+
+Two suites, neither touching the network.
+
+```
+companion_app/.venv/Scripts/python.exe companion_app/selftest.py
+npm test --prefix companion_app/web
+```
+
+The Python one asks the corpus questions: 310 checks over every entity, every
+template and the converter. The frontend one covers the parts that only exist
+in the browser — how the article list groups and folds, what a failed call says
+to a person, which stored settings are trusted, and what each screen's address
+means. Four bugs in one day lived in exactly that gap and none of them were
+reachable from Python.
+
 ## What selftest guarantees
 
 260 checks, none of which touch the network. Among them:

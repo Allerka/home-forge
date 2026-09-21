@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconChoice, IconStatus } from "./api";
 import { listIcons, pushIcon } from "./api";
+import { previewClass } from "./grouping";
 
 /**
  * The article's icon: a Font Awesome or RPG Awesome class name that World Anvil
@@ -45,17 +46,7 @@ export default function IconPicker({
     return () => document.removeEventListener("mousedown", away);
   }, [open]);
 
-  // World Anvil stores what its picker wrote, and some of those carry no style
-  // — `fa-building-columns` rather than `fa-solid fa-building-columns`. Pro
-  // renders that; the free set needs the style, so one is assumed for the
-  // preview only. What gets pushed is whatever the file says.
-  const preview = useMemo(() => {
-    const cls = value.trim();
-    if (!cls || cls.startsWith("ra ")) return cls;
-    return /fa-(solid|regular|light|thin|brands|duotone|sharp)/.test(cls)
-      ? cls
-      : `fa-solid ${cls}`;
-  }, [value]);
+  const preview = useMemo(() => previewClass(value), [value]);
 
   // Font Awesome gives many icons several names — bank, building-columns,
   // institution, museum and university are one picture — and all of them are
