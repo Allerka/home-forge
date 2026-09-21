@@ -299,6 +299,33 @@ def entity_lifecycle_holds() -> None:
         except ValueError:
             check("a duplicate name is refused", True)
 
+        # A new entity is filed where the rest of its folder is filed, which is
+        # what a person means by choosing a folder. It is a suggestion the
+        # dialog shows rather than something written in quietly: `persons`
+        # splits three ways and its largest share is the royal lineage.
+        rows = {row["folder"]: row for row in entities.folder_options()["folders"]}
+        check("a folder suggests the category its entities use",
+              rows["starverse/dark-host"]["category"] == "The Dark Host"
+              and rows["starverse/dark-host"]["categoryShare"] == 1.0,
+              str(rows["starverse/dark-host"].get("category")))
+        check("and says when the folder does not agree with itself",
+              0.5 < rows["meridia/persons"]["categoryShare"] < 0.9,
+              f"{rows['meridia/persons']['categoryShare']:.0%}")
+        check("a folder holding nothing suggests nothing",
+              all(row["category"] == "" for row in rows.values() if row["count"] == 0))
+
+        filed = entities.create_entity("Selftest Filed Entity", "militaryConflict",
+                                       folder, "post-fall", "Events")
+        check("a new entity carries the category it was given",
+              filed["frontmatter"].get("wa_category") == "Events",
+              str(filed["frontmatter"].get("wa_category")))
+        entities.remove(filed["entity"]["slug"])
+        bare = entities.create_entity("Selftest Unfiled Entity", "militaryConflict",
+                                      folder, "post-fall")
+        check("and none where none was given",
+              "wa_category" not in bare["frontmatter"])
+        entities.remove(bare["entity"]["slug"])
+
         # An entity folder sits two levels down, which is where the corpus is
         # read from. `is_dir` was the whole check, and it passes for `..`.
         for bad in ("..", "../..", "meridia", "meridia/events/bastion-wars"):

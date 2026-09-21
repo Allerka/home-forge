@@ -293,7 +293,14 @@ export function saveSidebar(slug: string, rows: { label: string; value: string }
 
 export function listFolders() {
   return json<{
-    folders: { folder: string; count: number; template: string | null }[];
+    folders: {
+      folder: string;
+      count: number;
+      template: string | null;
+      /** What most of that folder is filed under, as a suggestion. */
+      category: string;
+      categoryShare: number;
+    }[];
     templates: string[];
   }>("/api/folders");
 }
@@ -303,6 +310,7 @@ export function createEntity(body: {
   template: string;
   folder: string;
   era: string;
+  category?: string;
 }) {
   return json<Detail>("/api/entities", {
     method: "POST",

@@ -417,15 +417,24 @@ def rebuild(folder: pathlib.Path) -> str | None:
 
 
 def folder_options() -> dict:
-    """Folders a new entity can go in, with the template each mostly holds.
+    """Folders a new entity can go in, with the template and category each holds.
 
-    Taken from what is already filed there, so the suggestion follows the corpus
+    Taken from what is already filed there, so a suggestion follows the corpus
     rather than a list that would drift away from it.
+
+    The category is a suggestion and no more than that. Most folders agree with
+    themselves — everything in `meridia/nations` is filed under Locations /
+    Nations — but `meridia/persons` splits three ways, and its largest share is
+    the royal lineage, which is the wrong answer for most new characters. So it
+    is offered where it can be seen and changed rather than written in quietly.
     """
     import collections
     seen: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+    filed: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
     for entity in listing():
         seen[entity.folder][entity.template] += 1
+        if entity.category:
+            filed[entity.folder][entity.category] += 1
     # The corpus roots only. A bare two-level glob also finds .git internals and
     # the app's own directories.
     folders = []
@@ -435,10 +444,16 @@ def folder_options() -> dict:
                 continue
             name = path.relative_to(REPO).as_posix()
             common = seen.get(name)
+            here = filed.get(name)
             folders.append({
                 "folder": name,
                 "count": sum(common.values()) if common else 0,
                 "template": common.most_common(1)[0][0] if common else None,
+                "category": here.most_common(1)[0][0] if here else "",
+                # What share of the folder agrees, so the interface can say
+                # whether that is the whole story or a bare majority.
+                "categoryShare": (here.most_common(1)[0][1] / sum(here.values())
+                                  if here else 0.0),
             })
     return {
         "folders": folders,
@@ -455,7 +470,7 @@ def slugify(title: str) -> str:
 
 
 def create_entity(title: str, template: str, folder: str,
-                  era: str = "post-fall") -> dict:
+                  era: str = "post-fall", category: str = "") -> dict:
     """Write a new canon.md and return it in the shape the editor wants.
 
     The file starts with frontmatter and an empty Vital Statistics block.
@@ -502,7 +517,8 @@ def create_entity(title: str, template: str, folder: str,
         f"era: {era}\n"
         "status: draft\n"
         f"wa_template: {template}\n"
-        "---\n"
+        + (f"wa_category: {category.strip()}\n" if category.strip() else "")
+        + "---\n"
         "\n"
         f"# {title} — Working Source\n"
         "\n"

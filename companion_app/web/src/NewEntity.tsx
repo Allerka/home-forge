@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import type { Detail } from "./api";
-import { createEntity, listFolders, readable } from "./api";
+import { createEntity, listCategories, listFolders, readable } from "./api";
 
-type Folder = { folder: string; count: number; template: string | null };
+type Folder = {
+  folder: string;
+  count: number;
+  template: string | null;
+  /** What most of the folder is filed under, as a suggestion. */
+  category: string;
+  categoryShare: number;
+};
 
 /**
  * Creating is local only. A canon.md appears on disk; putting it on World Anvil
@@ -21,6 +28,8 @@ export default function NewEntity({
   const [folder, setFolder] = useState("");
   const [template, setTemplate] = useState("");
   const [era, setEra] = useState("post-fall");
+  const [category, setCategory] = useState("");
+  const [paths, setPaths] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,23 +42,33 @@ export default function NewEntity({
         if (first) {
           setFolder(first.folder);
           setTemplate(first.template ?? r.templates[0]);
+          setCategory(first.category);
         }
       })
       .catch((e) => setError(readable(e)));
+    listCategories()
+      .then((r) => setPaths(r.categories.map((c) => c.path)))
+      .catch(() => {});
   }, []);
 
-  // Picking a folder suggests the template most of its entities already use.
+  // Picking a folder suggests the template and the category most of its
+  // entities already use. Both are suggestions and both are on screen: a new
+  // character is usually not one of the fifty-six lineage stubs, which are
+  // what makes their category the commonest in that folder.
   function chooseFolder(next: string) {
     setFolder(next);
     const match = folders.find((f) => f.folder === next);
     if (match?.template) setTemplate(match.template);
+    setCategory(match?.category ?? "");
   }
+
+  const suggestion = folders.find((f) => f.folder === folder);
 
   async function create() {
     setBusy(true);
     setError(null);
     try {
-      onCreated(await createEntity({ title, template, folder, era }));
+      onCreated(await createEntity({ title, template, folder, era, category }));
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -113,6 +132,30 @@ export default function NewEntity({
             </select>
           </label>
         </div>
+
+        <label className="mb-4 block">
+          <span className="mb-1 flex items-baseline gap-2 text-xs font-medium text-slate-600">
+            World Anvil category
+            {suggestion?.category && category === suggestion.category && (
+              <span className="font-normal text-slate-400">
+                · what {suggestion.categoryShare > 0.99 ? "all" : "most"} of{" "}
+                {folder.split("/").pop()} is filed under
+              </span>
+            )}
+          </span>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">(none, file it later)</option>
+            {paths.map((p) => (
+              <option key={p} value={p}>
+                {p}
+              </option>
+            ))}
+          </select>
+        </label>
 
         <label className="mb-4 block">
           <span className="mb-1 block text-xs font-medium text-slate-600">

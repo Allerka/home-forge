@@ -98,13 +98,15 @@ class NewEntityRequest(BaseModel):
     template: str
     folder: str
     era: str = "post-fall"
+    category: str = ""
 
 
 @app.post("/api/entities")
 def create_entity(body: NewEntityRequest) -> dict:
     """Write a new canon.md. Local only; publishing it is a separate step."""
     try:
-        return entities.create_entity(body.title, body.template, body.folder, body.era)
+        return entities.create_entity(body.title, body.template, body.folder,
+                                      body.era, body.category)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
