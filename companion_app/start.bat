@@ -7,12 +7,18 @@ rem Each server gets its own window, so its output is visible and Ctrl+C in
 rem that window stops that server. A server already listening is left alone,
 rem so running this twice does no harm.
 rem
-rem The backend runs without --reload. A change to Python takes effect when
-rem its window is stopped and this is run again; the page says plainly when
-rem the backend is not answering, and picks up on its own when it is.
+rem The backend does not reload itself. uvicorn's --reload was tried here and
+rem hangs on Windows: the reloader kills its worker, fails to start a new one,
+rem and the old worker goes on serving the code it was started with. The page
+rem says when the backend is running something older than the files on disk.
 
 set "APP=%~dp0"
-set "REPO=%APP%.."
+rem Normalised, not "%APP%..": a path carrying a `..` component is watched
+rem literally by the reloader, and the change events that arrive are absolute,
+rem so nothing ever matched and the reload never fired.
+pushd "%~dp0.."
+set "REPO=%CD%"
+popd
 set "PY=%APP%.venv\Scripts\python.exe"
 
 if not exist "%PY%" (

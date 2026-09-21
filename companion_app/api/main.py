@@ -9,8 +9,10 @@ Run:
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import sys
+import time
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,9 +48,73 @@ class PreviewRequest(BaseModel):
     value: str
 
 
+# The last (timestamps, content hash) pair worked out, so the usual answer is
+# a walk of stats rather than a read of every file — and not even that more
+# than once every couple of seconds, since stat on a OneDrive folder costs
+# more than the reading does.
+_stamped: tuple[str, str] | None = None
+_stamped_at = 0.0
+
+
+def _code_stamp() -> str:
+    """A fingerprint of the Python this tool is made of, as it sits on disk.
+
+    Of the contents, not the timestamps: editing a file and putting it back is
+    not a stale backend, and saying it was would teach a person to ignore this.
+    Twenty-two files and a few hundred kilobytes, read on each health check.
+    """
+    global _stamped, _stamped_at
+    now = time.monotonic()
+    if _stamped is not None and now - _stamped_at < 2.0:
+        return _stamped[1]
+
+    files = [path for folder in (APP, APP.parent / "tools")
+             for path in sorted(folder.rglob("*.py"))
+             if ".venv" not in path.parts and "__pycache__" not in path.parts]
+
+    marks = []
+    for path in files:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        marks.append(f"{path}:{stat.st_mtime_ns}:{stat.st_size}")
+    quick = "|".join(marks)
+
+    _stamped_at = now
+    if _stamped is not None and _stamped[0] == quick:
+        return _stamped[1]
+
+    digest = hashlib.sha256()
+    for path in files:
+        try:
+            digest.update(path.read_bytes())
+        except OSError:
+            continue
+    _stamped = (quick, digest.hexdigest()[:16])
+    return _stamped[1]
+
+
+# Taken once, as this process started. The backend does not reload itself, so
+# this is the code it is actually running, whatever the files say later.
+LOADED = _code_stamp()
+
+
 @app.get("/api/health")
 def health() -> dict:
-    return {"ok": True, "templates": len(wa_templates.registry())}
+    """Whether the backend is up, and whether it is running the current code.
+
+    A stale process is how three separate bugs reached the author: a module
+    edited, the server not restarted, everything looking right because the
+    selftest imports the files fresh and the editor is talking to memory. The
+    page asks this and says so rather than leaving it to be discovered through
+    a 500 or a feature that does nothing.
+    """
+    return {
+        "ok": True,
+        "templates": len(wa_templates.registry()),
+        "stale": _code_stamp() != LOADED,
+    }
 
 
 @app.get("/api/entities")

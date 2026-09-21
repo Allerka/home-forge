@@ -1594,6 +1594,24 @@ def the_http_surface_answers() -> None:
     check("health reports the registry",
           main.health()["templates"] == len(wa_templates.registry()))
 
+    # The backend does not reload itself, and a process running code older than
+    # the files on disk was behind three separate bugs. It says so now.
+    import time as clock
+    check("a backend running the current code says so",
+          main.health()["stale"] is False)
+    probe = HERE / "wa_properties.py"
+    before = probe.read_bytes()
+    try:
+        probe.write_bytes(before + b"\n# selftest\n")
+        clock.sleep(2.1)  # the stamp is worked out at most every two seconds
+        check("and says so when a module has changed under it",
+              main.health()["stale"] is True)
+    finally:
+        probe.write_bytes(before)
+    clock.sleep(2.1)
+    check("and stops saying it once the file is back",
+          main.health()["stale"] is False)
+
     listing = main.list_entities()
     check("listing returns entities, folders and templates",
           listing["entities"] and listing["folders"] and listing["templates"])

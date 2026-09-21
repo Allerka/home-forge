@@ -6,6 +6,7 @@ import type { Detail, Entity } from "./api";
 import {
   ApiError,
   getEntity,
+  health,
   listEntities,
   liveView,
   previewField,
@@ -396,6 +397,10 @@ export default function App() {
   // When the backend stopped answering, and what it was doing at the time. The
   // page keeps whatever it had on screen; nothing here throws it away.
   const [offline, setOffline] = useState<string | null>(null);
+  // The backend does not reload itself, so it can be running code older than
+  // the files on disk. It says so, and this is where that gets said out loud:
+  // a stale process was behind three bugs that looked like something else.
+  const [stale, setStale] = useState(false);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
   // The Vital Statistics rows and the frontmatter keep their own drafts, so
@@ -539,6 +544,20 @@ export default function App() {
 
   useEffect(load, [load]);
 
+  // Asked when a page opens and every half minute after. Local and memoised on
+  // the backend, so it costs nothing worth counting.
+  useEffect(() => {
+    let watching = true;
+    const ask = () =>
+      void health().then((said) => watching && setStale(Boolean(said?.stale)));
+    ask();
+    const timer = window.setInterval(ask, 30000);
+    return () => {
+      watching = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
   // A panel saving its own part of the file changes what the list shows: the
   // category it is grouped under, the status badge, whether it has drifted.
   // Taking the new detail without re-reading the list left the row stale until
@@ -643,6 +662,15 @@ export default function App() {
             >
               Try now
             </button>
+          </div>
+        )}
+
+        {stale && offline === null && (
+          <div className="border-b border-violet-300 bg-violet-50 px-6 py-2 text-sm text-violet-900">
+            <strong>The backend is running older code than the files on disk.</strong>{" "}
+            It does not reload itself. Stop its window and run{" "}
+            <span className="font-mono text-[12px]">companion_app\start.bat</span>{" "}
+            again; nothing on screen is lost.
           </div>
         )}
 
