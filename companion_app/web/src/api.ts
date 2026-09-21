@@ -107,14 +107,22 @@ export function readable(e: unknown): string {
 }
 
 
-/** Whether the backend is answering at all. Used to wait out a restart. */
-export async function reachable(): Promise<boolean> {
+/** What the backend says about itself: answering at all, and running current code. */
+export type Health = { ok: boolean; templates: number; stale: boolean };
+
+export async function health(): Promise<Health | null> {
   try {
     const response = await fetch("/api/health", { cache: "no-store" });
-    return response.ok;
+    if (!response.ok) return null;
+    return (await response.json()) as Health;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether the backend is answering at all. Used to wait out a restart. */
+export async function reachable(): Promise<boolean> {
+  return (await health()) !== null;
 }
 
 export function listEntities() {

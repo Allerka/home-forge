@@ -23,10 +23,12 @@ npm run dev --prefix companion_app/web
 Then open http://localhost:5173. The frontend proxies `/api` to the backend, so
 only that one address matters. Both are also in `.claude/launch.json`.
 
-The backend runs without `--reload`, so a change to Python needs its window
-stopped and started again. The page says plainly when the backend is not
-answering and picks up on its own when it comes back, so there is nothing to
-reload by hand.
+The backend does not reload itself, so a change to Python needs its window
+stopped and `start.bat` run again. The page says so rather than leaving it to
+be found out: it asks the backend whether the code it is running still matches
+the files on disk, and raises a banner when it does not. It also says plainly
+when the backend is not answering at all, and picks up on its own when it
+comes back.
 
 Each screen has its own address — `/e/norland`, `/todo`, `/chronology`,
 `/publish` — so a reload comes back to what was open.
