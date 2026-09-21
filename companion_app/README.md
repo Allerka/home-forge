@@ -85,6 +85,7 @@ Everything the editor does is also a script, and some things only exist there.
 | `wa_chronology.py` | Imports the chronology. Resumable by source index. |
 | `wa_categories.py` | Lists the world's categories and where each article is filed. |
 | `wa_discover.py` | Read-only schema capture. |
+| `wa_icons.py` | Builds the icon picker's list from the vendored stylesheets. |
 
 `../tools/wa_bbcode.py` holds the converter and is shared by all of them.
 

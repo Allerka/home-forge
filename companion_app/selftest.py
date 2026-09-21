@@ -924,6 +924,24 @@ def the_icon_sets_are_vendored() -> None:
     fonts = list((icons / "webfonts").glob("*.woff2")) + list((icons / "fonts").glob("*.woff"))
     check("the fonts came with them", len(fonts) >= 5, "%d files" % len(fonts))
 
+    # The list is built from the stylesheets that draw it, so the two cannot
+    # disagree. An earlier pass took one name per rule and dropped the rest:
+    # Font Awesome writes aliases as one rule with several selectors, and 604
+    # names went missing — including building-columns, which is the name World
+    # Anvil itself assigns, so an article's own icon looked like no icon.
+    import wa_icons
+    built = {i["name"] for i in wa_icons.build()}
+    listed = {i["name"] for i in json.loads(
+        (icons / "icons.json").read_text(encoding="utf-8"))}
+    check("the picker offers what the stylesheets can draw",
+          built == listed, ", ".join(sorted(built ^ listed)[:5]))
+    check("including every name of an icon that has several",
+          {"bank", "building-columns", "institution", "museum",
+           "university"} <= listed)
+    check("and the brand marks are told apart from the rest",
+          {i["set"] for i in wa_icons.build() if i["name"] == "github"}
+          == {"Font Awesome Brands"})
+
     # The icon is an ordinary string over the API, so the file holds it and a
     # push sends it, the same as the category.
     check("the icon is a frontmatter key a person can set",

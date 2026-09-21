@@ -57,6 +57,21 @@ export default function IconPicker({
       : `fa-solid ${cls}`;
   }, [value]);
 
+  // Font Awesome gives many icons several names — bank, building-columns,
+  // institution, museum and university are one picture — and all of them are
+  // offered, because a name that is not there cannot be searched for and the
+  // article's own icon looked missing. Saying which are the same keeps the
+  // repeats from reading as a fault.
+  const alsoKnownAs = useMemo(() => {
+    const by = new Map<string, string[]>();
+    for (const icon of icons) {
+      if (!icon.glyph) continue;
+      by.set(icon.glyph, [...(by.get(icon.glyph) ?? []), icon.name]);
+    }
+    for (const [glyph, names] of by) if (names.length < 2) by.delete(glyph);
+    return by;
+  }, [icons]);
+
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return icons.slice(0, 96);
@@ -134,7 +149,16 @@ export default function IconPicker({
             {shown.map((icon) => (
               <button
                 key={icon.cls}
-                title={`${icon.cls}  ·  ${icon.set}`}
+                title={
+                  `${icon.cls}  ·  ${icon.set}` +
+                  (alsoKnownAs.get(icon.glyph ?? "")?.length
+                    ? `
+also: ${alsoKnownAs
+                        .get(icon.glyph ?? "")!
+                        .filter((n) => n !== icon.name)
+                        .join(", ")}`
+                    : "")
+                }
                 onClick={() => {
                   onChange(icon.cls);
                   setOpen(false);
