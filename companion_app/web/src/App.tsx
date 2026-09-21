@@ -589,11 +589,9 @@ export default function App() {
             <span>
               <strong>The editor cannot reach its backend.</strong> Nothing on
               screen has been lost, and nothing can be saved until it answers.
-              Start it with{" "}
-              <span className="font-mono text-[12px]">
-                companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app
-              </span>
-              .
+              Run{" "}
+              <span className="font-mono text-[12px]">companion_app\start.bat</span>{" "}
+              to start it.
             </span>
             <button
               onClick={() =>
