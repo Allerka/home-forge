@@ -88,7 +88,7 @@ Everything the editor does is also a script, and some things only exist there.
 
 ## What selftest guarantees
 
-158 checks, none of which touch the network. Among them:
+260 checks, none of which touch the network. Among them:
 
 - Every template in the registry has its full field set.
 - Every markup case round-trips through markdown and back unchanged.
@@ -103,6 +103,12 @@ Everything the editor does is also a script, and some things only exist there.
 - A push commits the entity's own files and leaves anything else in the tree
   where it was, run against a scratch repository.
 - Every read-only HTTP handler answers, and an unknown entity is a 404.
+- A field can be emptied, and the emptiness reaches World Anvil rather than
+  being skipped; a heading the file does not carry is left alone.
+- The editor and the push agree on where a field ends.
+- An article property declared once — an icon, a category — reaches the check,
+  the push, the count and the manifest hash without being named in any of them.
+- Opening an article reads it from World Anvil once.
 
 ## Safety
 
