@@ -28,7 +28,15 @@ WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
 
 
 class PublishError(RuntimeError):
-    """Something went wrong talking to World Anvil. Carries a readable reason."""
+    """Something went wrong talking to World Anvil. Carries a readable reason.
+
+    `kind` says what sort of wrong: "offline" when nothing answered, which a
+    loop over the whole corpus should stop on rather than discover 145 times.
+    """
+
+    def __init__(self, reason: str, kind: str = "refused") -> None:
+        super().__init__(reason)
+        self.kind = kind
 
 
 def _push_module():
@@ -44,12 +52,44 @@ def _push_module():
     return wa_push
 
 
+def _failure(exc: Exception, doing: str) -> PublishError:
+    """A failed call to World Anvil, said the way a person would say it.
+
+    The library's own words are a paragraph of connection pool and resolver
+    internals, and what they amount to is that the network is not there. What
+    went wrong is worth saying; how requests phrases it is not.
+    """
+    import requests
+
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return PublishError(
+            f"World Anvil could not be reached while {doing}. "
+            "Check the connection and try again; nothing was sent.", "offline")
+    if isinstance(exc, requests.exceptions.Timeout):
+        return PublishError(
+            f"World Anvil did not answer in time while {doing}. "
+            "It may be slow rather than down; try again.", "offline")
+    if isinstance(exc, requests.exceptions.HTTPError):
+        answer = exc.response
+        code = answer.status_code if answer is not None else 0
+        said = (answer.text[:200].strip() if answer is not None else "")
+        if code in (401, 403):
+            return PublishError(
+                f"World Anvil refused the credentials while {doing} ({code}). "
+                "The auth token may have expired.")
+        if code == 404:
+            return PublishError(f"World Anvil has no such record ({doing}).")
+        return PublishError(
+            f"World Anvil answered {code} while {doing}" + (f": {said}" if said else "."))
+    return PublishError(f"{type(exc).__name__} while {doing}: {exc}"[:300])
+
+
 def _fetch(wa_id: str) -> dict:
     """Read the live article, with the failure said in words."""
     try:
         return _push_module().fetch(wa_id)
-    except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
-        raise PublishError(f"could not read the live article: {exc}") from exc
+    except Exception as exc:  # noqa: BLE001 - turned into words below
+        raise _failure(exc, "reading the article") from exc
 
 
 def live_view(slug: str) -> dict:
@@ -98,7 +138,7 @@ def status(slug: str) -> dict:
     try:
         live = push.fetch(wa_id)
     except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
-        raise PublishError(f"could not read the live article: {exc}") from exc
+        raise _failure(exc, "reading the article") from exc
 
     cached_path = push.CACHE / f"{wa_id}.json"
     conflict = None
@@ -261,7 +301,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
         module.patch(plan["wa_id"], payload)
         after = module.fetch(plan["wa_id"])
     except Exception as exc:  # noqa: BLE001
-        raise PublishError(f"the push failed: {exc}") from exc
+        raise _failure(exc, "sending the article") from exc
 
     failed = []
     for key, value in payload.items():
@@ -405,7 +445,7 @@ def pull_status(slug: str) -> dict:
     try:
         live = push_module.fetch(wa_id)
     except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
-        raise PublishError(f"could not read the live article: {exc}") from exc
+        raise _failure(exc, "reading the article") from exc
 
     import wa_bbcode as W
     import wa_templates
@@ -641,8 +681,11 @@ def create(slug: str, title: str | None = None) -> dict:
         payload["title"] = title
 
     import requests
-    response = requests.put(f"{wa_create.BASE}/article", json=payload,
-                            headers=wa_create.WRITE_HEADERS, timeout=30)
+    try:
+        response = requests.put(f"{wa_create.BASE}/article", json=payload,
+                                headers=wa_create.WRITE_HEADERS, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "creating the article") from exc
     if response.status_code == 422:
         raise PublishError(f"World Anvil rejected the payload: {response.text[:300]}")
     if not response.ok:
@@ -704,9 +747,12 @@ def _category_settles(cat_id: str, title: str, tries: int = 6) -> bool:
     headers, _, base = wa_categories._wire()
     for attempt in range(tries):
         time.sleep(0.5 if attempt else 0.2)
-        answer = requests.get(f"{base}/category",
-                              params={"id": cat_id, "granularity": 2},
-                              headers=headers, timeout=25)
+        try:
+            answer = requests.get(f"{base}/category",
+                                  params={"id": cat_id, "granularity": 2},
+                                  headers=headers, timeout=25)
+        except Exception:  # noqa: BLE001 - one attempt of several
+            continue
         if answer.ok and (answer.json().get("title") or "") == title:
             return True
     return False
@@ -802,8 +848,11 @@ def create_category(title: str, parent: str = "") -> dict:
         payload["parent"] = {"id": known[parent]["id"]}
 
     _, write_headers, base = wa_categories._wire()
-    answer = requests.put(f"{base}/category", json=payload,
-                          headers=write_headers, timeout=30)
+    try:
+        answer = requests.put(f"{base}/category", json=payload,
+                              headers=write_headers, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "making the category") from exc
     if answer.status_code == 422:
         raise PublishError(f"World Anvil rejected it: {answer.text[:300]}")
     if not answer.ok:
@@ -841,8 +890,11 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
                              else None)
 
     _, write_headers, base = wa_categories._wire()
-    answer = requests.patch(f"{base}/category", params={"id": plan["id"]},
-                            json=payload, headers=write_headers, timeout=30)
+    try:
+        answer = requests.patch(f"{base}/category", params={"id": plan["id"]},
+                                json=payload, headers=write_headers, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "renaming the category") from exc
     if answer.status_code == 422:
         raise PublishError(f"World Anvil rejected it: {answer.text[:300]}")
     if not answer.ok:
@@ -1056,7 +1108,7 @@ def push_category(slug: str) -> dict:
         module.patch(plan["wa_id"], {"category": {"id": target["id"]}})
         after = module.fetch(plan["wa_id"])
     except Exception as exc:  # noqa: BLE001
-        raise PublishError(f"the move failed: {exc}") from exc
+        raise _failure(exc, "filing the article") from exc
 
     landed = (after.get("category") or {}).get("id") if isinstance(after.get("category"), dict) else None
     (module.CACHE / f"{plan['wa_id']}.json").write_text(
@@ -1091,9 +1143,12 @@ def create_history(key: str) -> dict:
 
     module = _push_module()
     import requests
-    response = requests.put(
-        f"{module.BASE}/history", json=chronology.payload_for(entry),
-        headers=module.WRITE_HEADERS, timeout=30)
+    try:
+        response = requests.put(
+            f"{module.BASE}/history", json=chronology.payload_for(entry),
+            headers=module.WRITE_HEADERS, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "creating the chronology entry") from exc
     if response.status_code == 422:
         raise PublishError(f"World Anvil rejected the entry: {response.text[:300]}")
     if not response.ok:
@@ -1130,7 +1185,7 @@ def update_history(key: str) -> dict:
         module.patch_history(entry["wa_id"], payload)
         after = module.fetch_history(entry["wa_id"])
     except Exception as exc:  # noqa: BLE001
-        raise PublishError(f"the update failed: {exc}") from exc
+        raise _failure(exc, "updating the chronology entry") from exc
 
     # Every field that was sent is read back, the way an article push does it.
     # Checking the title and the significance alone meant the prose could fail
@@ -1202,6 +1257,10 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
         except PublishError as exc:
             unreadable.append({"slug": entity.slug, "title": entity.title,
                                "reason": str(exc)})
+            # Nothing answered. The next hundred would not answer either, and
+            # each of them waits out its own timeout first.
+            if exc.kind == "offline":
+                break
             continue
         rows.append({
             "slug": entity.slug,
@@ -1226,7 +1285,9 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
     return {
         "scope": "named" if slugs is not None else
                  ("changed" if only_changed else "everything"),
-        "considered": len(wanted),
+        # What was actually read, which is fewer than were wanted when the
+        # loop stopped early.
+        "considered": len(rows) + len(unreadable),
         "tracked": len(tracked),
         "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
         "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
@@ -1248,6 +1309,8 @@ def push_all(slugs: list[str]) -> dict:
             result = push(slug)
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
+            if exc.kind == "offline":
+                break
             continue
         except KeyError:
             failed.append({"slug": slug, "reason": "no entity by that name"})

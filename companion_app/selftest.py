@@ -1614,8 +1614,13 @@ def the_http_surface_answers() -> None:
     check("and names each one, so progress can say which is in hand",
           set(every["titles"]) == set(every["slugs"]))
     drifted = publish_module.candidates(only_changed=True)
+    # Tracked and drifted. An entity nobody has created on World Anvil yet
+    # reads as drifted, having no manifest row, and there is nothing to check
+    # it against.
+    on_the_site = {e.slug for e in entities.listing() if e.wa_id}
     check("the default scope is what differs from the manifest",
-          set(drifted["slugs"]) == {s for s, moved in entities.dirty().items() if moved},
+          set(drifted["slugs"])
+          == {s for s, moved in entities.dirty().items() if moved} & on_the_site,
           ", ".join(sorted(drifted["slugs"])[:4]))
 
     # Opening an article is one reading of it. The icon panel and the category
@@ -1731,6 +1736,47 @@ def a_new_property_wires_itself() -> None:
         wa_properties.PROPERTIES = was
         path.write_bytes(before)
     check("the corpus is as it was found", path.read_bytes() == before)
+
+
+def a_failed_call_is_said_in_words() -> None:
+    """What World Anvil not answering looks like to whoever is reading."""
+    print("\nwhen World Anvil does not answer")
+    import requests
+    from api import publish
+
+    offline = publish._failure(requests.exceptions.ConnectionError("pool stuff"),
+                               "reading the article")
+    check("an unreachable site says so plainly",
+          "could not be reached" in str(offline) and "pool" not in str(offline),
+          str(offline))
+    check("and is marked as the kind a loop should stop on",
+          offline.kind == "offline")
+
+    slow = publish._failure(requests.exceptions.Timeout("timed out"), "sending")
+    check("a timeout is told apart from a refusal",
+          "did not answer in time" in str(slow) and slow.kind == "offline")
+
+    answer = requests.Response()
+    answer.status_code = 401
+    refused = publish._failure(
+        requests.exceptions.HTTPError(response=answer), "reading the article")
+    check("a refused credential names the likely cause",
+          "credentials" in str(refused) and refused.kind == "refused", str(refused))
+
+    # The loop over the corpus stops at the first sign of it rather than
+    # waiting out a timeout for every article in the world.
+    import wa_push
+    was = wa_push.BASE
+    try:
+        wa_push.BASE = "https://not-a-real-host.invalid/api"
+        plan = publish.plan_all(only_changed=False)
+    finally:
+        wa_push.BASE = was
+    check("a bulk check stops when nothing is answering",
+          plan["considered"] == 1 and len(plan["unreadable"]) == 1,
+          f"{plan['considered']} considered")
+    check("and says why, in the same words",
+          "could not be reached" in plan["unreadable"][0]["reason"])
 
 
 def renaming_a_category_carries_its_articles() -> None:
@@ -1955,6 +2001,7 @@ def main() -> int:
     publishing_commits_its_own_files()
     a_new_property_wires_itself()
     a_refused_property_speaks_up()
+    a_failed_call_is_said_in_words()
     renaming_a_category_carries_its_articles()
     reading_back_holds()
     the_http_surface_answers()

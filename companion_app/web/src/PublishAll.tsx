@@ -71,7 +71,10 @@ export default function PublishAll({
         const part = await planAll(!everything, batch);
         gathered.entries = [...gathered.entries, ...part.entries];
         gathered.unreadable = [...gathered.unreadable, ...part.unreadable];
-        gathered.considered += batch.length;
+        gathered.considered += part.considered;
+        // A batch that read nothing and could not say why for even one article
+        // means World Anvil is not answering. The rest would not answer either.
+        const dead = part.entries.length === 0 && part.unreadable.length > 0;
         // Sorted the way one whole plan was: most to send first.
         setPlan({
           ...gathered,
@@ -84,6 +87,10 @@ export default function PublishAll({
           total: candidates.slugs.length,
           now: "",
         });
+        if (dead) {
+          setError(part.unreadable[0].reason);
+          break;
+        }
       }
       setChosen(
         new Set(gathered.entries.filter((e) => e.pending > 0).map((e) => e.slug)),
@@ -111,7 +118,7 @@ export default function PublishAll({
       setPlan(null);
       onPushed();
     } catch (e) {
-      setError(String(e).replace(/^Error:\s*\d+\s+\S+:\s*/, ""));
+      setError(readable(e));
     } finally {
       setBusy("");
     }
