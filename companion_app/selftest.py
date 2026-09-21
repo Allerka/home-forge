@@ -2495,6 +2495,99 @@ export function saveRow() {
           set(api_contract.types_in(tricky)) == {"A"})
 
 
+def the_local_writes_answer_as_declared() -> None:
+    """The writes that never leave this machine, checked against their types.
+
+    Half of what the editor sends is a write, and a write answers with a shape
+    the editor reads as surely as a read does — saving a field hands back the
+    whole article, and the panel redraws from it. None of that was checked,
+    because checking a write means performing one.
+
+    These seven perform one on an entity made for the purpose and removed
+    afterwards, so no article of the author's is touched and World Anvil is
+    told nothing. The writes that do reach the site are in `selftest_live.py`,
+    behind a flag, because their cleanup is somebody's afternoon.
+    """
+    print("\nthe shapes the editor's local writes answer in")
+    import api_contract
+    from api import main
+
+    types, bindings = api_contract.read(HERE / "web" / "src" / "api.ts")
+
+    def declared(url: str, method: str):
+        return next((b.node for b in bindings
+                     if b.url == url and b.method == method), None)
+
+    slug = "selftest-shape-entity"
+    folder = "meridia/events"
+    made = None
+    problems: list[tuple[str, str]] = []
+
+    performed: list[str] = []
+
+    def agrees(url: str, method: str, answer: dict) -> None:
+        performed.append(f"{method} {url}")
+        node = declared(url, method)
+        if node is None:
+            problems.append((f"{method} {url}", "no call site in api.ts"))
+            return
+        for problem in api_contract.mismatches(answer, node, types):
+            problems.append((f"{method} {url}", problem))
+
+    try:
+        made = main.create_entity(main.NewEntityRequest(
+            title="Selftest Shape Entity", template="militaryConflict",
+            folder=folder, era="post-fall", category=""))
+        agrees("/api/entities", "POST", made)
+        slug = made["entity"]["slug"]
+
+        label = made["fields"][0]["label"]
+        agrees("/api/entities/{}", "PUT",
+               main.save_entity(slug, main.SaveRequest(
+                   fields={label: "A sentence the check wrote."})))
+
+        agrees("/api/entities/{}/preview", "POST",
+               main.preview_field(slug, main.PreviewRequest(
+                   label=label, value="- one\n- two")))
+
+        agrees("/api/entities/{}/frontmatter", "PUT",
+               main.save_frontmatter(slug, main.FrontmatterRequest(
+                   values={"status": "draft", "wa_icon": "fa-solid fa-crown"})))
+
+        agrees("/api/entities/{}/sidebar", "PUT",
+               main.save_sidebar(slug, main.SidebarRequest(
+                   rows=[{"label": "Type", "value": "War"}])))
+
+        # Renaming answers with the article under its new name, which is what
+        # the editor reopens. The slug changes underneath it.
+        renamed = main.rename_entity(slug, main.RenameRequest(
+            title="Selftest Shape Entity Renamed", slug="selftest-shape-renamed"))
+        agrees("/api/entities/{}", "PATCH", renamed)
+        slug = renamed["entity"]["slug"]
+
+        agrees("/api/entities/{}/removal", "GET", main.removal_risk(slug))
+        agrees("/api/entities/{}", "DELETE", main.delete_entity(slug))
+        made = None
+    finally:
+        # Whatever went wrong, the scratch entity does not outlive the check.
+        for leftover in (slug, "selftest-shape-entity", "selftest-shape-renamed"):
+            try:
+                main.delete_entity(leftover)
+            except Exception:                              # noqa: BLE001
+                pass
+
+    # The count matters as much as the verdict: a check that threw before it
+    # compared anything has no problems to report either.
+    check(f"{len(performed)} local calls answer as the editor declares",
+          len(performed) == 8 and not problems,
+          "; ".join(f"{where}: {what}" for where, what in problems[:3])
+          or f"only got as far as {performed[-1] if performed else 'nothing'}")
+
+    # And the entity they were performed on is gone, including from the list.
+    left = [e.slug for e in entities.listing() if e.slug.startswith("selftest-shape")]
+    check("and the entity they were performed on is gone", not left, ", ".join(left))
+
+
 def the_editor_and_the_backend_agree_on_shape() -> None:
     """Every response checked against the type the editor declared for it.
 
@@ -2663,6 +2756,7 @@ def main() -> int:
     the_converter_on_invented_input()
     the_http_surface_answers_for_everything()
     the_contract_reader_holds()
+    the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()
     the_corpus_is_as_it_was(untouched)

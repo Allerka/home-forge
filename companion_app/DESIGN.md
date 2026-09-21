@@ -811,3 +811,22 @@ this tool. Uploading stays a thing to do in the editor.
   The ones a GET cannot carry — `pushed`, `verified`, `keptCopy` and the rest,
   which only a push or a pull sends — are listed with where they do come from,
   so the report stays short enough to be read.
+- **The writes are checked too**, by `selftest_writes.py`, which is the only
+  file here that changes anything on the site. Dry run by default: it prints
+  what it would do and what it would leave behind, and performs none of it
+  without `--write`. All fourteen of the editor's write call sites are covered,
+  and each answer is checked against the type its call site declares.
+
+  Every article-level write happens on a scratch article the run creates for
+  the purpose, so no real article's text is ever briefly wrong on the site and
+  no real timestamp moves. What it cannot clean up is what the hard rules
+  forbid: this tool never issues DELETE, so a run leaves two articles, one
+  category and one timeline entry as private drafts, named for what they are,
+  for a person to delete in the web interface.
+
+  Everything local is put back, including the chronology markdown, which has a
+  test entry appended and removed because creating a timeline entry needs one
+  that is not live yet. Pushing commits what it sent, so the run also commits
+  the removal of its own scratch entity — the other half of the push's commit,
+  and the difference between tidying up and saying so. The first run left
+  exactly that behind, and the corpus check caught it.
