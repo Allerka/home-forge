@@ -1,0 +1,274 @@
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import Frontmatter from "./Frontmatter";
+import type { Detail, LiveView } from "./api";
+
+/**
+ * The frontmatter keys a person owns, and the two that are pushed from here:
+ * the category and the icon.
+ *
+ * The category is the one with a history. Changing it in the file changes where
+ * the article list files it, and moving it on World Anvil is a second act —
+ * which is the distinction this panel has to keep visible, because a value
+ * saved locally and never sent is the state that looked finished and was not.
+ */
+
+const categories = {
+  categories: [
+    { id: "1", title: "Nations", path: "Locations / Nations", articles: 5 },
+    { id: "2", title: "Regions", path: "Locations / Regions", articles: 12 },
+  ],
+  eras: ["post-fall", "pre-fall", "both"],
+  statuses: ["canon", "draft", "stub"],
+  editable: ["Locations / Nations"],
+};
+
+function detail(frontmatter: Record<string, string> = {}): Detail {
+  return {
+    entity: {
+      slug: "norland",
+      path: "meridia/nations/norland/canon.md",
+      title: "Norland",
+      template: "organization",
+      status: "canon",
+      wa_id: "wa-1",
+      wa_state: "public",
+      folder: "meridia/nations",
+      category: "Locations / Nations",
+      words: 4000,
+      uncommitted: false,
+    },
+    fields: [],
+    sidebar: [],
+    frontmatter: {
+      entity: "norland",
+      era: "post-fall",
+      status: "canon",
+      wa_category: "Locations / Nations",
+      wa_template: "organization",
+      wa_id: "wa-1",
+      wa_state: "public",
+      ...frontmatter,
+    },
+  };
+}
+
+function serving() {
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const fetcher = vi.fn((url: string, init?: RequestInit) => {
+    if (init?.method) {
+      sent.push({
+        url,
+        method: init.method,
+        body: init.body ? JSON.parse(String(init.body)) : undefined,
+      });
+    }
+    const answer = (payload: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    if (url === "/api/categories") return answer(categories);
+    if (url === "/icons/icons.json") return answer([]);
+    if (url.endsWith("/frontmatter")) return answer(detail());
+    return answer({ slug: "norland", tracked: true, local: "", moved: true });
+  });
+  return { fetcher, sent };
+}
+
+async function mounted(
+  live: LiveView | null = null,
+  frontmatter: Record<string, string> = {},
+) {
+  const served = serving();
+  vi.stubGlobal("fetch", served.fetcher);
+  const onLive = vi.fn();
+  const onSaved = vi.fn();
+  const onDirty = vi.fn();
+  const onRefiled = vi.fn();
+  render(
+    <Frontmatter
+      detail={detail(frontmatter)}
+      live={live}
+      onLive={onLive}
+      onRefiled={onRefiled}
+      onSaved={onSaved}
+      onDirty={onDirty}
+    />,
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("option", { name: "Locations / Regions" })).toBeDefined(),
+  );
+  return { ...served, onLive, onSaved, onDirty, onRefiled };
+}
+
+/** What a live reading looks like when the site agrees with the file. */
+const agreeing: LiveView = {
+  slug: "norland",
+  category: {
+    slug: "norland", tracked: true, local: "Locations / Nations",
+    live: "Locations / Nations", differs: false, problem: null,
+  },
+  icon: { slug: "norland", tracked: true, local: "", live: "", differs: false },
+} as unknown as LiveView;
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("editing the keys a person owns", () => {
+  test("nothing is offered for saving until something changes", async () => {
+    await mounted();
+    expect(screen.queryByRole("button", { name: "Save frontmatter" })).toBeNull();
+  });
+
+  test("a change offers a save and tells the page there is unsaved work", async () => {
+    const { onDirty } = await mounted();
+    await userEvent.selectOptions(screen.getByLabelText("status"), "draft");
+    expect(screen.getByRole("button", { name: "Save frontmatter" })).toBeDefined();
+    await waitFor(() => expect(onDirty).toHaveBeenCalledWith(true));
+  });
+
+  test("saving sends only the keys that were touched", async () => {
+    const { sent, onSaved } = await mounted();
+    await userEvent.selectOptions(screen.getByLabelText("status"), "stub");
+    await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put?.body).toEqual({ values: { status: "stub" } });
+  });
+
+  test("saving makes the live reading stale, so it asks for another", async () => {
+    const { onLive } = await mounted(agreeing);
+    await userEvent.selectOptions(screen.getByLabelText("status"), "draft");
+    await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
+    await waitFor(() => expect(onLive).toHaveBeenCalled());
+  });
+
+  test("discarding puts the value back and clears the unsaved mark", async () => {
+    const { onDirty } = await mounted();
+    await userEvent.selectOptions(screen.getByLabelText("status"), "draft");
+    await userEvent.click(screen.getByRole("button", { name: "discard" }));
+    expect(screen.getByLabelText("status")).toHaveProperty("value", "canon");
+    await waitFor(() => expect(onDirty).toHaveBeenLastCalledWith(false));
+  });
+
+  test("nations is out of the way until an entity needs it", async () => {
+    await mounted();
+    expect(screen.queryByLabelText(/nations/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "add nations" }));
+    expect(screen.getByPlaceholderText("[norland, eastmarch]")).toBeDefined();
+  });
+
+  test("and is there from the start for the one entity that has it", async () => {
+    await mounted(null, { nations: "[norland, eastmarch]" });
+    expect(screen.getByPlaceholderText("[norland, eastmarch]")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "add nations" })).toBeNull();
+  });
+
+  test("the keys World Anvil owns are shown but not editable", async () => {
+    await mounted();
+    for (const key of ["wa_template", "wa_id", "wa_state", "entity"]) {
+      expect(screen.getByText(`${key}:`)).toBeDefined();
+    }
+    expect(screen.queryByLabelText("wa_id")).toBeNull();
+  });
+});
+
+describe("the category, and where World Anvil thinks it is", () => {
+  test("a filing both sides agree on says so quietly", async () => {
+    await mounted(agreeing);
+    expect(screen.getByText(/filed here on World Anvil/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Move it" })).toBeNull();
+  });
+
+  test("a filing the site disagrees with offers the move", async () => {
+    await mounted({
+      ...agreeing,
+      category: { ...agreeing.category, live: "Locations / Regions", differs: true },
+    } as LiveView);
+    expect(screen.getByText(/World Anvil has it in Locations \/ Regions/)).toBeDefined();
+    expect(screen.getByRole("button", { name: "Move it" })).toBeDefined();
+  });
+
+  test("an article filed nowhere on the site is named that way", async () => {
+    await mounted({
+      ...agreeing,
+      category: { ...agreeing.category, live: "", differs: true },
+    } as LiveView);
+    expect(screen.getByText(/World Anvil has it in no category/)).toBeDefined();
+  });
+
+  test("moving it sends the category and reads the article again", async () => {
+    const { sent, onLive } = await mounted({
+      ...agreeing,
+      category: { ...agreeing.category, live: "Locations / Regions", differs: true },
+    } as LiveView);
+    await userEvent.click(screen.getByRole("button", { name: "Move it" }));
+    await waitFor(() => expect(onLive).toHaveBeenCalled());
+    expect(sent.some((s) => s.url === "/api/entities/norland/category")).toBe(true);
+  });
+
+  test("a category World Anvil has no such path for is a problem, not a move", async () => {
+    await mounted({
+      ...agreeing,
+      category: {
+        ...agreeing.category,
+        local: "Nowhere",
+        differs: true,
+        problem: "World Anvil has no category at 'Nowhere'",
+      },
+    } as LiveView);
+    expect(screen.getByText(/no category at 'Nowhere'/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Move it" })).toBeNull();
+  });
+
+  test("an edited category has to be saved before it can be moved", async () => {
+    await mounted(agreeing);
+    await userEvent.selectOptions(
+      screen.getByLabelText(/wa_category/),
+      "Locations / Regions",
+    );
+    expect(screen.getByText(/save before moving it/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Move it" })).toBeNull();
+  });
+
+  test("an entity not on World Anvil is told plainly it is local only", async () => {
+    const served = serving();
+    vi.stubGlobal("fetch", served.fetcher);
+    const local = detail({ wa_id: "" });
+    local.entity.wa_id = null;
+    render(
+      <Frontmatter
+        detail={local}
+        live={null}
+        onLive={() => {}}
+        onRefiled={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByText(/local only, not on World Anvil/)).toBeDefined(),
+    );
+  });
+
+  test("a path no category matches is still offered, and marked", async () => {
+    await mounted(agreeing, { wa_category: "Locations / Gone" });
+    expect(
+      screen.getByRole("option", {
+        name: "Locations / Gone (not a category path on World Anvil)",
+      }),
+    ).toBeDefined();
+    expect(screen.getByLabelText(/wa_category/))
+      .toHaveProperty("value", "Locations / Gone");
+  });
+
+  test("a category made here reaches the list without a reload", async () => {
+    const { onRefiled, onLive } = await mounted(agreeing);
+    await userEvent.click(screen.getByRole("button", { name: "new category" }));
+    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
+    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() => expect(onRefiled).toHaveBeenCalled());
+    expect(onLive).toHaveBeenCalled();
+  });
+});
