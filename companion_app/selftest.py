@@ -2495,6 +2495,58 @@ export function saveRow() {
           set(api_contract.types_in(tricky)) == {"A"})
 
 
+def the_parents_are_read_from_the_article() -> None:
+    """The parent links World Anvil returns, turned into something to show.
+
+    These are not template fields and are not on the editor's field list, so
+    nothing here knew they existed until an article showed a spouse the app
+    could not account for. They are set in the character relationships panel,
+    which also holds spouses, siblings and children — and none of those three
+    is in the API response at any granularity, so parents are the whole of what
+    can be read.
+
+    Fabricated articles rather than live ones: this suite has no credentials.
+    """
+    print("\nthe parents an article carries")
+    from api import publish
+
+    known = [e for e in entities.listing() if e.wa_id][:2]
+    link = lambda wid, title: {"id": wid, "title": title, "slug": None}  # noqa: E731
+
+    found = publish.relatives({
+        "parentBiological1": link(known[0].wa_id, known[0].title),
+        "parentBiological2": link("not-an-entity-here", "Someone Else"),
+    })
+    check("both parents are read", len(found) == 2, str(found)[:90])
+    check("one that is an entity here is given its slug",
+          found[0]["slug"] == known[0].slug, str(found[0]))
+    check("and one that is not has none, rather than a wrong one",
+          found[1]["slug"] is None and found[1]["title"] == "Someone Else",
+          str(found[1]))
+
+    check("an article with no parents carries none", publish.relatives({}) == [])
+    check("every kind of parent the article can hold is read",
+          len(publish.relatives({k: link(known[0].wa_id, "X")
+                                 for k in publish.PARENT_FIELDS})) == 5)
+
+    # World Anvil sends null for a parent that is not set, and has sent an
+    # empty object where a link was cleared. Neither is a parent.
+    for empty in ({"parentBiological1": None}, {"parentBiological1": {}},
+                  {"parentBiological1": {"title": "No id"}},
+                  {"parentBiological1": "a string"}):
+        if publish.relatives(empty):
+            check(f"an unset parent is not a parent: {empty}", False, "it was read")
+            break
+    else:
+        check("an unset parent is not a parent, in any of its four shapes", True)
+
+    # The adoptive and surrogate fields are labelled apart, because a reader
+    # seeing four names under one word would take them all for the same thing.
+    labels = {v for v in publish.PARENT_FIELDS.values()}
+    check("adoptive and surrogate parents are labelled apart",
+          labels == {"Parent", "Adoptive parent", "Surrogate parent"}, str(labels))
+
+
 def the_local_writes_answer_as_declared() -> None:
     """The writes that never leave this machine, checked against their types.
 
@@ -2756,6 +2808,7 @@ def main() -> int:
     the_converter_on_invented_input()
     the_http_surface_answers_for_everything()
     the_contract_reader_holds()
+    the_parents_are_read_from_the_article()
     the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()

@@ -241,6 +241,21 @@ export type ArticleImage = {
  * ask separately, which was two identical reads of the same article per
  * article opened — four in development, where effects run twice.
  */
+/** A parent World Anvil holds for an article.
+ *
+ * Set in the character relationships panel rather than in the article's own
+ * fields, which is why it is not a template field and cannot be edited here.
+ * `slug` is the entity in this corpus when the parent is one, so the app can
+ * open it; a parent with no local entity has none.
+ */
+export type Relative = {
+  key: string;
+  label: string;
+  title: string;
+  wa_id: string;
+  slug: string | null;
+};
+
 export type LiveView = {
   slug: string;
   tracked: boolean;
@@ -251,6 +266,7 @@ export type LiveView = {
   icon: IconStatus;
   category: CategoryStatus;
   images: ArticleImage[];
+  relatives: Relative[];
 };
 
 export function liveView(slug: string) {

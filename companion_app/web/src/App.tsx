@@ -23,6 +23,7 @@ import NewEntity from "./NewEntity";
 import SearchResults from "./SearchResults";
 import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
+import Relatives from "./Relatives";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -717,6 +718,11 @@ export default function App() {
                   <ImageColumn images={live!.images} />
                 )}
               </div>
+
+              <Relatives
+                relatives={live?.relatives ?? []}
+                onOpen={selectEntity}
+              />
 
               <Sidebar
                 key={detail.entity.slug}

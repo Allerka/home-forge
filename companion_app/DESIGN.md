@@ -830,3 +830,24 @@ this tool. Uploading stays a thing to do in the editor.
   the removal of its own scratch entity — the other half of the push's commit,
   and the difference between tidying up and saying so. The first run left
   exactly that behind, and the corpus check caught it.
+- **A Person article carries its parents, and nothing else about its family.**
+  `parentBiological1`, `parentBiological2`, `parentAdopting1`, `parentAdopting2`
+  and `parentSurrogate` come back on the article as link objects, populated for
+  48 of the 88 people here. They are **not** template fields and are not on the
+  editor's field list, so they are not in `TEMPLATES.md` and must not be added
+  to it: that file is the registry every tool reads, and a field in it is a
+  field the push will try to send.
+
+  They are set in the character relationships panel, one of the buttons along
+  the bottom of the article editor. That panel also sets spouses, siblings,
+  children and per-pair relationship notes, and **none of those is in the API
+  response at any granularity.** Checked on an article whose sidebar shows a
+  spouse: every relational field null at granularity 2 and 3, no child naming
+  either partner, and all 88 Person articles on the site accounted for locally.
+  Probed for a collection holding them — `world/familytrees`, `families`,
+  `charts`, `relations`, `genealogies`, `trees`, and `article/relationships`,
+  `relations`, `spouses`, `family` — all 404. `world/canvases` exists and is
+  empty; `world/blocks` answers 403.
+
+  So the app shows parents and says it cannot edit them. Spouses it cannot show
+  at all, and the reason is not something this tool can fix.

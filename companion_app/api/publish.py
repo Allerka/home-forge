@@ -111,7 +111,7 @@ def live_view(slug: str) -> dict:
         return {"slug": slug, "tracked": False,
                 "reason": "no wa_id; this entity is not on World Anvil yet",
                 "icon": icon_status(slug), "category": category_status(slug),
-                "images": []}
+                "images": [], "relatives": []}
 
     live = _fetch(entity.wa_id)
     return {
@@ -123,7 +123,47 @@ def live_view(slug: str) -> dict:
         "icon": icon_status(slug, live),
         "category": category_status(slug, live),
         "images": images(slug, live)["images"],
+        "relatives": relatives(live),
     }
+
+
+# The parent links a Person article carries, and what to call each one.
+PARENT_FIELDS: dict[str, str] = {
+    "parentBiological1": "Parent",
+    "parentBiological2": "Parent",
+    "parentAdopting1": "Adoptive parent",
+    "parentAdopting2": "Adoptive parent",
+    "parentSurrogate": "Surrogate parent",
+}
+
+
+def relatives(live: dict) -> list[dict]:
+    """The parents World Anvil holds for this article.
+
+    These are not fields of the article template and are not on the editor's
+    field list, which is why nothing here knew about them: they are set in the
+    character relationships panel, and they come back on the article all the
+    same. The same panel sets spouses, siblings and children, and none of those
+    is in the API response at any granularity — so parents are the part of that
+    panel this tool can see.
+
+    Each is a link to another article. Where that article is an entity here it
+    is given its local slug, so the app can open it rather than only name it.
+    """
+    by_wa_id = {e.wa_id: e.slug for e in entities.listing() if e.wa_id}
+    found = []
+    for key, label in PARENT_FIELDS.items():
+        link = live.get(key)
+        if not isinstance(link, dict) or not link.get("id"):
+            continue
+        found.append({
+            "key": key,
+            "label": label,
+            "title": link.get("title") or "",
+            "wa_id": link["id"],
+            "slug": by_wa_id.get(link["id"]),
+        })
+    return found
 
 
 def status(slug: str) -> dict:
