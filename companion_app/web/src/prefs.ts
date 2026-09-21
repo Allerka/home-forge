@@ -14,14 +14,14 @@ import { useCallback, useState } from "react";
 const PREFIX = "meridia.";
 
 /** Whether a stored value can stand in for the fallback this setting expects. */
-function sameShape(value: unknown, fallback: unknown): boolean {
+export function sameShape(value: unknown, fallback: unknown): boolean {
   if (Array.isArray(fallback)) return Array.isArray(value);
   if (fallback === null) return value === null;
   if (value === null) return false;
   return typeof value === typeof fallback;
 }
 
-function stored<T>(key: string, fallback: T): T {
+export function stored<T>(key: string, fallback: T): T {
   try {
     const raw = window.localStorage.getItem(PREFIX + key);
     if (raw === null) return fallback;

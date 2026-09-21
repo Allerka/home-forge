@@ -12,4 +12,10 @@ export default defineConfig({
       "/api": { target: "http://127.0.0.1:8766", changeOrigin: true },
     },
   },
+  test: {
+    // A browser's worth of globals: localStorage and location are what the
+    // settings and the addresses are made of.
+    environment: "jsdom",
+    include: ["src/**/*.test.ts"],
+  },
 });
