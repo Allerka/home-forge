@@ -74,6 +74,13 @@ def sample(everything: bool) -> list[str]:
     changed = publish.candidates(True)["slugs"]
     if changed:
         picked.append(next(e for e in tracked if e.slug == changed[0]))
+
+    # And a person, because the parent links only exist on those and half the
+    # corpus's people have them. Without one, `relatives` arrives empty every
+    # run and the coverage report cannot tell that from a field that has gone.
+    person = next((e for e in tracked if e.folder.endswith("/persons")), None)
+    if person:
+        picked.append(person)
     return list(dict.fromkeys(e.slug for e in picked))
 
 
