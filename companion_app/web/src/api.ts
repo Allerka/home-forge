@@ -59,11 +59,20 @@ export class ApiError extends Error {
     this.detail = detail;
   }
 
-  /** What to put in front of a person. */
+  /** What to put in front of a person.
+   *
+   * The backend says why in the `detail` of a JSON body, and showing the body
+   * put `{"detail":"'Locations' already exists"}` on screen, braces and all.
+   */
   get plain(): string {
-    return this.kind === "offline"
-      ? "The editor cannot reach its backend."
-      : this.detail.slice(0, 300) || this.message;
+    if (this.kind === "offline") return "The editor cannot reach its backend.";
+    try {
+      const body = JSON.parse(this.detail) as { detail?: unknown };
+      if (typeof body.detail === "string" && body.detail) return body.detail;
+    } catch {
+      // Not JSON: whatever it is, it is what the backend had to say.
+    }
+    return this.detail.slice(0, 300) || this.message;
   }
 }
 
@@ -371,6 +380,46 @@ export function listCategories() {
     statuses: string[];
     editable: string[];
   }>("/api/categories");
+}
+
+/** What renaming or moving a category would do, and what it did. */
+export type CategoryPlan = {
+  path: string;
+  id: string;
+  becomes: string;
+  moves: boolean;
+  rewrites: { slug: string; was: string; becomes: string }[];
+  descendants: string[];
+  renamed?: boolean;
+  rewritten?: string[];
+  commit?: Commit | null;
+};
+
+export function createCategory(title: string, parent: string) {
+  return json<{ id: string; title: string; path: string; state?: string; url?: string }>(
+    "/api/categories",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, parent }),
+    },
+  );
+}
+
+export function categoryPlan(path: string, title: string, parent: string | null) {
+  return json<CategoryPlan>("/api/categories/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, title, parent }),
+  });
+}
+
+export function renameCategory(path: string, title: string, parent: string | null) {
+  return json<CategoryPlan>("/api/categories", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path, title, parent }),
+  });
 }
 
 export function saveFrontmatter(slug: string, values: Record<string, string>) {

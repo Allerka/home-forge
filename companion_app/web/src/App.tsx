@@ -731,6 +731,10 @@ export default function App() {
                     detail={detail}
                     live={live}
                     onLive={readLive}
+                    onRefiled={() => {
+                      void listEntities().then((r) => setEntities(r.entities));
+                      if (slug) getEntity(slug).then(setDetail).catch(failed);
+                    }}
                     onSaved={absorb}
                     onDirty={(d) =>
                       setPanelDirty((was) =>

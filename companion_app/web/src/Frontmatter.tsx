@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Detail, LiveView } from "./api";
 import { listCategories, pushCategory, readable, saveFrontmatter } from "./api";
 import IconPicker from "./IconPicker";
+import Categories from "./Categories";
 
 type Options = {
   categories: { id: string; title: string; path: string; articles: number }[];
@@ -18,6 +19,7 @@ export default function Frontmatter({
   detail,
   live,
   onLive,
+  onRefiled,
   onSaved,
   onDirty,
 }: {
@@ -26,6 +28,8 @@ export default function Frontmatter({
   live: LiveView | null;
   /** Called when a push here has made that reading out of date. */
   onLive: () => void;
+  /** Called when a category change may have refiled articles beyond this one. */
+  onRefiled: () => void;
   onSaved: (next: Detail) => void;
   onDirty?: (dirty: boolean) => void;
 }) {
@@ -191,6 +195,14 @@ export default function Frontmatter({
                 </option>
               )}
           </select>
+          <Categories
+            paths={(options?.categories ?? []).map((c) => c.path)}
+            onChanged={() => {
+              listCategories().then(setOptions).catch((e) => setError(readable(e)));
+              onLive();
+              onRefiled();
+            }}
+          />
         </label>
 
         <div className="col-span-2 text-xs xl:col-span-1">

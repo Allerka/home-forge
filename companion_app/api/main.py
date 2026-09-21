@@ -220,6 +220,45 @@ def list_categories() -> dict:
     }
 
 
+class NewCategoryRequest(BaseModel):
+    title: str
+    parent: str = ""
+
+
+class CategoryRenameRequest(BaseModel):
+    path: str
+    title: str = ""
+    # Absent leaves it where it is; "" moves it to the top level.
+    parent: str | None = None
+
+
+@app.post("/api/categories")
+def create_category(body: NewCategoryRequest) -> dict:
+    """Make a category on World Anvil. It arrives private."""
+    try:
+        return publish.create_category(body.title, body.parent)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/categories/plan")
+def category_plan(body: CategoryRenameRequest) -> dict:
+    """What renaming or moving a category would rewrite. Changes nothing."""
+    try:
+        return publish.category_plan(body.path, body.title, body.parent)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.patch("/api/categories")
+def rename_category(body: CategoryRenameRequest) -> dict:
+    """Rename or move a category, and rewrite every file that names it."""
+    try:
+        return publish.rename_category(body.path, body.title, body.parent)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 class RenameRequest(BaseModel):
     title: str | None = None
     slug: str | None = None

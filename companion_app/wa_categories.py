@@ -39,18 +39,28 @@ WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
 UNSORTED = "Staging Area"
 
 
-def refetch() -> int:
-    """Re-read the categories and every article, so the cache is current."""
-    import requests
+def _wire() -> tuple[dict, dict, str]:
+    """-> (read headers, write headers, base url)."""
     from wa_env import credentials
 
     key, token = credentials()
     headers = {"x-application-key": key, "x-auth-token": token,
                "Accept": "application/json",
                "User-Agent": "HomeForge (local, 0.1)"}
-    post = {**headers, "Content-type": "application/json"}
-    base = "https://www.worldanvil.com/api/external/boromir"
+    return (headers, {**headers, "Content-type": "application/json"},
+            "https://www.worldanvil.com/api/external/boromir")
 
+
+def refetch_categories() -> int:
+    """Re-read the categories alone. -> how many the world has.
+
+    Apart from the article pass because making or renaming a category has to
+    refresh what the picker offers, and re-reading 145 articles to learn about
+    a category nothing is filed in yet is a minute spent on nothing.
+    """
+    import requests
+
+    headers, post, base = _wire()
     categories, offset = [], 0
     while True:
         r = requests.post(f"{base}/world/categories", params={"id": WORLD},
@@ -87,6 +97,15 @@ def refetch() -> int:
         time.sleep(0.4)
     NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
                       encoding="utf-8")
+    return len(nested)
+
+
+def refetch() -> int:
+    """Re-read the categories and every article, so the cache is current."""
+    import requests
+
+    headers, post, base = _wire()
+    refetch_categories()
 
     stubs, offset = [], 0
     while True:

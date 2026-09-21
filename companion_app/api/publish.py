@@ -690,6 +690,187 @@ def _with_wa_id(text: str, article_id: str) -> str:
     return "---\n" + "\n".join(lines) + text[close:]
 
 
+def _category_settles(cat_id: str, title: str, tries: int = 6) -> bool:
+    """Read a category back until it says what was just written to it.
+
+    World Anvil answers a write before the change is on every read: refreshing
+    the local copy the instant a PATCH returned brought back the old title, and
+    the picker went on offering a category by a name it no longer had. So the
+    write is confirmed by reading it, the way a pushed field is.
+    """
+    import requests
+    import wa_categories
+
+    headers, _, base = wa_categories._wire()
+    for attempt in range(tries):
+        time.sleep(0.5 if attempt else 0.2)
+        answer = requests.get(f"{base}/category",
+                              params={"id": cat_id, "granularity": 2},
+                              headers=headers, timeout=25)
+        if answer.ok and (answer.json().get("title") or "") == title:
+            return True
+    return False
+
+
+def _under(path: str, other: str) -> bool:
+    """Whether `other` is `path` itself or something filed inside it."""
+    return other == path or other.startswith(path + " / ")
+
+
+def _files_naming(path: str) -> list[tuple[str, str]]:
+    """-> [(slug, the category its frontmatter names)] for a path and its children.
+
+    A category's path is how frontmatter names it, so moving or renaming one
+    leaves every file below it naming somewhere that no longer exists.
+    """
+    out = []
+    for entity in entities.listing():
+        if entity.category and _under(path, entity.category):
+            out.append((entity.slug, entity.category))
+    return out
+
+
+def category_plan(path: str, title: str = "", parent: str | None = None) -> dict:
+    """What renaming or moving a category would do. Changes nothing.
+
+    -> the path it would have, and every file that would be rewritten to match.
+    """
+    known = _category_by_path()
+    if path not in known:
+        raise PublishError(f"World Anvil has no category at {path!r}")
+    title = (title or known[path]["title"]).strip()
+    if not title:
+        raise PublishError("a category needs a title")
+    if " / " in title:
+        raise PublishError(
+            "a title cannot hold ' / ': that is what separates a path. Give the "
+            "parent separately.")
+
+    if parent is None:
+        above = path.rsplit(" / ", 1)[0] if " / " in path else ""
+    else:
+        above = parent.strip()
+    if above and above not in known:
+        raise PublishError(f"World Anvil has no category at {above!r}")
+    if above and _under(path, above):
+        raise PublishError(f"{above!r} sits inside {path!r}, so it cannot also hold it")
+
+    becomes = f"{above} / {title}" if above else title
+    rewrites = [
+        {"slug": slug, "was": was, "becomes": becomes + was[len(path):]}
+        for slug, was in _files_naming(path)
+    ]
+    return {
+        "path": path,
+        "id": known[path]["id"],
+        "becomes": becomes,
+        "moves": becomes != path,
+        "rewrites": rewrites,
+        # Every category filed under this one moves with it, and each of those
+        # is a path some file may name.
+        "descendants": sorted(p for p in known if p != path and _under(path, p)),
+    }
+
+
+def create_category(title: str, parent: str = "") -> dict:
+    """Make a category on World Anvil. -> the category, as the picker sees it.
+
+    It arrives private, the way a created article does: something appearing on
+    a live world should be the author's doing rather than a side effect.
+    """
+    import requests
+    import wa_categories
+
+    title = title.strip()
+    if not title:
+        raise PublishError("a category needs a title")
+    if " / " in title:
+        raise PublishError(
+            "a title cannot hold ' / ': that is what separates a path. Give the "
+            "parent separately.")
+
+    known = _category_by_path()
+    parent = parent.strip()
+    if parent and parent not in known:
+        raise PublishError(f"World Anvil has no category at {parent!r}")
+    wanted = f"{parent} / {title}" if parent else title
+    if wanted in known:
+        raise PublishError(f"{wanted!r} already exists")
+
+    payload: dict = {"title": title, "world": {"id": WORLD}}
+    if parent:
+        payload["parent"] = {"id": known[parent]["id"]}
+
+    _, write_headers, base = wa_categories._wire()
+    answer = requests.put(f"{base}/category", json=payload,
+                          headers=write_headers, timeout=30)
+    if answer.status_code == 422:
+        raise PublishError(f"World Anvil rejected it: {answer.text[:300]}")
+    if not answer.ok:
+        raise PublishError(f"{answer.status_code} from World Anvil")
+    made = answer.json()
+    if not made.get("id"):
+        raise PublishError("created, but no category id came back")
+
+    settled = _category_settles(made["id"], title)
+    wa_categories.refetch_categories()
+    return {"id": made["id"], "title": title, "path": wanted,
+            "state": made.get("state"), "url": made.get("url"),
+            "verified": settled}
+
+
+def rename_category(path: str, title: str = "", parent: str | None = None,
+                    commit: bool = True) -> dict:
+    """Rename or move a category, and rewrite every file that names it.
+
+    The path is how frontmatter names a category, so the two have to move
+    together: renaming on the site alone leaves every article below it filed
+    somewhere that no longer exists, and the next push has nowhere to send them.
+    """
+    import requests
+    import wa_categories
+
+    plan = category_plan(path, title, parent)
+    if not plan["moves"]:
+        return {**plan, "renamed": False, "rewritten": [], "commit": None}
+
+    payload: dict = {"title": plan["becomes"].rsplit(" / ", 1)[-1]}
+    if parent is not None:
+        above = parent.strip()
+        payload["parent"] = ({"id": _category_by_path()[above]["id"]} if above
+                             else None)
+
+    _, write_headers, base = wa_categories._wire()
+    answer = requests.patch(f"{base}/category", params={"id": plan["id"]},
+                            json=payload, headers=write_headers, timeout=30)
+    if answer.status_code == 422:
+        raise PublishError(f"World Anvil rejected it: {answer.text[:300]}")
+    if not answer.ok:
+        raise PublishError(f"{answer.status_code} from World Anvil")
+
+    # Read it back before refreshing, or the refresh brings back the old title.
+    settled = _category_settles(plan["id"], payload["title"])
+    wa_categories.refetch_categories()
+
+    rewritten = []
+    for row in plan["rewrites"]:
+        entities.set_frontmatter(row["slug"], {"wa_category": row["becomes"]})
+        rewritten.append(row["slug"])
+
+    done = None
+    if commit and rewritten:
+        folders = sorted({entities.find(slug).parent.relative_to(REPO)
+                          .as_posix() for slug in rewritten})
+        done = commit_paths(
+            REPO, folders,
+            f"File {len(rewritten)} article(s) under {plan['becomes']}",
+            f"{plan['path']} was renamed to {plan['becomes']} on World Anvil. "
+            "The path is how frontmatter names a category, so every file below "
+            "it says the new one.")
+    return {**plan, "renamed": True, "verified": settled,
+            "rewritten": rewritten, "commit": done}
+
+
 def _category_by_path() -> dict:
     return {c["path"]: c for c in entities.categories()}
 

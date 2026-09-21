@@ -1733,6 +1733,58 @@ def a_new_property_wires_itself() -> None:
     check("the corpus is as it was found", path.read_bytes() == before)
 
 
+def renaming_a_category_carries_its_articles() -> None:
+    """A path is how frontmatter names a category, so the two move together."""
+    print("\nrenaming a category")
+    from api import publish
+
+    check("a path holds itself and what is filed inside it",
+          publish._under("People", "People")
+          and publish._under("People", "People / Notable Persons")
+          and not publish._under("People", "Peoples")
+          and not publish._under("People / Notable Persons", "People"))
+
+    # Renaming the top of a tree has to rewrite every file below it, at every
+    # depth, and leave the rest of each path alone.
+    plan = publish.category_plan("People", "Folk")
+    becomes = {row["was"]: row["becomes"] for row in plan["rewrites"]}
+    check("renaming carries every file under it",
+          becomes.get("People") == "Folk"
+          and becomes.get("People / Notable Persons / Norland (People)")
+          == "Folk / Notable Persons / Norland (People)",
+          str(list(becomes.items())[:2]))
+    check("and says which categories move with it",
+          "People / Notable Persons" in plan["descendants"])
+
+    # Moving one is the same arithmetic with a different prefix.
+    moved = publish.category_plan("People / Notable Persons", "", "Locations")
+    check("moving one rewrites the same way",
+          moved["becomes"] == "Locations / Notable Persons"
+          and all(row["becomes"].startswith("Locations / Notable Persons")
+                  for row in moved["rewrites"]),
+          moved["becomes"])
+
+    for why, args in (
+        ("a category nobody has", ("Nowhere At All", "x", None)),
+        ("a title holding a path separator", ("People", "A / B", None)),
+        ("a parent inside itself", ("People", "", "People / Notable Persons")),
+    ):
+        try:
+            publish.category_plan(*args)
+            check(f"refuses {why}", False, "it was allowed")
+        except publish.PublishError:
+            check(f"refuses {why}", True)
+
+    # Planning is a read. Asserting a clean tree would be asserting something
+    # about whoever is using the editor at the time, so this asks whether
+    # planning added anything of its own.
+    was = entities.uncommitted()
+    publish.category_plan("People", "Folk")
+    publish.category_plan("People / Notable Persons", "", "Locations")
+    check("planning writes nothing", entities.uncommitted() == was,
+          ", ".join(sorted(entities.uncommitted() - was)))
+
+
 def a_refused_property_speaks_up() -> None:
     """A property World Anvil cannot take is named, never quietly dropped."""
     print("\na property that cannot be sent")
@@ -1903,6 +1955,7 @@ def main() -> int:
     publishing_commits_its_own_files()
     a_new_property_wires_itself()
     a_refused_property_speaks_up()
+    renaming_a_category_carries_its_articles()
     reading_back_holds()
     the_http_surface_answers()
     derived_copies_match()

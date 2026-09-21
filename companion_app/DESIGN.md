@@ -508,6 +508,29 @@ The five gaps this section previously listed are closed:
 
 `selftest.py` holds the invariants and runs without credentials or network.
 
+### Categories
+
+A category is made and moved through the same two calls an article uses, both
+confirmed against the live world:
+
+- `PUT /category` with `{title, world: {id}}`, and `parent: {id}` to nest it.
+  It arrives `private`, the way a created article does.
+- `PATCH /category?id=` with `{title}` to rename, `{parent: {id}}` to move it
+  inside another, `{parent: null}` to bring it back to the top.
+
+**A write is not immediately on every read.** Refreshing the local copy the
+instant a PATCH returned brought back the old title, and the picker went on
+offering a category by a name it no longer had. The category is read back until
+it says what was written before the refresh runs.
+
+**A path is how frontmatter names a category**, so renaming one has to rewrite
+every file below it in the same act — the category's own articles and those of
+every category filed inside it. Otherwise each is left naming somewhere that no
+longer exists, and the next push has nowhere to send it. The rename says how
+many files it will touch before it touches them, and commits them afterwards.
+
+Deleting a category is not offered. The tool issues no DELETE.
+
 ## 12. Still open
 
 - **Two entities hold their prose in one field.** `order-of-dawn` and
