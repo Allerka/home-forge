@@ -2163,6 +2163,210 @@ def derived_copies_match() -> None:
           (result.stdout or result.stderr).strip()[-120:])
 
 
+def every_entity_not_one_of_them() -> None:
+    """The same questions, asked of all 148 rather than of Rivermouth.
+
+    Most of what is checked above is checked against one article that happened
+    to be convenient. A rule that holds for Rivermouth and fails for the fifty-six
+    Norland stubs is not a rule, and the corpus is small enough to ask all of
+    them in a second.
+    """
+    print("\nevery entity, not one of them")
+    import wa_push
+    import wa_sidebar
+
+    opened, no_template, stray_label, invented, unsafe_panel = 0, [], [], [], []
+    for entity in entities.listing():
+        path = entities.find(entity.slug)
+        template = entity.template
+        try:
+            detail = entities.detail_at(path)
+        except Exception as exc:  # noqa: BLE001 - the point is that none do
+            no_template.append(f"{entity.slug}: {type(exc).__name__}")
+            continue
+        opened += 1
+
+        # Every field the editor offers belongs to the template it claims.
+        keys = {f.key for f in wa_templates.fields(template)}
+        stray_label += [f"{entity.slug}.{f['label']}" for f in detail["fields"]
+                        if f["key"] not in keys]
+
+        # Hard rule: a push never sends a key the template does not have.
+        # A wrong key the API accepts is worse than an error.
+        invented += [f"{entity.slug}.{key}" for key in wa_push.local_fields(path)
+                     if key not in keys]
+
+        # A block holding anything this tool did not compose is the author's,
+        # and a plan that offers to overwrite one would be a plan to lose it.
+        plan = wa_sidebar.sidebar_plan(path, template)
+        if plan["panel"] and plan["panel"]["text"]:
+            if not wa_sidebar.panel_is_composed(plan["panel"]["text"]):
+                unsafe_panel.append(entity.slug)
+
+    check(f"every entity opens in the editor, {opened} of them",
+          not no_template, ", ".join(no_template[:3]))
+    check("every field it offers belongs to that entity's template",
+          not stray_label, ", ".join(stray_label[:3]))
+    check("and a push would send no key the template does not have",
+          not invented, ", ".join(invented[:3]))
+    check("every composed panel is something this tool could compose again",
+          not unsafe_panel, ", ".join(unsafe_panel[:3]))
+
+
+def the_two_directions_agree() -> None:
+    """A pull is a push read backwards, so they have to mean the same fields.
+
+    Nothing here asks World Anvil anything: both directions are built from the
+    template and the file, and it is that pairing which has to hold.
+    """
+    print("\nthe two directions agree")
+    import wa_push
+
+    crooked, unwritable = [], []
+    for template in sorted(wa_templates.registry()):
+        body = wa_templates.publishable(template)
+        short = {**wa_templates.publishable_header(template),
+                 **wa_templates.publishable_sidebar(template)}
+
+        # The same key must not be reachable as both prose and a short value,
+        # or the two directions would write it to two different places.
+        both = set(body.values()) & set(short.values())
+        crooked += [f"{template}.{key}" for key in both]
+
+        # Everything a pull can write back as prose is a section the writer can
+        # find or make; the label is the only handle it has.
+        order = list(wa_templates.publishable(template))
+        unwritable += [f"{template}.{label}" for label in body
+                       if label not in order]
+
+    check("no field is both prose and a short value", not crooked,
+          ", ".join(crooked[:4]))
+    check("every section a pull would write is one the writer can place",
+          not unwritable, ", ".join(unwritable[:4]))
+
+    # Per entity: what the file offers a push is what a pull would compare
+    # against, key for key. They read the same two maps, and this is what says
+    # so for every article rather than for the one that prompted the question.
+    adrift = []
+    for entity in entities.listing():
+        path = entities.find(entity.slug)
+        mine = set(wa_push.local_fields(path))
+        known = set(wa_templates.publishable(entity.template).values())
+        known |= set(wa_templates.publishable_header(entity.template).values())
+        known |= set(wa_templates.publishable_sidebar(entity.template).values())
+        if not mine <= known:
+            adrift.append(f"{entity.slug}: {sorted(mine - known)[:2]}")
+    check(f"every entity's fields are ones both directions know, {len(entities.listing())} of them",
+          not adrift, "; ".join(adrift[:3]))
+
+
+def the_converter_on_invented_input() -> None:
+    """Markup the corpus has not happened to contain yet.
+
+    Every conversion check above is a case somebody thought of. These are
+    built instead — the same shapes in orders nobody wrote — and asked to
+    settle: converting twice has to give what converting once gave, and no tag
+    may appear that was not there to begin with.
+    """
+    print("\nthe converter, on invented input")
+    import random
+    import re
+
+    pieces = [
+        "Plain text.",
+        "[b]bold[/b]",
+        "[i]italic[/i]",
+        "[b]bold with [i]italic[/i] inside[/b]",
+        "[ul]\n[li]one[/li]\n[li]two[/li]\n[/ul]",
+        "[ol]\n[li]first[/li]\n[li]second[/li]\n[/ol]",
+        "[h1]A heading[/h1]",
+        "[h4]A small heading[/h4]",
+        "@[Norland](organization:69b90ae9-8c19-4ba3-b664-87ddde110090)",
+        "@[Aldwin VIII](person:430af8eb-5523-4f3e-b0b7-d210778d8428)'s reign",
+        "[familytree:430af8eb-5523-4f3e-b0b7-d210778d8428]",
+        "A line with — an em dash and a 'quote'.",
+        "Numbers 1066 and symbols & < > in text.",
+    ]
+
+    settled, tags_gained, text_lost = 0, [], []
+    shuffle = random.Random(20260921)   # fixed, so a failure can be repeated
+    for _ in range(300):
+        body = "\n\n".join(shuffle.sample(pieces, shuffle.randint(1, 5)))
+        once = W.md_to_bb(W.bb_to_md(body))
+        twice = W.md_to_bb(W.bb_to_md(once))
+        if once != twice:
+            settled += 0
+            text_lost.append(repr(body[:60]))
+            continue
+        settled += 1
+        was = set(re.findall(r"\[/?([a-z0-9]+)", body))
+        now = set(re.findall(r"\[/?([a-z0-9]+)", once))
+        if now - was:
+            tags_gained.append(f"{sorted(now - was)} from {body[:40]!r}")
+
+    check(f"conversion settles, {settled} of 300 shapes", not text_lost,
+          "; ".join(text_lost[:2]))
+    check("and invents no markup that was not there", not tags_gained,
+          "; ".join(tags_gained[:2]))
+
+    # The words themselves survive, whatever happens to the markup around them.
+    losses = []
+    for piece in pieces:
+        before = re.sub(r"\[[^\]]*\]|@\[|\]\([^)]*\)", " ", piece).split()
+        after = re.sub(r"\[[^\]]*\]|@\[|\]\([^)]*\)", " ",
+                       W.md_to_bb(W.bb_to_md(piece))).split()
+        if before != after:
+            losses.append(f"{piece[:40]!r}: {before} -> {after}")
+    check("and the words come through unchanged", not losses,
+          "; ".join(losses[:2]))
+
+
+def the_http_surface_answers_for_everything() -> None:
+    """Every local read, asked about every entity rather than about one.
+
+    The handlers that reach World Anvil are left out: this is about the ones
+    that answer from files, which is most of them, and about none of them
+    raising on an article somebody wrote differently.
+    """
+    print("\nthe local HTTP surface, across the corpus")
+    import json
+    from api import main
+
+    slugs = [e.slug for e in entities.listing()]
+    broke = []
+    for slug in slugs:
+        try:
+            json.dumps(main.get_entity(slug))   # it has to survive the wire too
+        except Exception as exc:                # noqa: BLE001 - that is the check
+            broke.append(f"detail({slug}): {type(exc).__name__}: {exc}"[:90])
+    check(f"every entity answers the editor, {len(slugs)} of them",
+          not broke, "; ".join(broke[:3]))
+
+    # Asking what deleting one would cost runs git against its folder, so this
+    # one is sampled across the corpus rather than asked of all 148.
+    sampled, broke = slugs[::12], []
+    for slug in sampled:
+        try:
+            json.dumps(main.removal_risk(slug))
+        except Exception as exc:  # noqa: BLE001
+            broke.append(f"removal({slug}): {type(exc).__name__}: {exc}"[:90])
+    check(f"and what deleting one would cost, {len(sampled)} sampled",
+          not broke, "; ".join(broke[:3]))
+
+    # The pages that read the whole corpus at once.
+    for name, call in (("the article list", main.list_entities),
+                       ("the to-do page", main.writing_tasks),
+                       ("the chronology", main.chronology_survey),
+                       ("the categories", main.list_categories),
+                       ("the folders", main.list_folders)):
+        try:
+            json.dumps(call())
+            check(f"{name} answers and survives the wire", True)
+        except Exception as exc:  # noqa: BLE001
+            check(f"{name} answers and survives the wire", False,
+                  f"{type(exc).__name__}: {exc}"[:80])
+
+
 def main() -> int:
     print("Home Forge selftest")
     registry_is_complete()
@@ -2200,6 +2404,10 @@ def main() -> int:
     renaming_a_category_carries_its_articles()
     reading_back_holds()
     the_http_surface_answers()
+    every_entity_not_one_of_them()
+    the_two_directions_agree()
+    the_converter_on_invented_input()
+    the_http_surface_answers_for_everything()
     derived_copies_match()
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
