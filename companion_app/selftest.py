@@ -947,9 +947,23 @@ def the_icon_sets_are_vendored() -> None:
     check("the icon is a frontmatter key a person can set",
           "wa_icon" in entities.EDITABLE_FRONTMATTER
           and "wa_icon" in entities.FRONTMATTER_KEYS)
-    front = entities.detail("rivermouth")["frontmatter"]
-    check("and Rivermouth's is recorded", front.get("wa_icon") == "fa-building-columns",
-          str(front.get("wa_icon")))
+    # Which icon an article carries is the author's choice and changes freely,
+    # so what is checked is that every icon the corpus holds is one the picker
+    # can draw — a name outside the sets shows as a blank square here.
+    known = {i["cls"] for i in json.loads(
+        (icons / "icons.json").read_text(encoding="utf-8"))}
+    bare = {cls.split()[-1] for cls in known}
+    worn = {}
+    for entity in entities.listing():
+        value = (entities._frontmatter(
+            entities.find(entity.slug).read_text(encoding="utf-8")
+        ).get("wa_icon") or "").strip()
+        if value:
+            worn[entity.slug] = value
+    unknown = [f"{slug}: {value}" for slug, value in worn.items()
+               if value not in known and value.split()[-1] not in bare]
+    check(f"every icon the corpus wears is one the picker has, {len(worn)} of them",
+          not unknown, ", ".join(sorted(unknown)[:4]))
 
 
 def article_images_resolve() -> None:
@@ -1676,6 +1690,21 @@ def the_http_surface_answers() -> None:
           f"{len(every['slugs'])} of {len(tracked)}")
     check("and names each one, so progress can say which is in hand",
           set(every["titles"]) == set(every["slugs"]))
+
+    # An entity with no article yet has nothing for a push to send, and used to
+    # be left out of this page entirely — a new article could sit unpublished
+    # while the page that publishes everything said nothing about it.
+    here_only = {e.slug for e in entities.listing() if not e.wa_id}
+    check("entities with no article are reported rather than skipped",
+          {u["slug"] for u in every["uncreated"]} == here_only,
+          ", ".join(sorted(here_only)))
+    check("and they are kept apart from what a push would send",
+          not (here_only & set(every["slugs"])))
+    from api import main as http_layer
+    check("creating them has a route of its own",
+          ("/api/publish/create", "POST") in
+          {(r.path, verb) for r in http_layer.app.routes
+           for verb in getattr(r, "methods", ())})
     drifted = publish_module.candidates(only_changed=True)
     # Tracked and drifted. An entity nobody has created on World Anvil yet
     # reads as drifted, having no manifest row, and there is nothing to check

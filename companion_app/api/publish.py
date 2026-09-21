@@ -1218,7 +1218,8 @@ def candidates(only_changed: bool = True) -> dict:
     before the first request goes out, and count them off as they arrive. A
     check is one request per article and ran as a single silent wait.
     """
-    tracked = [e for e in entities.listing() if e.wa_id]
+    rows = entities.listing()
+    tracked = [e for e in rows if e.wa_id]
     changed_locally = entities.dirty()
     wanted = ([e for e in tracked if changed_locally.get(e.slug)]
               if only_changed else tracked)
@@ -1228,6 +1229,12 @@ def candidates(only_changed: bool = True) -> dict:
         "tracked": len(tracked),
         "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
         "scope": "changed" if only_changed else "everything",
+        # Entities that exist only here. A push has nothing to send for one —
+        # there is no article yet — and leaving them out of the count entirely
+        # meant a new article could sit unpublished without the page that
+        # publishes everything ever mentioning it.
+        "uncreated": [{"slug": e.slug, "title": e.title, "template": e.template}
+                      for e in rows if not e.wa_id],
     }
 
 
@@ -1283,6 +1290,7 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
         time.sleep(module.THROTTLE)
 
     return {
+        "uncreated": candidates(only_changed)["uncreated"] if slugs is None else [],
         "scope": "named" if slugs is not None else
                  ("changed" if only_changed else "everything"),
         # What was actually read, which is fewer than were wanted when the
@@ -1293,6 +1301,28 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
         "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
         "unreadable": unreadable,
     }
+
+
+def create_all(slugs: list[str]) -> dict:
+    """Create these entities on World Anvil, one at a time, as private drafts.
+
+    Creating is its own act and stays one: nothing here is implied by a push,
+    and each article arrives private, off the live world until its author
+    publishes it there.
+    """
+    module = _push_module()
+    made, failed = [], []
+    for slug in slugs:
+        try:
+            made.append(create(slug))
+        except PublishError as exc:
+            failed.append({"slug": slug, "reason": str(exc)})
+            if exc.kind == "offline":
+                break
+        except KeyError:
+            failed.append({"slug": slug, "reason": "no entity by that name"})
+        time.sleep(module.THROTTLE)
+    return {"created": made, "failed": failed}
 
 
 def push_all(slugs: list[str]) -> dict:
