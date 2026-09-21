@@ -185,6 +185,19 @@ mirror of a push and is checked before it is taken, the same way:
   against the site field by field, and a pull that landed in full commits the
   entity and its manifest row as `Pull <title>`.
 
+**Anything written to World Anvil is read back into what this tool holds.**
+Not a nicety: the cached article is what a check compares timestamps against,
+so a write that does not refresh it makes the tool's own edit indistinguishable
+from somebody editing on the site. Sending an icon did exactly that — the next
+check reported the site as newer and refused to push over it. The manifest row
+is the other half; an entity whose row is not updated goes on reading as
+changed with nothing to send.
+
+Every write path therefore ends in `_cache()` for the article, `record()` for
+the manifest, and `refetch_categories()` where a category moved. `selftest.py`
+reads `api/publish.py` and fails when a function that writes does not refresh,
+with an exemption list that has to give a reason.
+
 **Deletion is out of scope.** The tool never issues `DELETE`. Removing a local
 file un-tracks it and leaves the remote article alone.
 

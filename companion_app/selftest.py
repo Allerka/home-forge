@@ -942,6 +942,53 @@ def the_icon_sets_are_vendored() -> None:
           {i["set"] for i in wa_icons.build() if i["name"] == "github"}
           == {"Font Awesome Brands"})
 
+    # Sending an icon or a category is a PATCH, which moves the article's
+    # timestamp on World Anvil. The cached copy is what a check compares that
+    # against, so a write that does not refresh it makes our own edit look like
+    # somebody else's: the next check reported the site as newer and refused.
+    # Both paths read back through the cache. Checked with the network stood in
+    # for, so nothing is sent.
+    from api import publish as publishing
+
+    class _Site:
+        THROTTLE = 0
+
+        def __init__(self, cache):
+            self.CACHE = cache
+            self.sent = []
+
+        def patch(self, wa_id, payload):
+            self.sent.append(payload)
+            return {}
+
+        def fetch(self, wa_id):
+            return {"id": wa_id, "icon": "ra ra-probe",
+                    "updateDate": {"date": "later than it was"}}
+
+    import tempfile
+    for label, call, plan in (
+        ("an icon", publishing.push_icon, {
+            "tracked": True, "wa_id": "probe-id", "local": "ra ra-probe",
+            "live": "", "differs": True}),
+    ):
+        with tempfile.TemporaryDirectory() as scratch:
+            site = _Site(pathlib.Path(scratch))
+            was = (publishing.icon_status, publishing._push_module,
+                   publishing.record)
+            try:
+                publishing.icon_status = lambda _slug: dict(plan)
+                publishing._push_module = lambda: site
+                publishing.record = lambda _slug: None
+                result = call("rivermouth")
+            finally:
+                (publishing.icon_status, publishing._push_module,
+                 publishing.record) = was
+            written = pathlib.Path(scratch) / "probe-id.json"
+            check(f"sending {label} refreshes the copy a check compares against",
+                  written.is_file(), "the cache was not written")
+            check(f"and {label} is verified against what came back",
+                  result["verified"] and not result["differs"])
+
     # The icon is an ordinary string over the API, so the file holds it and a
     # push sends it, the same as the category.
     check("the icon is a frontmatter key a person can set",
@@ -1841,6 +1888,50 @@ def a_new_property_wires_itself() -> None:
     check("the corpus is as it was found", path.read_bytes() == before)
 
 
+def every_write_reads_itself_back() -> None:
+    """Anything sent to World Anvil is read back into what this tool holds.
+
+    The cached article is what a check compares timestamps against, so a write
+    that does not refresh it makes the tool's own edit look like somebody
+    editing on the site: sending an icon did that, and the next check reported
+    the site as newer and refused to push over it. The manifest is the other
+    half — an entity whose row is not updated goes on reading as changed.
+
+    Read off the source rather than run, because running means writing to the
+    live world. Crude, and it catches the thing it is for: a write path added
+    later that forgets.
+    """
+    print("\nevery write reads itself back")
+    import re
+
+    source = (HERE / "api" / "publish.py").read_text(encoding="utf-8")
+    bodies = {}
+    for match in re.finditer(r"\ndef ([a-z_]+)\(.*?(?=\ndef |\Z)",
+                             source, re.S):
+        bodies[match.group(1)] = match.group(0)
+
+    sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\(")
+    refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\(")
+
+    # Writes with nothing local to refresh, each for a stated reason.
+    excused = {
+        "update_history": "a chronology entry has no local copy but the "
+                          "markdown that owns it, which the author wrote",
+        "_category_settles": "reads only; the write it confirms belongs to "
+                             "its caller",
+    }
+
+    missing = [name for name, body in bodies.items()
+               if sends.search(body) and not refreshes.search(body)
+               and name not in excused]
+    check("every write to World Anvil refreshes what this tool holds",
+          not missing, ", ".join(sorted(missing)))
+
+    wrote = sorted(name for name, body in bodies.items() if sends.search(body))
+    check(f"and there are {len(wrote)} of them, each accounted for",
+          len(wrote) >= 6, ", ".join(wrote))
+
+
 def a_failed_call_is_said_in_words() -> None:
     """What World Anvil not answering looks like to whoever is reading."""
     print("\nwhen World Anvil does not answer")
@@ -2104,6 +2195,7 @@ def main() -> int:
     publishing_commits_its_own_files()
     a_new_property_wires_itself()
     a_refused_property_speaks_up()
+    every_write_reads_itself_back()
     a_failed_call_is_said_in_words()
     renaming_a_category_carries_its_articles()
     reading_back_holds()
