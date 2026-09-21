@@ -26,7 +26,10 @@ export type Field = {
 };
 
 export type Detail = {
-  entity: Omit<Entity, "dirty">;
+  // Neither mark belongs to one article: both are worked out for the whole
+  // corpus in a single pass, and this endpoint answers about one file. The
+  // list is what carries them, and the open article has a row in it.
+  entity: Omit<Entity, "dirty" | "uncommitted">;
   fields: Field[];
   sidebar: { label: string; value: string }[];
   frontmatter: Record<string, string>;

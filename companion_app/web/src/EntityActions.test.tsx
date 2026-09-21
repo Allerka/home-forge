@@ -26,7 +26,6 @@ const detail: Detail = {
     folder: "meridia/nations",
     category: "Locations / Nations",
     words: 4000,
-    uncommitted: false,
   },
   fields: [],
   sidebar: [],
