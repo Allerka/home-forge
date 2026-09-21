@@ -26,6 +26,34 @@ from api import entities  # noqa: E402
 FAILURES: list[str] = []
 
 
+def put_back(path: pathlib.Path, before: bytes, rebuild: bool = False) -> None:
+    """Return a file to what it held, and make sure it got there.
+
+    The write is not the only thing that can fail. A file something else on the
+    machine has open refuses both the read and the write, and on this repository
+    that something is usually the sync client. A restore that quietly did not
+    happen is how a probe row reached an article, so this reads back what it
+    wrote and tries again for as long as it is worth trying.
+
+    Whether it succeeded is not reported here. The tree is compared against its
+    own starting state at the end of the run, which catches a file left changed
+    however it came to be changed.
+    """
+    import time
+    for attempt in range(4):
+        try:
+            if path.read_bytes() == before:
+                return
+            path.write_bytes(before)
+            if path.read_bytes() == before:
+                if rebuild:
+                    entities.rebuild(path.parent)
+                return
+        except OSError:
+            pass                      # locked, most likely; worth another go
+        time.sleep(0.2 * (attempt + 1))
+
+
 def check(name: str, ok: bool, detail: str = "") -> None:
     print("  %-4s %s%s" % ("ok" if ok else "FAIL", name, f" — {detail}" if detail and not ok else ""))
     if not ok:
@@ -146,9 +174,7 @@ def saving_is_lossless() -> None:
                 if path.read_bytes() != before:
                     sidebar_fails.append(slug)
         finally:
-            if path.read_bytes() != before:
-                path.write_bytes(before)
-                entities.rebuild(path.parent)
+            put_back(path, before, rebuild=True)
 
     check(f"body fields, {checked_body} entities", not body_fails,
           ", ".join(body_fails[:5]))
@@ -172,7 +198,7 @@ def saving_is_lossless() -> None:
             if entities.detail(slug)["sidebar"] != probe:
                 lost.append(slug)
         finally:
-            path.write_bytes(before)
+            put_back(path, before)
     check(f"the first row on an entity with no block, {opened} entities",
           not lost, ", ".join(lost[:5]))
 
@@ -202,9 +228,7 @@ def saving_is_lossless() -> None:
         check("and putting it back leaves the file as it was",
               path.read_bytes() == before)
     finally:
-        if path.read_bytes() != before:
-            path.write_bytes(before)
-            entities.rebuild(path.parent)
+        put_back(path, before, rebuild=True)
 
     # A field the file never carried says nothing about the site's copy, so it
     # stays out of the comparison and a push leaves that field alone.
@@ -2367,8 +2391,237 @@ def the_http_surface_answers_for_everything() -> None:
                   f"{type(exc).__name__}: {exc}"[:80])
 
 
+def the_contract_reader_holds() -> None:
+    """The shape checker, proved against shapes it should and should not accept.
+
+    A checker that cannot fail is worse than no checker, because the section
+    below it goes green either way. So it is given a type with one of every
+    construct api.ts uses, a response that matches it, and then that same
+    response broken one way at a time.
+    """
+    print("\nthe contract reader")
+    import api_contract
+
+    source = """
+export type Row = {
+  slug: string;
+  words: number;
+  live: boolean;
+  wa_id: string | null;
+  state: "public" | "private";
+  tags: string[];
+  note?: string;
+  meta: Record<string, string>;
+  panel: { key: string; rows: string[] } | null;
+};
+
+export type Wrapped = {
+  row: Omit<Row, "meta">;
+  rows: Row[];
+};
+
+export function listRows() {
+  return json<Wrapped>(`/api/rows/${id}`);
+}
+
+export function saveRow() {
+  return json<Row & { saved: boolean }>("/api/rows", { method: "PUT" });
+}
+"""
+    types = api_contract.types_in(source)
+    bindings = api_contract.bindings_in(source)
+    check("a type of every construct in use parses", set(types) == {"Row", "Wrapped"},
+          str(sorted(types)))
+    check("a call site gives up its url and method",
+          [(b.url, b.method) for b in bindings]
+          == [("/api/rows/{}", "GET"), ("/api/rows", "PUT")],
+          str([(b.url, b.method) for b in bindings]))
+
+    good = {
+        "slug": "norland", "words": 12, "live": True, "wa_id": None,
+        "state": "public", "tags": ["a"], "meta": {"k": "v"},
+        "panel": {"key": "sidebar", "rows": []},
+    }
+    node = types["Row"]
+    check("a response that matches is passed",
+          not api_contract.mismatches(good, node, types),
+          str(api_contract.mismatches(good, node, types)[:2]))
+    check("an absent optional is not a problem", "note" not in good)
+    check("a field the editor does not read is not a problem",
+          not api_contract.mismatches({**good, "extra": [1, 2]}, node, types))
+    check("null where the type allows it is passed",
+          not api_contract.mismatches({**good, "panel": None}, node, types))
+
+    # One break at a time, each the kind of drift that has happened or could.
+    breaks = {
+        "a renamed key": {k: v for k, v in good.items() if k != "slug"},
+        "a string gone null": {**good, "slug": None},
+        "a number sent as a string": {**good, "words": "12"},
+        "a boolean sent as a number": {**good, "live": 1},
+        "a value outside the union": {**good, "state": "draft"},
+        "a list that is not one": {**good, "tags": "a"},
+        "a wrong type inside a list": {**good, "tags": [1]},
+        "a nested key missing": {**good, "panel": {"rows": []}},
+        "a record holding the wrong thing": {**good, "meta": {"k": 9}},
+        "an optional present and wrong": {**good, "note": 5},
+    }
+    missed = [name for name, value in breaks.items()
+              if not api_contract.mismatches(value, node, types)]
+    check(f"and {len(breaks)} kinds of drift are each caught", not missed,
+          "missed: " + ", ".join(missed))
+
+    # Omit really drops it, and an intersection really adds it.
+    wrapped = types["Wrapped"]
+    check("Omit drops the member it names",
+          not api_contract.mismatches(
+              {"row": {k: v for k, v in good.items() if k != "meta"}, "rows": []},
+              wrapped, types))
+    saved = [b for b in bindings if b.method == "PUT"][0]
+    check("an intersection wants both halves",
+          bool(api_contract.mismatches(good, saved.node, types))
+          and not api_contract.mismatches({**good, "saved": True}, saved.node, types))
+
+    # A construct it cannot read has to say so rather than pass by default.
+    for bad in ("Map<string, string>", "(a: string) => void", "typeof window"):
+        try:
+            api_contract.types_in(f"export type X = {bad};")
+            check(f"an unreadable type is refused: {bad}", False, "it was accepted")
+        except api_contract.ContractError:
+            check(f"an unreadable type is refused: {bad}", True)
+
+    # The comment blanking, which an apostrophe in prose used to break.
+    tricky = 'export type A = {\n  // the editor\'s own copy; not "the site"\n  a: string;\n};'
+    check("a comment with an apostrophe in it does not swallow the file",
+          set(api_contract.types_in(tricky)) == {"A"})
+
+
+def the_editor_and_the_backend_agree_on_shape() -> None:
+    """Every response checked against the type the editor declared for it.
+
+    The two halves of this tool agree on shape by hand, and nothing checked
+    that they still did. The frontend tests answer their own fetches, so they
+    pass whatever the backend sends; the backend tests assert a handler does
+    not raise, which a renamed key survives. A key that moved would empty a
+    panel with both suites green.
+
+    So the types are read out of `web/src/api.ts`, along with the URL each
+    request binds to a type at its call site, and the local handlers are made
+    to prove they still answer in that shape. Extra keys are not a failure —
+    the editor ignores what it does not read.
+    """
+    print("\nthe shapes the editor expects")
+    import api_contract
+    from api import main
+
+    source = HERE / "web" / "src" / "api.ts"
+    try:
+        types, bindings = api_contract.read(source)
+    except api_contract.ContractError as exc:
+        check("api.ts parses", False, str(exc)[:90])
+        return
+    check(f"api.ts parses, {len(types)} types across {len(bindings)} call sites",
+          bool(types) and bool(bindings))
+
+    unreadable = []
+    for name, node in types.items():
+        try:
+            list(api_contract.walk(node, types))
+        except api_contract.ContractError as exc:
+            unreadable.append(f"{name}: {exc}")
+    check("every type it declares resolves", not unreadable, "; ".join(unreadable[:2]))
+
+    slugs = [e.slug for e in entities.listing()]
+    names = sorted(wa_templates.registry())
+    # Every local read, with arguments spread across the corpus rather than
+    # asked about one comfortable article.
+    local: dict[str, tuple] = {
+        "/api/entities": (main.list_entities, [()]),
+        "/api/entities/{}": (main.get_entity, [(s,) for s in slugs]),
+        "/api/entities/{}/removal": (main.removal_risk, [(s,) for s in slugs[::12]]),
+        "/api/folders": (main.list_folders, [()]),
+        "/api/categories": (main.list_categories, [()]),
+        "/api/todo": (main.writing_tasks, [()]),
+        "/api/chronology": (main.chronology_survey, [()]),
+        "/api/search?q={}": (main.search_corpus,
+                             [("eastmarch",), ("basilisk",), ("qqqqzz",)]),
+        "/api/templates/{}/sidebar": (main.sidebar_choices, [(n,) for n in names]),
+        "/api/publish/candidates?onlyChanged={}": (main.publish_candidates,
+                                                   [(True,), (False,)]),
+    }
+    # These read the live article, so they belong to a run with credentials and
+    # a network rather than to this one. Naming them is what keeps a new
+    # endpoint from joining them silently.
+    remote = {
+        "/api/entities/{}/live",
+        "/api/entities/{}/publish",
+        "/api/entities/{}/pull",
+    }
+
+    checked_urls = set()
+    for url, (call, arguments) in local.items():
+        wanted = [b for b in bindings if b.url == url and b.method == "GET"]
+        if not wanted:
+            check(f"{url} is still asked for", False, "no call site in api.ts")
+            continue
+        checked_urls.add(url)
+        node = wanted[0].node
+        problems: list[str] = []
+        for args in arguments:
+            try:
+                answer = call(*args)
+            except Exception as exc:                      # noqa: BLE001
+                problems.append(f"{args}: {type(exc).__name__}: {exc}"[:80])
+                continue
+            for problem in api_contract.mismatches(answer, node, types):
+                label = f"{args[0]}: " if args else ""
+                problems.append(f"{label}{problem}")
+        count = len(arguments)
+        check(f"{url} answers as declared, {count} asked",
+              not problems, "; ".join(dict.fromkeys(problems))[:150])
+
+    # A GET the editor makes that nothing above covers, and that is not one of
+    # the three that reach World Anvil, is unchecked without anybody deciding
+    # it should be.
+    gets = {b.url for b in bindings if b.method == "GET"}
+    loose = sorted(gets - checked_urls - remote)
+    check("every read the editor makes is accounted for", not loose,
+          "unchecked: " + ", ".join(loose))
+
+
+def corpus_state() -> set[str]:
+    """Which corpus files git sees as changed, right now."""
+    import subprocess
+    done = subprocess.run(
+        ["git", "status", "--porcelain", "--", "meridia", "starverse"],
+        cwd=REPO, capture_output=True, text=True, check=False,
+    )
+    return {line[3:] for line in done.stdout.splitlines() if line.strip()}
+
+
+def the_corpus_is_as_it_was(before: set[str]) -> None:
+    """Nothing the suite wrote to a real article was left there.
+
+    Several checks can only be made against the corpus itself: writing the
+    first sidebar row has to happen on a file that has no block to put it in,
+    and 48 seeded stubs are the only such files there are. Each writes a probe
+    and puts the file back in a `finally`.
+
+    A `finally` is not enough. A run that dies between the two — a read that
+    fails because something else on the machine has the file open, a window
+    closed, a power cut — leaves the probe in an article, and the author finds
+    it later as a row they did not write. One did survive that way. So the
+    tree is compared against what it looked like before the suite started, and
+    anything the suite added is named here rather than found by hand.
+    """
+    print("\nthe corpus the suite ran against")
+    left = sorted(corpus_state() - before)
+    check("nothing the suite wrote was left behind", not left,
+          "left changed: " + ", ".join(left[:4]))
+
+
 def main() -> int:
     print("Home Forge selftest")
+    untouched = corpus_state()
     registry_is_complete()
     registry_is_consistent()
     converter_round_trips()
@@ -2408,7 +2661,10 @@ def main() -> int:
     the_two_directions_agree()
     the_converter_on_invented_input()
     the_http_surface_answers_for_everything()
+    the_contract_reader_holds()
+    the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()
+    the_corpus_is_as_it_was(untouched)
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
     return 1 if FAILURES else 0

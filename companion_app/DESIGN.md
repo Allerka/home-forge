@@ -778,3 +778,22 @@ this tool. Uploading stays a thing to do in the editor.
 - **Drop-down values are held to the editor's list**, from
   `schemas/_choices.json`. 11 of 19 captured, covering every template in use.
 - **Royal births** sit at significance 3 and the author has confirmed it.
+- **The editor and the backend are held to the same shapes.** Every route is
+  annotated `-> dict`, so FastAPI's own schema describes nothing and cannot be
+  generated from. The agreement is instead read out of `web/src/api.ts`, which
+  is where it already lives: `api_contract.py` parses the exported types and
+  the URL each `json<T>(…)` call site binds to a type, and `selftest.py` makes
+  the local handlers answer in that shape across the corpus rather than for one
+  article. Extra keys are not a failure, since the editor reads what it
+  declares; a missing member or a wrong type is. A read the editor makes that
+  is neither checked nor one of the three that reach World Anvil fails the run,
+  so a new endpoint cannot go unchecked without somebody deciding it should.
+  The first run of it found `Detail.entity` promising an `uncommitted` field
+  that endpoint never sends.
+- **The suite proves it has left the corpus alone.** Several checks can only be
+  made by writing to a real article — the first sidebar row has to go on a file
+  with no block to hold it, and the seeded stubs are the only such files. Each
+  restores in a `finally`, which is not enough on its own: a run that dies
+  between the write and the restore leaves a probe row in an article, and one
+  did. The tree is now compared against its own state from before the run, and
+  anything left changed is named.
