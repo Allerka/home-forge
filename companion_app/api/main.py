@@ -282,13 +282,17 @@ def save_sidebar(slug: str, body: SidebarRequest) -> dict:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
 
 
-@app.get("/api/entities/{slug}/images")
-def entity_images(slug: str) -> dict:
-    """The article's pictures. Reads World Anvil once per image, then caches."""
+@app.get("/api/entities/{slug}/live")
+def entity_live(slug: str) -> dict:
+    """What World Anvil holds about this article: its icon, its category, its
+    pictures. One reading answers all three, which is what opening an article
+    needs and all it needs."""
     try:
-        return publish.images(slug)
+        return publish.live_view(slug)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
 
 
 @app.get("/api/entities/{slug}/publish")
@@ -343,17 +347,6 @@ def pull_apply(slug: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-@app.get("/api/entities/{slug}/icon")
-def icon_status(slug: str) -> dict:
-    """The icon the file asks for against the one the article carries."""
-    try:
-        return publish.icon_status(slug)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-
-
 @app.post("/api/entities/{slug}/icon")
 def icon_push(slug: str) -> dict:
     """Send the icon the file names to World Anvil."""
@@ -363,17 +356,6 @@ def icon_push(slug: str) -> dict:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-
-
-@app.get("/api/entities/{slug}/category")
-def category_status(slug: str) -> dict:
-    """Where the file files this article, and where World Anvil has it."""
-    try:
-        return publish.category_status(slug)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
 
 
 @app.post("/api/entities/{slug}/category")

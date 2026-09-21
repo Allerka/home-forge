@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconChoice, IconStatus } from "./api";
-import { iconStatus, listIcons, pushIcon } from "./api";
+import { listIcons, pushIcon } from "./api";
 
 /**
  * The article's icon: a Font Awesome or RPG Awesome class name that World Anvil
@@ -14,35 +14,27 @@ import { iconStatus, listIcons, pushIcon } from "./api";
 export default function IconPicker({
   slug,
   value,
+  live,
+  onPushed,
   onChange,
 }: {
   slug: string;
   value: string;
+  /** What the article carries, read once when the article was opened. */
+  live: IconStatus | null;
+  /** Called after sending the icon, so the one reading is taken again. */
+  onPushed: (next: IconStatus) => void;
   onChange: (next: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [icons, setIcons] = useState<IconChoice[]>([]);
-  const [live, setLive] = useState<IconStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open && icons.length === 0) void listIcons().then(setIcons);
   }, [open, icons.length]);
-
-  // What the article actually carries, so a local change can be pushed and a
-  // difference is visible rather than assumed.
-  useEffect(() => {
-    let alive = true;
-    setLive(null);
-    iconStatus(slug)
-      .then((s) => alive && setLive(s))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [slug, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +66,7 @@ export default function IconPicker({
   async function send() {
     setBusy(true);
     try {
-      setLive(await pushIcon(slug));
+      onPushed(await pushIcon(slug));
     } finally {
       setBusy(false);
     }

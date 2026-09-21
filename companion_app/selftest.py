@@ -1618,6 +1618,36 @@ def the_http_surface_answers() -> None:
           set(drifted["slugs"]) == {s for s, moved in entities.dirty().items() if moved},
           ", ".join(sorted(drifted["slugs"])[:4]))
 
+    # Opening an article is one reading of it. The icon panel and the category
+    # panel each used to fetch the same article for themselves, and the images
+    # column a third — two requests per open, four in development, where
+    # effects run twice.
+    import wa_push
+    asked = {"n": 0}
+    was_fetch = wa_push.fetch
+    try:
+        wa_push.fetch = lambda wa_id: (asked.__setitem__("n", asked["n"] + 1),
+                                       was_fetch(wa_id))[1]
+        view = publish_module.live_view("rivermouth")
+    finally:
+        wa_push.fetch = was_fetch
+    check("opening an article reads it once", asked["n"] == 1, f"{asked['n']} reads")
+    check("and that one reading answers all three panels",
+          {"icon", "category", "images"} <= set(view)
+          and view["icon"]["tracked"] and "local" in view["category"],
+          ", ".join(sorted(view)))
+    from api import main as http
+    routes = {(r.path, verb) for r in http.app.routes
+              for verb in getattr(r, "methods", ())}
+    check("the routes it replaced are gone",
+          not {("/api/entities/{slug}/icon", "GET"),
+               ("/api/entities/{slug}/category", "GET"),
+               ("/api/entities/{slug}/images", "GET")} & routes
+          and ("/api/entities/{slug}/live", "GET") in routes)
+    check("and sending an icon or a category still has its own route",
+          {("/api/entities/{slug}/icon", "POST"),
+           ("/api/entities/{slug}/category", "POST")} <= routes)
+
     check("categories come with the values the other fields take",
           {"categories", "eras", "statuses"} <= set(main.list_categories()))
     check("folders come back", "folders" in main.list_folders())

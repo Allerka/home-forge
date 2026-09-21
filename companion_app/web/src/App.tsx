@@ -5,14 +5,14 @@ import PublishAll from "./PublishAll";
 import type { Detail, Entity } from "./api";
 import {
   ApiError,
-  entityImages,
   getEntity,
   listEntities,
+  liveView,
   previewField,
   reachable,
   saveEntity,
 } from "./api";
-import type { ArticleImage } from "./api";
+import type { ArticleImage, LiveView } from "./api";
 import { useRoute } from "./route";
 import { useStored } from "./prefs";
 import Publish from "./Publish";
@@ -402,7 +402,10 @@ export default function App() {
   // each says when it holds unsaved work. Without it, leaving an article took
   // an unsaved row with it and said nothing.
   const [panelDirty, setPanelDirty] = useState({ sidebar: false, frontmatter: false });
-  const [images, setImages] = useState<ArticleImage[]>([]);
+  // One reading of what World Anvil holds about the open article: its icon,
+  // where it is filed, the pictures it carries. Three panels show parts of it
+  // and used to ask for it separately.
+  const [live, setLive] = useState<LiveView | null>(null);
 
   // The address bar holds which screen is open. Back, forward, reload and a
   // pasted link all land where they say they will.
@@ -427,15 +430,22 @@ export default function App() {
   const back = () =>
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
+  const readLive = useCallback(() => {
+    if (!slug) return;
+    liveView(slug)
+      .then(setLive)
+      .catch(() => {});
+  }, [slug]);
+
   useEffect(() => {
     if (!slug) return;
-    let live = true;
-    setImages([]);
-    entityImages(slug)
-      .then((r) => live && setImages(r.images))
+    let wanted = true;
+    setLive(null);
+    liveView(slug)
+      .then((v) => wanted && setLive(v))
       .catch(() => {});
     return () => {
-      live = false;
+      wanted = false;
     };
   }, [slug]);
 
@@ -719,6 +729,8 @@ export default function App() {
                   <Frontmatter
                     key={detail.entity.slug}
                     detail={detail}
+                    live={live}
+                    onLive={readLive}
                     onSaved={absorb}
                     onDirty={(d) =>
                       setPanelDirty((was) =>
@@ -726,7 +738,9 @@ export default function App() {
                     }
                   />
                 </div>
-                {images.length > 0 && <ImageColumn images={images} />}
+                {(live?.images.length ?? 0) > 0 && (
+                  <ImageColumn images={live!.images} />
+                )}
               </div>
 
               <Sidebar

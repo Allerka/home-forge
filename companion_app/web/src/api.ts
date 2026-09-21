@@ -211,10 +211,27 @@ export type ArticleImage = {
   height: number | null;
 };
 
-export function entityImages(slug: string) {
-  return json<{ slug: string; images: ArticleImage[] }>(
-    `/api/entities/${slug}/images`,
-  );
+/**
+ * What World Anvil holds about one article, for the panels that show it.
+ *
+ * One request answers the icon, the category and the pictures. They used to
+ * ask separately, which was two identical reads of the same article per
+ * article opened — four in development, where effects run twice.
+ */
+export type LiveView = {
+  slug: string;
+  tracked: boolean;
+  reason?: string;
+  wa_id?: string;
+  url?: string;
+  state?: string;
+  icon: IconStatus;
+  category: CategoryStatus;
+  images: ArticleImage[];
+};
+
+export function liveView(slug: string) {
+  return json<LiveView>(`/api/entities/${slug}/live`);
 }
 
 export function publishStatus(slug: string) {
@@ -375,10 +392,6 @@ export type IconStatus = {
   verified?: boolean;
 };
 
-export function iconStatus(slug: string) {
-  return json<IconStatus>(`/api/entities/${slug}/icon`);
-}
-
 export function pushIcon(slug: string) {
   return json<IconStatus>(`/api/entities/${slug}/icon`, { method: "POST" });
 }
@@ -406,10 +419,6 @@ export type CategoryStatus = {
   moved?: boolean;
   verified?: boolean;
 };
-
-export function categoryStatus(slug: string) {
-  return json<CategoryStatus>(`/api/entities/${slug}/category`);
-}
 
 export function pushCategory(slug: string) {
   return json<CategoryStatus>(`/api/entities/${slug}/category`, { method: "POST" });

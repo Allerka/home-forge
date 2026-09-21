@@ -44,35 +44,46 @@ def _push_module():
     return wa_push
 
 
-# Opening an article asks three panels to describe it — its icon, where it is
-# filed, and the pictures it carries — and each of them read the same live
-# article separately, three identical requests a second apart. They share one
-# reading for as long as it takes to open a page.
-#
-# Only those three. A check, a push and a pull read for themselves every time:
-# what they compare against is the timestamp that says whether somebody has
-# edited on the site, and a reading from a moment ago is not evidence of that.
-LATELY = 15.0
-_lately_seen: dict[str, tuple[float, dict]] = {}
-
-
-def _lately(wa_id: str) -> dict:
-    """The live article, shared between the panels that open together."""
-    now = time.monotonic()
-    seen = _lately_seen.get(wa_id)
-    if seen is not None and now - seen[0] < LATELY:
-        return seen[1]
+def _fetch(wa_id: str) -> dict:
+    """Read the live article, with the failure said in words."""
     try:
-        live = _push_module().fetch(wa_id)
+        return _push_module().fetch(wa_id)
     except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
         raise PublishError(f"could not read the live article: {exc}") from exc
-    _lately_seen[wa_id] = (now, live)
-    return live
 
 
-def forget_lately() -> None:
-    """Drop the shared readings. Called where one has just been made stale."""
-    _lately_seen.clear()
+def live_view(slug: str) -> dict:
+    """What World Anvil holds about this article, for the panels that show it.
+
+    One reading answers all three: the icon, where it is filed, and the
+    pictures it carries. They used to ask separately — two identical requests
+    per article opened, four in development, where effects run twice — and
+    collapsing that behind a timer only traded the requests for a window in
+    which the answer was out of date. One call has neither.
+
+    A check, a push and a pull still read for themselves. What they compare
+    against is the timestamp saying whether somebody has edited on the site,
+    and nothing about this reading is evidence of that.
+    """
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        return {"slug": slug, "tracked": False,
+                "reason": "no wa_id; this entity is not on World Anvil yet",
+                "icon": icon_status(slug), "category": category_status(slug),
+                "images": []}
+
+    live = _fetch(entity.wa_id)
+    return {
+        "slug": slug,
+        "tracked": True,
+        "wa_id": entity.wa_id,
+        "url": live.get("url"),
+        "state": live.get("state"),
+        "icon": icon_status(slug, live),
+        "category": category_status(slug, live),
+        "images": images(slug, live)["images"],
+    }
 
 
 def status(slug: str) -> dict:
@@ -271,7 +282,6 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
         json.dumps(after, indent=2, ensure_ascii=False), encoding="utf-8")
     import wa_sidebar
     wa_sidebar.forget()
-    forget_lately()
 
     record(slug)
     # Only a push that landed in full is committed. A field that did not land
@@ -525,7 +535,6 @@ def pull(slug: str, commit: bool = True) -> dict:
 
     import wa_sidebar
     wa_sidebar.forget()
-    forget_lately()
     record(slug)
     pulled = sorted(item["key"] for item in coming)
     return {**plan, "pulled": pulled, "failed": failed, "kept": kept,
@@ -537,7 +546,6 @@ def _cache(module, wa_id: str) -> dict:
     live = module.fetch(wa_id)
     (module.CACHE / f"{wa_id}.json").write_text(
         json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
-    forget_lately()
     return live
 
 
@@ -550,7 +558,7 @@ def commit_for_pull(slug: str, pulled: list[str]) -> dict:
     return commit_paths(REPO, [folder, MANIFEST], f"Pull {title}", body)
 
 
-def images(slug: str) -> dict:
+def images(slug: str, live_article: dict | None = None) -> dict:
     """The pictures this article carries, with a url a browser can load.
 
     Which image each field holds is read from the live article where there are
@@ -569,10 +577,12 @@ def images(slug: str) -> dict:
     if not entity.wa_id:
         return {"slug": slug, "images": []}
 
-    try:
-        article = _lately(entity.wa_id)
-    except PublishError:
-        article = None
+    article = live_article
+    if article is None:
+        try:
+            article = _fetch(entity.wa_id)
+        except PublishError:
+            article = None
     found = wa_images.referenced(entity.wa_id, entity.template, article)
     fetch = None
     try:
@@ -760,7 +770,7 @@ def _metadata_plan(path, live: dict) -> list[dict]:
     return out
 
 
-def icon_status(slug: str) -> dict:
+def icon_status(slug: str, live_article: dict | None = None) -> dict:
     """The icon the file asks for, and the one the article carries.
 
     World Anvil keeps it as a class name — `fa-solid fa-city`, `ra ra-castle-
@@ -776,7 +786,9 @@ def icon_status(slug: str) -> dict:
     except SystemExit:
         return {"slug": slug, "tracked": False, "local": local,
                 "reason": "no wa_id; this entity is not on World Anvil yet"}
-    live = (_lately(wa_id).get("icon") or "").strip()
+    if live_article is None:
+        live_article = _fetch(wa_id)
+    live = (live_article.get("icon") or "").strip()
 
     return {"slug": slug, "tracked": True, "wa_id": wa_id, "local": local,
             "live": live, "differs": local != live}
@@ -802,7 +814,7 @@ def push_icon(slug: str) -> dict:
             "moved": True, "verified": after == plan["local"]}
 
 
-def category_status(slug: str) -> dict:
+def category_status(slug: str, live_article: dict | None = None) -> dict:
     """Where the file says the article is filed, and where it actually is."""
     push_module = _push_module()
     path = entities.find(slug)
@@ -814,7 +826,9 @@ def category_status(slug: str) -> dict:
         return {"slug": slug, "tracked": False, "local": local,
                 "reason": "no wa_id; this entity is not on World Anvil yet"}
 
-    live_raw = _lately(wa_id).get("category")
+    if live_article is None:
+        live_article = _fetch(wa_id)
+    live_raw = live_article.get("category")
 
     live_id = live_raw.get("id") if isinstance(live_raw, dict) else None
     known = {c["id"]: c for c in entities.categories()}

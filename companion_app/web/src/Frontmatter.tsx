@@ -1,12 +1,6 @@
 import { useEffect, useState } from "react";
-import type { CategoryStatus, Detail } from "./api";
-import {
-  categoryStatus,
-  listCategories,
-  pushCategory,
-  readable,
-  saveFrontmatter,
-} from "./api";
+import type { Detail, LiveView } from "./api";
+import { listCategories, pushCategory, readable, saveFrontmatter } from "./api";
 import IconPicker from "./IconPicker";
 
 type Options = {
@@ -22,10 +16,16 @@ type Options = {
  */
 export default function Frontmatter({
   detail,
+  live,
+  onLive,
   onSaved,
   onDirty,
 }: {
   detail: Detail;
+  /** What World Anvil holds about this article, read once when it opened. */
+  live: LiveView | null;
+  /** Called when a push here has made that reading out of date. */
+  onLive: () => void;
   onSaved: (next: Detail) => void;
   onDirty?: (dirty: boolean) => void;
 }) {
@@ -34,33 +34,19 @@ export default function Frontmatter({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [askedForNations, setAskedForNations] = useState(false);
-  const [filing, setFiling] = useState<CategoryStatus | null>(null);
   const [moving, setMoving] = useState(false);
+  const filing = live?.category ?? null;
 
   useEffect(() => {
     listCategories().then(setOptions).catch((e) => setError(readable(e)));
   }, []);
 
-  // Where World Anvil actually has the article. Re-read after a save, since
-  // saving is what changes the value this compares against.
-  const savedCategory = detail.frontmatter.wa_category ?? "";
-  useEffect(() => {
-    setFiling(null);
-    if (!detail.entity.wa_id) return;
-    let live = true;
-    categoryStatus(detail.entity.slug)
-      .then((s) => live && setFiling(s))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [detail.entity.slug, detail.entity.wa_id, savedCategory]);
-
   async function move() {
     setMoving(true);
     setError(null);
     try {
-      setFiling(await pushCategory(detail.entity.slug));
+      await pushCategory(detail.entity.slug);
+      onLive();
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -89,6 +75,9 @@ export default function Frontmatter({
     try {
       onSaved(await saveFrontmatter(detail.entity.slug, draft));
       setDraft(null);
+      // What the icon and the category panels compare against is the file, so
+      // saving the file is one of the things that makes the reading stale.
+      onLive();
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -208,6 +197,8 @@ export default function Frontmatter({
           <IconPicker
             slug={detail.entity.slug}
             value={current.wa_icon ?? ""}
+            live={live?.icon ?? null}
+            onPushed={onLive}
             onChange={(next) => edit("wa_icon", next)}
           />
         </div>
