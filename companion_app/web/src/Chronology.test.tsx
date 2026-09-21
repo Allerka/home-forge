@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import Chronology from "./Chronology";
+import type { ChronologyEntry } from "./api";
+
+/**
+ * The timeline, read out of the markdown that owns it.
+ *
+ * The division is the point: dates and prose belong to
+ * World_Chronology.md and are not editable here, while the title an
+ * entry carries on the timeline and how significant it is belong to the editor.
+ *
+ * An untitled entry is the one that must not go out. Its title is cut from the
+ * first sentence for display, and pushing that would put a sentence fragment on
+ * the site as the name of an event.
+ */
+
+function entry(over: Partial<ChronologyEntry> = {}): ChronologyEntry {
+  return {
+    key: "0492-197",
+    year: 492,
+    month: "Octavo",
+    day_start: 23,
+    day_end: null,
+    day_of_year: 219,
+    heading: "23 Octavo, CE 492",
+    body: "The Joining.",
+    words: 40,
+    title: "The Joining",
+    titled: true,
+    significance: 1,
+    wa_id: "t-1",
+    ...over,
+  };
+}
+
+function serving(entries: ChronologyEntry[], results: Record<string, unknown> = {}) {
+  const sent: { url: string; method: string; body: unknown }[] = [];
+  const fetcher = vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    if (method !== "GET") {
+      sent.push({
+        url,
+        method,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+    }
+    const answer = (payload: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    if (method === "GET") {
+      return answer({
+        counts: {
+          entries: entries.length,
+          live: entries.filter((e) => e.wa_id).length,
+          unpushed: entries.filter((e) => !e.wa_id).length,
+          years: "CE 1 – CE 1016",
+        },
+        source: "meridia/_world/World_Chronology.md",
+        entries,
+      });
+    }
+    const patch = init?.body ? JSON.parse(String(init.body)) : {};
+    return answer({ ...entries[0], ...patch, verified: true, failed: [], ...results });
+  });
+  return { fetcher, sent };
+}
+
+async function mounted(entries: ChronologyEntry[], results: Record<string, unknown> = {}) {
+  const served = serving(entries, results);
+  vi.stubGlobal("fetch", served.fetcher);
+  render(<Chronology onClose={() => {}} />);
+  await waitFor(() => expect(screen.queryByText(/Reading the chronology/)).toBeNull());
+  return served;
+}
+
+beforeEach(() => vi.stubGlobal("confirm", () => true));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("what the page says about the file", () => {
+  test("names the file that owns the dates", async () => {
+    await mounted([entry()]);
+    expect(
+      screen.getByText("meridia/_world/World_Chronology.md"),
+    ).toBeDefined();
+    expect(screen.getByText(/authoritative for them/)).toBeDefined();
+  });
+
+  test("counts what is not on the site, and only when there is some", async () => {
+    await mounted([entry(), entry({ key: "b", wa_id: null, heading: "1 Tertio, CE 500" })]);
+    expect(screen.getByText(/1 not pushed/)).toBeDefined();
+    cleanup();
+    await mounted([entry()]);
+    expect(screen.queryByText(/not pushed/)).toBeNull();
+  });
+
+  test("the heading is shown as the file writes it", async () => {
+    await mounted([entry()]);
+    expect(screen.getByText("23 Octavo, CE 492")).toBeDefined();
+  });
+});
+
+describe("filtering", () => {
+  const rows = [
+    entry(),
+    entry({ key: "b", heading: "1 Tertio, CE 500", title: "Second", wa_id: null }),
+    entry({
+      key: "c", heading: "3 Nono, CE 685", title: "raids deny the coming winter",
+      titled: false, wa_id: "t-3",
+    }),
+  ];
+
+  test("everything, by default", async () => {
+    await mounted(rows);
+    expect(screen.getByText("The Joining")).toBeDefined();
+    expect(screen.getByText("Second")).toBeDefined();
+  });
+
+  test("only what is not on the site", async () => {
+    await mounted(rows);
+    await userEvent.click(screen.getByRole("button", { name: "unpushed" }));
+    expect(screen.getByText("Second")).toBeDefined();
+    expect(screen.queryByText("The Joining")).toBeNull();
+  });
+
+  test("only what has no title of its own", async () => {
+    await mounted(rows);
+    await userEvent.click(screen.getByRole("button", { name: "untitled" }));
+    expect(screen.getByText("raids deny the coming winter")).toBeDefined();
+    expect(screen.queryByText("The Joining")).toBeNull();
+  });
+
+  test("a filter matching nothing says so", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "untitled" }));
+    expect(screen.getByText("Nothing matches that filter.")).toBeDefined();
+  });
+});
+
+describe("an entry with no title of its own", () => {
+  const untitled = entry({
+    titled: false, wa_id: null, title: "the storehouse is found",
+  });
+
+  test("is marked, and says why", async () => {
+    await mounted([untitled]);
+    expect(screen.getByText(/No title yet/)).toBeDefined();
+    expect(screen.getByText(/will not be pushed until you set one/)).toBeDefined();
+  });
+
+  test("cannot be pushed", async () => {
+    await mounted([untitled]);
+    expect(screen.getByRole("button", { name: "Push entry" }))
+      .toHaveProperty("disabled", true);
+  });
+
+  test("and a titled one can", async () => {
+    await mounted([entry({ wa_id: null })]);
+    expect(screen.getByRole("button", { name: "Push entry" }))
+      .toHaveProperty("disabled", false);
+  });
+});
+
+describe("editing what belongs to the timeline", () => {
+  test("a title is edited in place and saved", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "The Joining" }));
+    await userEvent.clear(screen.getByRole("textbox"));
+    await userEvent.type(screen.getByRole("textbox"), "The Joining of Wei{Enter}");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PATCH");
+    expect(sent[0].body).toEqual({ title: "The Joining of Wei" });
+  });
+
+  test("escape leaves it as it was, and sends nothing", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "The Joining" }));
+    await userEvent.type(screen.getByRole("textbox"), " and more{Escape}");
+    expect(sent).toEqual([]);
+    expect(screen.getByRole("button", { name: "The Joining" })).toBeDefined();
+  });
+
+  test("significance is sent as a number, not as its label", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.selectOptions(screen.getByRole("combobox"), "0");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ significance: 0 });
+  });
+});
+
+describe("sending an entry", () => {
+  test("creating one asks first, and says it goes out private", async () => {
+    const asked = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", asked);
+    const { sent } = await mounted([entry({ wa_id: null })]);
+    await userEvent.click(screen.getByRole("button", { name: "Push entry" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("POST");
+    expect(String(asked.mock.calls[0][0])).toMatch(/private draft/);
+  });
+
+  test("answering no creates nothing", async () => {
+    vi.stubGlobal("confirm", () => false);
+    const { sent } = await mounted([entry({ wa_id: null })]);
+    await userEvent.click(screen.getByRole("button", { name: "Push entry" }));
+    expect(sent).toEqual([]);
+  });
+
+  test("an entry already on the site is updated rather than created", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "Update site" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PATCH");
+    expect(sent[0].url).toContain("/publish");
+  });
+
+  test("an update that did not land names the fields that failed", async () => {
+    await mounted([entry()], { verified: false, failed: ["title", "significance"] });
+    await userEvent.click(screen.getByRole("button", { name: "Update site" }));
+    // Which entry it was, as well as which fields: the list is long enough
+    // that a bare "did not land" names nothing.
+    await waitFor(() =>
+      expect(
+        screen.getByText("23 Octavo, CE 492: title, significance did not land."),
+      ).toBeDefined(),
+    );
+  });
+
+  test("an update that landed says so on the button itself", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "Update site" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sent" })).toBeDefined());
+  });
+});
+
+describe("when the chronology cannot be read", () => {
+  test("says so in words, with no empty table behind it", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    render(<Chronology onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByText("The editor cannot reach its backend.")).toBeDefined(),
+    );
+    expect(screen.queryByText(/Nothing matches that filter/)).toBeNull();
+  });
+});
