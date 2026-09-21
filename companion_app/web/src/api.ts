@@ -461,7 +461,14 @@ export function pushIcon(slug: string) {
   return json<IconStatus>(`/api/entities/${slug}/icon`, { method: "POST" });
 }
 
-export type IconChoice = { cls: string; name: string; set: string };
+export type IconChoice = {
+  cls: string;
+  name: string;
+  set: string;
+  /** Font Awesome gives many icons several names; this is the glyph behind
+      them, so the picker can say when two entries are one picture. */
+  glyph?: string;
+};
 
 let iconList: Promise<IconChoice[]> | null = null;
 
