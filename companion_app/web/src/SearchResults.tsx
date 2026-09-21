@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SearchHit } from "./api";
-import { searchCorpus } from "./api";
+import { readable, searchCorpus } from "./api";
 
 /**
  * Full text across the corpus, including the files that are not entities: the
@@ -30,7 +30,7 @@ export default function SearchResults({
     const timer = setTimeout(() => {
       searchCorpus(query)
         .then((r) => live && setHits(r.results))
-        .catch((e) => live && setError(String(e)))
+        .catch((e) => live && setError(readable(e)))
         .finally(() => live && setBusy(false));
     }, 250);
     return () => {

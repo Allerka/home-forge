@@ -151,9 +151,12 @@ export default function Frontmatter({
           </select>
         </label>
 
-        <label className="col-span-2">
+        {/* A div rather than a label: a label takes its first labelable
+            descendant, and when the move button appears it comes before the
+            select and takes the name with it. */}
+        <div className="col-span-2">
           <span className="mb-0.5 flex items-baseline gap-1 text-slate-500">
-            wa_category
+            <label htmlFor="wa_category">wa_category</label>
             {!detail.entity.wa_id ? (
               <span className="text-slate-400">· local only, not on World Anvil</span>
             ) : draft?.wa_category !== undefined ? (
@@ -178,6 +181,7 @@ export default function Frontmatter({
             ) : null}
           </span>
           <select
+            id="wa_category"
             value={current.wa_category ?? ""}
             onChange={(e) => edit("wa_category", e.target.value)}
             className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
@@ -203,7 +207,7 @@ export default function Frontmatter({
               onRefiled();
             }}
           />
-        </label>
+        </div>
 
         <div className="col-span-2 text-xs xl:col-span-1">
           <IconPicker
