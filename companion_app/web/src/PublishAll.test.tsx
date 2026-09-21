@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import PublishAll from "./PublishAll";
+
+/**
+ * The page that reads and sends many articles at once.
+ *
+ * All of this is batching: it asks for a few articles at a time so it can say
+ * where it has got to, merges what comes back, and stops early when World
+ * Anvil has gone quiet. None of that existed until today and none of it could
+ * be reached from the Python suite.
+ */
+
+/** A fetch that answers the two bulk endpoints from a script. */
+function serving(script: {
+  slugs: string[];
+  planned?: (batch: string[]) => unknown;
+  pushed?: (batch: string[]) => unknown;
+}) {
+  const asked: { url: string; body: unknown }[] = [];
+  const answer = (body: unknown) =>
+    Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+
+  const fetcher = vi.fn((url: string, init?: RequestInit) => {
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    asked.push({ url, body });
+
+    if (url.startsWith("/api/publish/candidates")) {
+      return answer({
+        slugs: script.slugs,
+        titles: Object.fromEntries(script.slugs.map((s) => [s, s.toUpperCase()])),
+        tracked: script.slugs.length,
+        changedLocally: script.slugs.length,
+        scope: "changed",
+        uncreated: [],
+      });
+    }
+    if (url === "/api/publish/plan") {
+      const batch = (body as { slugs: string[] }).slugs;
+      return answer(
+        script.planned?.(batch) ?? {
+          scope: "named",
+          considered: batch.length,
+          tracked: script.slugs.length,
+          changedLocally: script.slugs.length,
+          entries: batch.map((slug) => ({
+            slug,
+            title: slug.toUpperCase(),
+            template: "person",
+            pending: 1,
+            fields: ["history"],
+            links: [],
+            panel: false,
+            properties: [],
+            refused: [],
+            conflict: null,
+            blocked: [],
+          })),
+          unreadable: [],
+          uncreated: [],
+        },
+      );
+    }
+    if (url === "/api/publish/push") {
+      const batch = (body as { slugs: string[] }).slugs;
+      return answer(
+        script.pushed?.(batch) ?? {
+          pushed: batch.map((slug) => ({
+            slug, pushed: ["history"], failed: [], verified: true, commit: null,
+          })),
+          failed: [],
+          skipped: [],
+          verified: true,
+        },
+      );
+    }
+    return answer({});
+  });
+  return { fetcher, asked };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("confirm", () => true);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("reading many articles", () => {
+  test("asks for them a few at a time rather than all at once", async () => {
+    const { fetcher, asked } = serving({
+      slugs: ["a", "b", "c", "d", "e", "f", "g"],
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/7 of 7 tracked articles read/)).toBeDefined(),
+    );
+
+    const plans = asked.filter((a) => a.url === "/api/publish/plan");
+    expect(plans.length).toBe(2);
+    expect((plans[0].body as { slugs: string[] }).slugs).toHaveLength(4);
+    expect((plans[1].body as { slugs: string[] }).slugs).toHaveLength(3);
+  });
+
+  test("works out what to read before reading any of it", async () => {
+    const { fetcher, asked } = serving({ slugs: ["a", "b"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(asked.length).toBeGreaterThan(1));
+    expect(asked[0].url).toContain("/api/publish/candidates");
+  });
+
+  test("shows what it has found while it is still reading the rest", async () => {
+    let release: (() => void) | null = null;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { fetcher } = serving({ slugs: ["a", "b", "c", "d", "e"] });
+    const slow = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/publish/plan" &&
+          JSON.parse(String(init?.body)).slugs.includes("e")) {
+        await held;
+      }
+      return fetcher(url, init);
+    });
+    vi.stubGlobal("fetch", slow);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    // The first batch is on screen while the second is still out.
+    await waitFor(() => expect(screen.getByText("A")).toBeDefined());
+    expect(screen.queryByText("E")).toBeNull();
+    release!();
+    await waitFor(() => expect(screen.getByText("E")).toBeDefined());
+  });
+
+  test("stops reading when World Anvil stops answering", async () => {
+    const { fetcher, asked } = serving({
+      slugs: ["a", "b", "c", "d", "e", "f", "g", "h"],
+      planned: (batch) => ({
+        scope: "named", considered: 1, tracked: 8, changedLocally: 8,
+        entries: [], uncreated: [],
+        unreadable: [{
+          slug: batch[0], title: batch[0],
+          reason: "World Anvil could not be reached while reading the article.",
+        }],
+      }),
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    // Said twice on purpose: once as the run's own error, once in the list of
+    // what could not be read.
+    await waitFor(() =>
+      expect(screen.getAllByText(/could not be reached/).length).toBeGreaterThan(0),
+    );
+    // One batch tried, not all eight articles.
+    expect(asked.filter((a) => a.url === "/api/publish/plan").length).toBe(1);
+  });
+
+  test("says plainly when nothing needs sending", async () => {
+    const { fetcher } = serving({ slugs: [] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/nothing to send/)).toBeDefined(),
+    );
+  });
+});
+
+describe("sending many articles", () => {
+  async function checkedPage(script: Parameters<typeof serving>[0]) {
+    const served = serving(script);
+    vi.stubGlobal("fetch", served.fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Push \d+ article/ })).toBeDefined(),
+    );
+    return served;
+  }
+
+  test("sends them a couple at a time and counts them off", async () => {
+    const { asked } = await checkedPage({ slugs: ["a", "b", "c", "d", "e"] });
+    await userEvent.click(screen.getByRole("button", { name: /^Push 5 article/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/Pushed 5 articles/)).toBeDefined(),
+    );
+
+    const pushes = asked.filter((a) => a.url === "/api/publish/push");
+    expect(pushes.length).toBe(3);
+    expect((pushes[0].body as { slugs: string[] }).slugs).toEqual(["a", "b"]);
+  });
+
+  test("asks before sending anything", async () => {
+    const asked = vi.fn(() => false);
+    vi.stubGlobal("confirm", asked);
+    const served = await checkedPage({ slugs: ["a", "b"] });
+    await userEvent.click(screen.getByRole("button", { name: /^Push 2 article/ }));
+    expect(asked).toHaveBeenCalled();
+    expect(served.asked.some((a) => a.url === "/api/publish/push")).toBe(false);
+  });
+
+  test("a run that sends nothing is not called verified", async () => {
+    const { asked } = await checkedPage({
+      slugs: ["a", "b", "c", "d"],
+      pushed: (batch) => ({
+        pushed: [],
+        failed: batch.map((slug) => ({
+          slug, reason: "World Anvil could not be reached while sending.",
+        })),
+        skipped: [],
+        verified: true,     // the backend used to say this of an empty run
+      }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Push 4 article/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/Nothing was pushed/)).toBeDefined(),
+    );
+    expect(screen.queryByText(/all verified/)).toBeNull();
+    // And it stopped rather than failing every article in turn.
+    expect(asked.filter((a) => a.url === "/api/publish/push").length).toBe(1);
+  });
+
+  test("a partial failure is reported alongside what did land", async () => {
+    await checkedPage({
+      slugs: ["a", "b"],
+      pushed: (batch) => ({
+        pushed: [{
+          slug: batch[0], pushed: ["history"], failed: ["culture"],
+          verified: false, commit: null,
+        }],
+        failed: [],
+        skipped: [],
+        verified: false,
+      }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Push 2 article/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/culture/)).toBeDefined(),
+    );
+    expect(screen.queryByText(/all verified/)).toBeNull();
+  });
+});
+
+describe("articles that are not on World Anvil yet", () => {
+  test("are listed rather than left out", async () => {
+    const { fetcher } = serving({ slugs: ["a"] });
+    const withNew = vi.fn((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/publish/candidates")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          slugs: ["a"], titles: { a: "A" }, tracked: 1, changedLocally: 1,
+          scope: "changed",
+          uncreated: [{ slug: "gravelmaw", title: "Gravelmaw", template: "species" }],
+        }), { status: 200 }));
+      }
+      return fetcher(url, init);
+    });
+    vi.stubGlobal("fetch", withNew);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(screen.getByText("Gravelmaw")).toBeDefined());
+    expect(screen.getByText(/exists here and not on World Anvil/)).toBeDefined();
+    expect(
+      screen.getByRole("button", { name: /Create 1 as private draft/ }),
+    ).toBeDefined();
+  });
+
+  test("creating them is its own request, and asks first", async () => {
+    const calls: string[] = [];
+    const answering = vi.fn((url: string) => {
+      calls.push(url);
+      if (url.startsWith("/api/publish/candidates")) {
+        return Promise.resolve(new Response(JSON.stringify({
+          slugs: [], titles: {}, tracked: 0, changedLocally: 0, scope: "changed",
+          uncreated: [{ slug: "gravelmaw", title: "Gravelmaw", template: "species" }],
+        }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({
+        created: [{ slug: "gravelmaw", wa_id: "new-id", state: "private" }],
+        failed: [],
+      }), { status: 200 }));
+    });
+    const asked = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", asked);
+    vi.stubGlobal("fetch", answering);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(screen.getByText("Gravelmaw")).toBeDefined());
+    await userEvent.click(
+      screen.getByRole("button", { name: /Create 1 as private draft/ }),
+    );
+
+    await waitFor(() =>
+      expect(calls).toContain("/api/publish/create"),
+    );
+    expect(asked).toHaveBeenCalled();
+    expect(String(asked.mock.calls[0][0])).toMatch(/private draft/);
+  });
+});
