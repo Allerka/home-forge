@@ -525,6 +525,18 @@ def read(path: Path) -> tuple[dict[str, Any], list[Binding]]:
     return types_in(source), bindings_in(source)
 
 
+def members(node: Any, types: dict[str, Any]) -> tuple[Member, ...]:
+    """The properties of a type, or nothing if it is not an object.
+
+    Used to say how much of a type a run actually saw. Most of what the editor
+    declares is optional, so a response missing a member is not a failure — but
+    a member no response ever carries is a member nothing has proved, and a key
+    renamed on the backend looks exactly like one.
+    """
+    resolved = _resolve(node, types)
+    return resolved[1] if resolved[0] == "object" else ()
+
+
 def walk(node: Any, types: dict[str, Any]) -> Iterator[Any]:
     """Every node inside one, so a test can assert they all resolve."""
     yield node
