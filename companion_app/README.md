@@ -5,10 +5,13 @@ v2 API. `canon.md` on disk stays authoritative; the site is written from it.
 
 ## Running it
 
-Double-click `companion_app/start.bat`. It starts both servers, each in its own
-window, and opens the page. A server already listening is left alone, so running
-it twice is harmless — which is what makes it the way to bring the backend back
-after stopping it for a Python change.
+Double-click `companion_app/start.bat`. It starts whichever of the two servers
+is not already running, each in its own window, and opens the page if the editor
+was not already up. A server already listening is left alone, so running it
+twice is harmless — which is what makes it the way to bring the backend back
+after stopping it for a Python change, without collecting browser tabs.
+
+`start.bat /nobrowser` never opens one.
 
 Two processes, if starting them by hand from the repository root:
 

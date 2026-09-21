@@ -37,6 +37,15 @@ if not exist "%APP%web\node_modules" (
   exit /b 1
 )
 
+set "QUIET="
+if /i "%~1"=="/nobrowser" set "QUIET=1"
+if /i "%~1"=="-nobrowser" set "QUIET=1"
+if /i "%~1"=="--no-browser" set "QUIET=1"
+if /i "%~1"=="/?" goto :usage
+if /i "%~1"=="-h" goto :usage
+if /i "%~1"=="--help" goto :usage
+if not "%~1"=="" if not defined QUIET goto :usage
+
 set "API_UP="
 set "WEB_UP="
 netstat -ano | findstr LISTENING | findstr ":8766" >nul 2>&1 && set "API_UP=1"
@@ -56,11 +65,20 @@ if defined WEB_UP (
   start "Meridia editor   (5173)" /d "%REPO%" cmd /k "npm run dev --prefix companion_app/web"
 )
 
-rem Long enough for Vite to bind the port before the browser asks for it.
-rem Called by full path: a shell with Git's tools ahead on PATH finds a
-rem different timeout that does not take these arguments.
-"%SystemRoot%\System32\timeout.exe" /t 4 /nobreak >nul
-start "" "http://localhost:5173/"
+rem A tab is worth opening when the editor was not running, and a nuisance
+rem when it was: restarting the backend alone is the common reason to run this,
+rem and the page is already in front of you. /nobrowser says never.
+if defined QUIET (
+  echo   Leaving the browser alone, as asked.
+) else if defined WEB_UP (
+  echo   The editor was already up, so no new tab.
+) else (
+  rem Long enough for Vite to bind the port before the browser asks for it.
+  rem Called by full path: a shell with Git's tools ahead on PATH finds a
+  rem different timeout that does not take these arguments.
+  "%SystemRoot%\System32\timeout.exe" /t 4 /nobreak >nul
+  start "" "http://localhost:5173/"
+)
 
 echo.
 echo   Open at http://localhost:5173/
@@ -68,3 +86,16 @@ echo   Close either window, or press Ctrl+C in it, to stop that server.
 echo.
 "%SystemRoot%\System32\timeout.exe" /t 3 /nobreak >nul
 endlocal
+exit /b 0
+
+:usage
+echo.
+echo   start.bat [/nobrowser]
+echo.
+echo   Starts whichever of the two servers is not already running, each in
+echo   its own window, and opens the editor if it was not already up.
+echo.
+echo     /nobrowser   never open a tab, however the servers were found
+echo.
+endlocal
+exit /b 1
