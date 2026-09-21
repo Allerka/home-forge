@@ -910,6 +910,7 @@ def the_icon_sets_are_vendored() -> None:
 def article_images_resolve() -> None:
     """The pictures an article carries, without asking World Anvil for them."""
     print("\narticle images")
+    import json
     import wa_images
     from api import entities
 
@@ -928,6 +929,21 @@ def article_images_resolve() -> None:
     check("the default cover is not counted as a picture",
           not wa_images.referenced(stub.wa_id, stub.template),
           str(wa_images.referenced(stub.wa_id, stub.template)))
+
+    # The cached article is only written by a push or a pull, so a picture
+    # added in the editor since then is not in it. A copy in hand is read
+    # instead where there is one — which is the difference between the app
+    # showing a portrait and showing nothing where the site has one.
+    fresh = {**json.loads((HERE / "schemas" / "articles" / f"{elias.wa_id}.json")
+                          .read_text(encoding="utf-8")),
+             "portrait": {"id": 999999, "title": "Added on the site.png",
+                          "entityClass": "Image"}}
+    from_live = wa_images.referenced(elias.wa_id, elias.template, fresh)
+    check("a picture the cache has not heard of is still found",
+          [f["id"] for f in from_live] == [999999], str(from_live))
+    check("and the cached copy is what answers without one",
+          [f["id"] for f in wa_images.referenced(elias.wa_id, elias.template)]
+          != [999999])
 
     # Resolving reads the cache. Without a fetch it returns what it holds and
     # asks for nothing, which is what keeps the editor working with no key set.

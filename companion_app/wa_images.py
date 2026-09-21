@@ -53,14 +53,18 @@ def _article(wa_id: str) -> dict:
         return {}
 
 
-def referenced(wa_id: str, template: str) -> list[dict]:
+def referenced(wa_id: str, template: str, article: dict | None = None) -> list[dict]:
     """The image fields this article fills. -> [{key, label, id, title}]
 
     The template says which fields are images; the article says which of them
     hold one. Cover is not a template field — every article has one — so it is
     named here rather than looked up.
+
+    Pass `article` to read a copy already in hand. The cached one is written by
+    a push or a pull, so a picture added in the editor since then is not in it,
+    and the app showed nothing where the site showed a portrait.
     """
-    article = _article(wa_id)
+    article = _article(wa_id) if article is None else article
     if not article:
         return []
     labels = {f.key: f.label for f in wa_templates.fields(template)
