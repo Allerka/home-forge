@@ -2549,8 +2549,9 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
                                                    [(True,), (False,)]),
     }
     # These read the live article, so they belong to a run with credentials and
-    # a network rather than to this one. Naming them is what keeps a new
-    # endpoint from joining them silently.
+    # a network rather than to this one: `selftest_live.py` checks them, and
+    # also reports how much of each type a run actually reached. Naming them
+    # here is what keeps a new endpoint from joining them silently.
     remote = {
         "/api/entities/{}/live",
         "/api/entities/{}/publish",

@@ -797,3 +797,17 @@ this tool. Uploading stays a thing to do in the editor.
   between the write and the restore leaves a probe row in an article, and one
   did. The tree is now compared against its own state from before the run, and
   anything left changed is named.
+- **The three reads that need the network are checked too**, by
+  `selftest_live.py`, which is separate precisely so `selftest.py` can go on
+  promising that it touches nothing. It calls only GET handlers, restores the
+  manifest and the image cache that a read fills in, and throttles like any
+  other loop against the site.
+
+  It also reports how much of each type a run reached, which matters more here
+  than the pass: almost every member of `PublishStatus` and `PullStatus` is
+  optional, so a key renamed on the backend reads exactly like a key these
+  articles happen not to carry. A member that arrives empty is one the backend
+  still knows the name of; a member that never arrives is either rare or gone.
+  The ones a GET cannot carry — `pushed`, `verified`, `keptCopy` and the rest,
+  which only a push or a pull sends — are listed with where they do come from,
+  so the report stays short enough to be read.
