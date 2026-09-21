@@ -59,7 +59,12 @@ export default function Publish({
     setError(null);
     setDone(null);
     try {
-      setPlan(await publishStatus(slug));
+      const found = await publishStatus(slug);
+      setPlan(found);
+      // Finding everything in order can itself change what the list shows:
+      // an entity whose hash had drifted while its text matched the site is
+      // no longer marked as changed.
+      if (found.recorded) onPushed();
     } catch (e) {
       setError(readable(e));
     } finally {
