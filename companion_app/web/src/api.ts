@@ -203,6 +203,9 @@ export type PublishStatus = {
   pushed?: string[];
   failed?: string[];
   verified?: boolean;
+  /** Set when the check found everything matching and settled the manifest,
+      which clears the entity's changed mark. */
+  recorded?: boolean;
   /** The commit a successful push made of this entity's own files. */
   commit?: Commit | null;
   /** Set when the push overwrote an article that had moved on the site. */

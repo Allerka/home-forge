@@ -196,7 +196,7 @@ def status(slug: str) -> dict:
                 not isinstance(live_value, dict)
                 or live_value.get("id") != row["target"]["id"])
 
-    return {
+    plan = {
         "slug": slug,
         "tracked": True,
         "wa_id": wa_id,
@@ -221,6 +221,22 @@ def status(slug: str) -> dict:
         # template fields, and just as much a pending change.
         "metadata": _metadata_plan(path, live),
     }
+
+    # A check that finds everything matching has just proved the manifest wrong
+    # if the manifest says otherwise, and reading the article is the only way
+    # to know. Without recording it here, an entity whose hash drifted while
+    # its text stayed the same as the site's was stuck: the check reported
+    # nothing to send, so no button appeared, so nothing ever cleared the mark.
+    # Konrad Kettering sat that way with a manifest row hashed from an empty
+    # file.
+    plan["recorded"] = False
+    if not conflict and not _payload(plan):
+        import wa_manifest
+        known = wa_manifest.load().get(slug) or {}
+        if known.get("hash") != wa_manifest.describe(path)["hash"]:
+            record(slug)
+            plan["recorded"] = True
+    return plan
 
 
 def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:

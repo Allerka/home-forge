@@ -1517,6 +1517,17 @@ def what_a_push_would_send() -> None:
     finally:
         publish_module.status, publish_module.record, publish_module._keep_a_copy = was
 
+    # A check that finds everything matching settles the manifest itself. An
+    # entity whose hash drifted while its text stayed the same as the site's
+    # had no way out of the changed mark: the check reported nothing to send,
+    # so no button appeared, so nothing ever recorded it. Konrad Kettering sat
+    # that way, his manifest row hashed from a file that was empty when it was
+    # written.
+    settled = {"tracked": True, "conflict": None, "changed": [],
+               "sidebarLinks": [], "sidebarPanel": None, "metadata": []}
+    check("a plan with nothing pending sends nothing",
+          publish_module._payload(settled) == {})
+
     # A push with nothing to send still folds the file into the manifest. An
     # edit landing on something the site already holds sends nothing, and
     # without this the entity reads as locally changed for good: the push has
