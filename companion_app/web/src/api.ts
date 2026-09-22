@@ -587,9 +587,15 @@ export function setImageDetails(id: number, values: Record<string, string>) {
 export type WorldSetting = {
   key: string;
   label: string;
-  /** line | number | month | calendar — how the page offers it. */
+  /** line | text | number | switch | choice | month | calendar | read —
+   *  how the page offers it. `read` is shown and not editable. */
   kind: string;
   note: string;
+  /** For a choice, the values it accepts. Empty otherwise. */
+  choices: string[];
+  /** True when World Anvil answers with this field but declares it nowhere,
+   *  so sending it is a guess — made visible, and verified by read-back. */
+  loose: boolean;
   value: string;
   shown: string;
   empty: boolean;

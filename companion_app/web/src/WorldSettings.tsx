@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { WorldSettingGroup, WorldStatus } from "./api";
 import { readable, saveSettings } from "./api";
+import { useStored } from "./prefs";
 
 /**
  * The world's own settings, as World Anvil's configuration pages hold them.
@@ -34,6 +35,55 @@ function Field({
 }) {
   const box =
     "w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-slate-500";
+
+  if (field.kind === "read") {
+    return (
+      <p className="mt-0.5 min-h-[1.5rem] rounded border border-dashed border-slate-200 px-2 py-1 text-xs text-slate-500">
+        {field.shown || "—"}
+      </p>
+    );
+  }
+
+  if (field.kind === "switch") {
+    // No label element of its own: the field's name above already carries
+    // `htmlFor`, and a second label for one input is one too many for
+    // anything reading the page by its labels.
+    return (
+      <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-600">
+        <input
+          id={field.key}
+          type="checkbox"
+          checked={value === "true"}
+          onChange={(e) => onChange(e.target.checked ? "true" : "false")}
+        />
+        <span>{value === "true" ? "on" : "off"}</span>
+      </p>
+    );
+  }
+
+  if (field.kind === "choice") {
+    return (
+      <select id={field.key} value={value} onChange={(e) => onChange(e.target.value)}
+              className={box}>
+        <option value="">not set</option>
+        {field.choices.map((one) => (
+          <option key={one} value={one}>{one}</option>
+        ))}
+      </select>
+    );
+  }
+
+  if (field.kind === "text") {
+    return (
+      <textarea
+        id={field.key}
+        rows={3}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${box} font-sans leading-snug`}
+      />
+    );
+  }
 
   if (field.kind === "month" && group.months.length > 0) {
     return (
@@ -87,6 +137,16 @@ export default function WorldSettings({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // Sixty-odd settings would bury the prose under them, so each group folds
+  // and which ones are open is remembered. The era block starts open because
+  // it is the one with something missing from it.
+  const [shown, setShown] = useStored<string[]>("worldSettingsOpen", ["era"]);
+  const open = new Set(shown);
+
+  const keep = (group: string, isOpen: boolean) => {
+    if (isOpen === open.has(group)) return;
+    setShown(isOpen ? [...shown, group] : shown.filter((g) => g !== group));
+  };
 
   const changedIn = (group: WorldSettingGroup) =>
     group.fields.filter((f) => current(draft, f.key, f.value) !== f.value);
@@ -143,8 +203,14 @@ export default function WorldSettings({
         const adrift =
           pointed !== undefined && pointed.empty && group.calendars.length === 1;
         return (
-          <section key={group.group}>
-            <h2 className="text-sm font-semibold">{group.title}</h2>
+          <details key={group.group} open={open.has(group.group)}
+                   onToggle={(e) => keep(group.group, e.currentTarget.open)}>
+            <summary className="cursor-pointer text-sm font-semibold marker:text-slate-400">
+              {group.title}
+              <span className="ml-2 font-normal text-[11px] text-slate-400">
+                {group.fields.length} fields
+              </span>
+            </summary>
             <p className="mb-2 flex items-baseline gap-2 text-[11px] text-slate-400">
               <span>{group.blurb} Held on World Anvil; no file behind them.</span>
               {moved.length > 0 && (
@@ -172,14 +238,29 @@ export default function WorldSettings({
               {group.fields.map((field) => {
                 const value = current(draft, field.key, field.value);
                 const dirty = value !== field.value;
+                const name = "font-medium text-slate-600";
                 return (
                   <li key={field.key}>
                     <div className="flex items-baseline gap-2">
-                      <label htmlFor={field.key} className="font-medium text-slate-600">
-                        {field.label}
-                      </label>
+                      {/* A read-only field has no input, so nothing for a
+                          label to point at. */}
+                      {field.kind === "read" ? (
+                        <span className={name}>{field.label}</span>
+                      ) : (
+                        <label htmlFor={field.key} className={name}>
+                          {field.label}
+                        </label>
+                      )}
                       {dirty && <span className="text-amber-700">unsent</span>}
-                      {!dirty && field.empty && (
+                      {!dirty && field.loose && (
+                        <span
+                          className="text-slate-400"
+                          title="World Anvil answers with this field but declares it nowhere. It will be sent and read back."
+                        >
+                          undeclared
+                        </span>
+                      )}
+                      {!dirty && !field.loose && field.empty && (
                         <span className="text-slate-300">not set</span>
                       )}
                     </div>
@@ -196,7 +277,7 @@ export default function WorldSettings({
                 );
               })}
             </ul>
-          </section>
+          </details>
         );
       })}
     </>

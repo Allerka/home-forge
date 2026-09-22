@@ -1163,3 +1163,39 @@ this tool. Uploading stays a thing to do in the editor.
 
   `timeCurrentMonth` and `timeCurrentDay` are both empty on the site while the
   corpus fixes the date at CE 1016. The year is there; the day is not.
+
+- **Seventy-one settings, in six groups this tool decided on.** There is no
+  per-page grouping in the API, so `wa_settings.GROUPS` is an editorial
+  arrangement: the era and calendar, what the world is called, what a reader is
+  shown, who reaches it, where else the world is, and a read-only group. Each
+  folds, the fold state is remembered, and only the era block starts open —
+  sixty-odd settings above the prose would bury it.
+
+  Six kinds cover them: a line, a box of prose, a number, a switch, a choice
+  from a fixed list, a month, a calendar, and `read`. Everything crosses to the
+  page as text and is compared there, which is what `_text` is for: a month is
+  an integer on the site and a string in the box, and a switch is a boolean on
+  the site and `"true"` in the box.
+
+- **Six settings are shown and not offered.** `state`, `slug`, `url`,
+  `accessCode`, `editor` and the counts. `state` is the switch that makes a
+  private world readable by anybody and `slug` is what every link to the world
+  is built from; both belong where the consequence is spelled out, which is not
+  a row in a list of seventy. Asking to change one is refused by name rather
+  than ignored.
+
+- **Eight fields are sent as a declared guess.** `displayToC`, `displayMaps`,
+  `displayTimelines`, `displayFollowers`, `displaySocials`,
+  `displayDiscussionBoards`, `globalFooter` and `editor` come back live and
+  appear in no schema, so whether `PATCH` takes them is unknown. They carry
+  `loose` and the page marks them *undeclared*. Sending one is safe because
+  every write here is read back: it either lands or is reported as not kept.
+
+- **Styling is reachable and empty.** `displayCss`, `displayPanelCss`,
+  `displayJs`, `prepareJs`, `theme`, `globalHeader`, `globalFooter`,
+  `globalSidebarFooter`, `globalAnnouncement`, `globalArticleIntroduction`,
+  `worldSidebarContent` and `homepageContent1` through `4` are all writable and
+  all unset on this world, base font size 14 being the only value on that page.
+  Nothing is offered for them yet. When CSS or homepage prose is written it
+  belongs in files under version control, the way the World Meta prose does,
+  rather than in a box on a settings page.

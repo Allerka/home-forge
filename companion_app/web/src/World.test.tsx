@@ -19,8 +19,10 @@ import type { WorldStatus } from "./api";
 /** The era block as the backend sends it: World Anvil's keys, this tool's
  *  labels, and the calendar's own months so a month number has a name. */
 function era(over: Partial<WorldStatus["settings"][number]> = {}) {
-  const field = (key: string, label: string, kind: string, value: string) => ({
-    key, label, kind, note: "", value, shown: value, empty: value === "",
+  const field = (key: string, label: string, kind: string, value: string,
+                 choices: string[] = []) => ({
+    key, label, kind, note: "", choices, loose: false, value, shown: value,
+    empty: value === "",
   });
   return {
     group: "era",
@@ -40,6 +42,27 @@ function era(over: Partial<WorldStatus["settings"][number]> = {}) {
     ],
     calendars: [{ id: "100517", title: "Common Era" }],
     ...over,
+  };
+}
+
+/** A second group, holding the kinds the era block has none of. */
+function advanced() {
+  return {
+    ...era({ group: "display", title: "What a reader is shown", blurb: "Bits." }),
+    fields: [
+      { key: "openSecrets", label: "Secrets are open", kind: "switch",
+        note: "", choices: [], loose: false, value: "false", shown: "off",
+        empty: false },
+      { key: "displayToC", label: "Table of contents", kind: "switch",
+        note: "", choices: [], loose: true, value: "true", shown: "on",
+        empty: false },
+      { key: "placementToc", label: "…placed", kind: "choice", note: "",
+        choices: ["left", "center", "right"], loose: false, value: "left",
+        shown: "left", empty: false },
+      { key: "state", label: "Visibility", kind: "read",
+        note: "It belongs on the site.", choices: [], loose: false,
+        value: "private", shown: "private", empty: false },
+    ],
   };
 }
 
@@ -398,6 +421,35 @@ describe("the world's own settings", () => {
       screen.getByRole("button", { name: "Send 1 to World Anvil" }));
     await waitFor(() =>
       expect(screen.getByText(/Current year was held back/)).toBeDefined());
+  });
+
+  test("a switch reads as on or off, and sends the word", async () => {
+    const { sent } = await ready(world({ settings: [era(), advanced()] }),
+                                 world({ sent: [], held: [], unchanged: [],
+                                         notKept: [], verified: true }));
+    expect(screen.getByLabelText("Secrets are open"))
+      .toHaveProperty("checked", false);
+    await userEvent.click(screen.getByLabelText("Secrets are open"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send 1 to World Anvil" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({
+      changes: { openSecrets: { was: "false", now: "true" } },
+    });
+  });
+
+  test("a field World Anvil declares nowhere says so", async () => {
+    await ready(world({ settings: [era(), advanced()] }));
+    expect(screen.getByTitle(/declares it nowhere/)).toBeDefined();
+  });
+
+  test("a field this tool will not change has no box to type in", async () => {
+    await ready(world({ settings: [era(), advanced()] }));
+    // Shown, with its reason. A label pointing at no input would be worse
+    // than no label.
+    expect(screen.getByText("Visibility")).toBeDefined();
+    expect(screen.getByText("It belongs on the site.")).toBeDefined();
+    expect(screen.queryByLabelText("Visibility")).toBeNull();
   });
 
   test("and a change the site did not keep is not called sent", async () => {
