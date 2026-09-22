@@ -1025,3 +1025,13 @@ this tool. Uploading stays a thing to do in the editor.
   a name anybody reads. Writable: `title`, which is the name that shows, plus
   `description`, `alt`, and the four artist-credit fields. Naming `filename`
   in a change is refused with that reason rather than sent and ignored.
+- **The picture grid sorts five ways**: unused first, which is the default
+  because the page exists to find what nothing holds; by name; newest; oldest;
+  and largest. Sorting happens in the page, so switching is instant, and it
+  composes with the folder filter rather than replacing it.
+
+  Ordering by age needed the upload date, which the catalogue did not keep, so
+  `created` joined the image record. A row written before that is read again
+  once however fresh its date looks — the skip check requires the field to be
+  present, not just the date to match. A picture with no date sorts last in
+  both directions rather than to the top of one and the bottom of the other.

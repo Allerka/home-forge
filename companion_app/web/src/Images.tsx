@@ -27,6 +27,41 @@ import {
 // record, and the url ignores every resize parameter — so a thumbnail here is
 // the original, nearly two megabytes on average. Every one is drawn, and
 // `loading="lazy"` keeps the browser from fetching what is off screen.
+// How the grid can be ordered. "Unused first" is the default because the page
+// exists to find what nothing is holding; the rest are for looking.
+const ORDERS = [
+  { id: "useful", label: "Unused first" },
+  { id: "name", label: "Name A–Z" },
+  { id: "newest", label: "Newest first" },
+  { id: "oldest", label: "Oldest first" },
+  { id: "largest", label: "Largest first" },
+] as const;
+
+type Order = (typeof ORDERS)[number]["id"];
+
+function sorted(rows: LibraryImage[], order: Order): LibraryImage[] {
+  const by = [...rows];
+  const name = (i: LibraryImage) => (i.title || "untitled").toLowerCase();
+  // A picture with no date sorts last either way rather than jumping to the
+  // top of one order and the bottom of the other.
+  const when = (i: LibraryImage) => i.created || "";
+  switch (order) {
+    case "name":
+      return by.sort((a, b) => name(a).localeCompare(name(b)));
+    case "newest":
+      return by.sort((a, b) => (when(b) || "").localeCompare(when(a) || ""));
+    case "oldest":
+      return by.sort((a, b) =>
+        when(a) && when(b) ? when(a).localeCompare(when(b)) : when(a) ? -1 : 1);
+    case "largest":
+      return by.sort((a, b) => (b.size ?? 0) - (a.size ?? 0));
+    default:
+      return by.sort((a, b) =>
+        Number(Boolean(a.usedBy.length)) - Number(Boolean(b.usedBy.length))
+        || name(a).localeCompare(name(b)));
+  }
+}
+
 function size(bytes: number | null): string {
   if (!bytes) return "empty";
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -135,8 +170,9 @@ function Thumb({
       <figcaption className="mt-1 truncate text-[11px] text-slate-600" title={image.title}>
         {image.title || "untitled"}
       </figcaption>
-      <div className="text-[10px] text-slate-400">
+      <div className="text-[10px] text-slate-400" title={image.created ?? ""}>
         {size(image.size)} · {image.state}
+        {image.created ? ` · ${image.created.slice(0, 10)}` : ""}
       </div>
       {image.usedBy.map((use) => (
         <button
@@ -202,6 +238,7 @@ export default function Images({
   const [far, setFar] = useState<ImageProgress | null>(null);
   const [showing, setShowing] = useState<"unused" | "empty" | "bare" | "all">("unused");
   const [folder, setFolder] = useState<string>("");
+  const [order, setOrder] = useState<Order>("useful");
 
   useEffect(() => {
     imageLibrary().then(setLibrary).catch((e) => setError(readable(e)));
@@ -275,10 +312,10 @@ export default function Images({
 
   const c = library.counts;
   const inFolder = (i: LibraryImage) => !folder || i.folder === folder;
-  const unused = library.images.filter(
-    (i) => !i.usedBy.length && !i.empty && inFolder(i));
-  const empty = library.images.filter((i) => i.empty && inFolder(i));
-  const everything = library.images.filter(inFolder);
+  const shown = sorted(library.images.filter(inFolder), order);
+  const unused = shown.filter((i) => !i.usedBy.length && !i.empty);
+  const empty = shown.filter((i) => i.empty);
+  const everything = shown;
 
   const tabs = [
     { id: "unused" as const, label: "Attached to nothing", count: c.unused },
@@ -346,7 +383,18 @@ export default function Images({
 
       {showing !== "bare" && library.folders.length > 0 && (
         <div className="flex flex-wrap items-baseline gap-2 border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
-          <span className="text-slate-500">Folder</span>
+          <span className="text-slate-500">Sort</span>
+          <select
+            aria-label="sort"
+            value={order}
+            onChange={(e) => setOrder(e.target.value as Order)}
+            className="rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
+          >
+            {ORDERS.map((o) => (
+              <option key={o.id} value={o.id}>{o.label}</option>
+            ))}
+          </select>
+          <span className="ml-3 text-slate-500">Folder</span>
           <button
             onClick={() => setFolder("")}
             className={`rounded px-1.5 py-0.5 ${

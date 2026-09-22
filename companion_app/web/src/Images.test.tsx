@@ -15,7 +15,8 @@ import type { ImageLibrary, LibraryImage } from "./api";
 
 function image(over: Partial<LibraryImage> = {}): LibraryImage {
   return {
-    id: "1", folder: "-1", title: "portrait.png", url: "https://example.invalid/1.png",
+    id: "1", folder: "-1", created: "2026-01-01 00:00:00", updated: null,
+    title: "portrait.png", url: "https://example.invalid/1.png",
     pageUrl: "https://example.invalid/i/1", state: "public", size: 2048,
     empty: false, usedBy: [],
     ...over,
@@ -474,6 +475,80 @@ describe("a picture's own details", () => {
     await userEvent.click(screen.getByRole("button", { name: "cancel" }));
     expect(screen.queryByLabelText("Title")).toBeNull();
     expect(asked.some((a) => a.startsWith("PUT"))).toBe(false);
+  });
+});
+
+describe("ordering the grid", () => {
+  const many = [
+    image({ id: "1", title: "zebra.png", created: "2026-01-01", size: 10 }),
+    image({ id: "2", title: "apple.png", created: "2026-06-01", size: 900 }),
+    image({ id: "3", title: "mango.png", created: "2026-03-01", size: 400,
+            usedBy: [{ slug: "norland", title: "Norland", label: "Cover" }] }),
+  ];
+  const names = () =>
+    screen.getAllByRole("figure").map((f) => f.textContent?.split(".png")[0] + ".png");
+
+  async function grid() {
+    await ready(library({ images: many }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+  }
+
+  test("opens on the unused, which is what the page is for", async () => {
+    await grid();
+    expect(names()[2]).toContain("mango");
+  });
+
+  test("by name", async () => {
+    await grid();
+    await userEvent.selectOptions(screen.getByLabelText("sort"), "name");
+    expect(names().map((n) => n.split(".")[0])).toEqual(["apple", "mango", "zebra"]);
+  });
+
+  test("newest first", async () => {
+    await grid();
+    await userEvent.selectOptions(screen.getByLabelText("sort"), "newest");
+    expect(names().map((n) => n.split(".")[0])).toEqual(["apple", "mango", "zebra"]);
+  });
+
+  test("oldest first", async () => {
+    await grid();
+    await userEvent.selectOptions(screen.getByLabelText("sort"), "oldest");
+    expect(names().map((n) => n.split(".")[0])).toEqual(["zebra", "mango", "apple"]);
+  });
+
+  test("largest first", async () => {
+    await grid();
+    await userEvent.selectOptions(screen.getByLabelText("sort"), "largest");
+    expect(names().map((n) => n.split(".")[0])).toEqual(["apple", "mango", "zebra"]);
+  });
+
+  test("a picture with no date sorts last either way, not first", async () => {
+    await ready(library({
+      images: [image({ id: "9", title: "dateless.png", created: null }),
+               image({ id: "8", title: "dated.png", created: "2026-02-02" })],
+    }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    for (const order of ["newest", "oldest"]) {
+      await userEvent.selectOptions(screen.getByLabelText("sort"), order);
+      expect(names()[1]).toContain("dateless");
+    }
+  });
+
+  test("the date is on the thumbnail, so the order can be seen", async () => {
+    await grid();
+    expect(screen.getByText(/2026-06-01/)).toBeDefined();
+  });
+
+  test("sorting and folders work together", async () => {
+    await ready(library({
+      images: [image({ id: "1", folder: "f1", title: "zebra.png" }),
+               image({ id: "2", folder: "f1", title: "apple.png" }),
+               image({ id: "3", folder: "-1", title: "mango.png" })],
+    }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    await userEvent.selectOptions(screen.getByLabelText("sort"), "name");
+    await userEvent.click(screen.getByRole("button", { name: /Norland Lineage/ }));
+    expect(names().map((n) => n.split(".")[0])).toEqual(["apple", "zebra"]);
   });
 });
 

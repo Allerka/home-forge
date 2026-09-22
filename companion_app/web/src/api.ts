@@ -488,6 +488,9 @@ export type LibraryImage = {
   id: string;
   /** The folder World Anvil files it in; "-1" is the root. */
   folder: string;
+  /** When it was uploaded, and when its record last changed. */
+  created: string | null;
+  updated: string | null;
   title: string;
   url: string;
   pageUrl: string;
