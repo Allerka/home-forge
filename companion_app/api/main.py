@@ -527,6 +527,12 @@ def image_library() -> dict:
     return publish.image_library()
 
 
+@app.get("/api/images/progress")
+def image_progress() -> dict:
+    """How far a reading of the library has got. Local only."""
+    return publish.image_progress()
+
+
 @app.post("/api/images/pull")
 def pull_images() -> dict:
     """Read every image and every article's use of one. Writes nothing."""

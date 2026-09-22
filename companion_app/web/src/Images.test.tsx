@@ -246,3 +246,69 @@ describe("when something went wrong", () => {
     );
   });
 });
+
+describe("how far the reading has got", () => {
+  test("is asked for while it runs, and shown", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let settle: ((v: Response) => void) | null = null;
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      asked.push(`${method} ${url}`);
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: true, phase: "images", done: 42, total: 110 },
+        ), { status: 200 }));
+      }
+      if (method === "POST") {
+        return new Promise<Response>((r) => { settle = r; });
+      }
+      return Promise.resolve(new Response(JSON.stringify(library({ read: null })),
+        { status: 200 }));
+    });
+
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read the library" })).toBeDefined(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "read the library" }));
+    await vi.advanceTimersByTimeAsync(1600);
+    await waitFor(() => expect(screen.getByText("images 42 of 110")).toBeDefined());
+    expect(asked).toContain("GET /api/images/progress");
+
+    settle!(new Response(JSON.stringify(library()), { status: 200 }));
+    await waitFor(() => expect(screen.queryByText(/42 of 110/)).toBeNull());
+    vi.useRealTimers();
+  });
+
+  test("and stops being asked for once it is done", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      asked.push(url);
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: false, phase: "", done: 0, total: 0 },
+        ), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read again" })).toBeDefined(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "read again" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "read again" }))
+      .toHaveProperty("disabled", false));
+    const so_far = asked.filter((u) => u === "/api/images/progress").length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked.filter((u) => u === "/api/images/progress").length).toBe(so_far);
+    vi.useRealTimers();
+  });
+
+  test("a reading that has not said anything yet shows no figures", async () => {
+    await ready(library({ read: null }));
+    expect(screen.queryByText(/ of /)).toBeNull();
+  });
+});
+

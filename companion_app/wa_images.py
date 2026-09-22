@@ -219,7 +219,10 @@ def read_everything(entities, list_images, fetch_image, fetch_article,
     # carries, and there are only a handful.
     folders: dict[str, str] = {}
     if fetch_folder is not None:
-        for folder_id in sorted({r["folder"] for r in images.values()}):
+        wanted = sorted({r["folder"] for r in images.values()}) 
+        for seen, folder_id in enumerate(wanted, 1):
+            if progress:
+                progress("folders", seen, len(wanted))
             if folder_id == ROOT_FOLDER:
                 continue
             try:

@@ -192,6 +192,17 @@ def lineage(slug: str | None = None) -> dict:
     return wa_lineage.about(slug)
 
 
+# Where the picture reading has got to. A dict rather than anything cleverer:
+# one reading runs at a time, the handler is sync so uvicorn gives it a thread
+# of its own, and a poll of this is served while it works.
+_IMAGE_PROGRESS: dict = {"running": False, "phase": "", "done": 0, "total": 0}
+
+
+def image_progress() -> dict:
+    """How far the reading has got, for the page that asked for it."""
+    return dict(_IMAGE_PROGRESS)
+
+
 def pull_images() -> dict:
     """Read every image in the world and every article's use of one.
 
@@ -234,12 +245,18 @@ def pull_images() -> dict:
         answer.raise_for_status()
         return answer.json()
 
+    def progress(phase: str, done: int, total: int) -> None:
+        _IMAGE_PROGRESS.update(running=True, phase=phase, done=done, total=total)
+
+    _IMAGE_PROGRESS.update(running=True, phase="images", done=0, total=0)
     try:
         data = wa_images.read_everything(
             entities.listing(), list_images, fetch_image, module.fetch,
-            fetch_folder)
+            fetch_folder, progress)
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "reading the images") from exc
+    finally:
+        _IMAGE_PROGRESS.update(running=False)
     return wa_images.survey(data)
 
 

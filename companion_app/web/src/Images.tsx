@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ImageLibrary, LibraryImage } from "./api";
-import { imageLibrary, pullImages, readable } from "./api";
+import type { ImageProgress } from "./api";
+import { imageLibrary, imageProgress, pullImages, readable } from "./api";
 
 /**
  * The world's pictures, and which of them nothing is using.
@@ -90,6 +91,7 @@ export default function Images({
   const [library, setLibrary] = useState<ImageLibrary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  const [far, setFar] = useState<ImageProgress | null>(null);
   const [showing, setShowing] = useState<"unused" | "empty" | "bare" | "all">("unused");
   const [folder, setFolder] = useState<string>("");
 
@@ -100,12 +102,23 @@ export default function Images({
   async function refill() {
     setReading(true);
     setError(null);
+    setFar(null);
+    // The reading is a few hundred requests with a pause between each, so it
+    // runs for minutes. The handler is synchronous, which means uvicorn gives
+    // it a thread of its own and a poll of how far it has got is answered
+    // while it works. Without this the button said "reading…" and nothing
+    // told anybody whether it was working or stuck.
+    const watching = window.setInterval(() => {
+      imageProgress().then(setFar).catch(() => {});
+    }, 1500);
     try {
       setLibrary(await pullImages());
     } catch (e) {
       setError(readable(e));
     } finally {
+      window.clearInterval(watching);
       setReading(false);
+      setFar(null);
     }
   }
 
@@ -135,6 +148,11 @@ export default function Images({
             ? `${c.images} images, ${(c.bytes / 1024 / 1024).toFixed(0)} MB · read ${library.read}`
             : "Nothing read yet."}
         </p>
+        {reading && far && far.total > 0 && (
+          <span className="text-xs tabular-nums text-slate-500">
+            {far.phase} {far.done} of {far.total}
+          </span>
+        )}
         <button
           onClick={() => void refill()}
           disabled={reading}
