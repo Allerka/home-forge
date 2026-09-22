@@ -67,6 +67,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // Box heights live in local storage, so one test's drag is not the next
+  // test's starting point.
+  window.localStorage.clear();
 });
 
 describe("what it shows", () => {
@@ -212,6 +215,92 @@ describe("editing it", () => {
     expect(screen.getByLabelText("Goal"))
       .toHaveProperty("value", "A detailed world to play in. More.");
     expect(state.sent).toBeDefined();
+  });
+});
+
+describe("the size of a box", () => {
+  const long = () => {
+    const w = world();
+    w.groups[0].fields[0].text = "x".repeat(600);
+    w.groups[0].fields[1].text = "short";
+    return w;
+  };
+
+  test("is taken from how far the text wraps, not how many newlines it has", async () => {
+    await ready(long());
+    const tall = Number(screen.getByLabelText("Goal").getAttribute("rows"));
+    const small = Number(screen.getByLabelText("Tone").getAttribute("rows"));
+    expect(tall).toBeGreaterThan(small);
+    expect(small).toBeGreaterThanOrEqual(4);
+  });
+
+  test("never smaller than a few lines, however little is in it", async () => {
+    const w = world();
+    w.groups[0].fields[0].text = "";
+    await ready(w);
+    expect(Number(screen.getByLabelText("Goal").getAttribute("rows")))
+      .toBeGreaterThanOrEqual(4);
+  });
+
+  test("and never so tall it takes the whole page", async () => {
+    const w = world();
+    w.groups[0].fields[0].text = "x".repeat(20000);
+    await ready(w);
+    expect(Number(screen.getByLabelText("Goal").getAttribute("rows")))
+      .toBeLessThanOrEqual(24);
+  });
+
+  test("a size dragged to before is used in place of the guess", async () => {
+    window.localStorage.setItem(
+      "meridia.worldFieldHeights", JSON.stringify({ foundationGoal: 420 }));
+    await ready();
+    expect(screen.getByLabelText("Goal").style.height).toBe("420px");
+    // The one nobody resized still goes by its text.
+    expect(screen.getByLabelText("Tone").style.height).toBe("");
+    expect(screen.getByLabelText("Tone").getAttribute("rows")).not.toBeNull();
+  });
+
+  test("a stored size of the wrong shape is ignored rather than rendered", async () => {
+    window.localStorage.setItem("meridia.worldFieldHeights", "[1,2,3]");
+    await ready();
+    expect(screen.getByLabelText("Goal").style.height).toBe("");
+  });
+
+  test("a box let go of at a new size is remembered", async () => {
+    await ready();
+    const box = screen.getByLabelText("Goal");
+    // jsdom lays nothing out, so the height it would have measured is set here.
+    Object.defineProperty(box, "offsetHeight", { value: 275, configurable: true });
+    await userEvent.click(box);
+    await userEvent.tab();
+    await waitFor(() =>
+      expect(JSON.parse(
+        window.localStorage.getItem("meridia.worldFieldHeights") ?? "{}",
+      )).toEqual({ foundationGoal: 275 }));
+  });
+
+  test("and is applied without asking the backend again", async () => {
+    const { sent } = await ready();
+    const box = screen.getByLabelText("Goal");
+    Object.defineProperty(box, "offsetHeight", { value: 275, configurable: true });
+    await userEvent.click(box);
+    await userEvent.tab();
+    await waitFor(() => expect(screen.getByLabelText("Goal").style.height)
+      .toBe("275px"));
+    expect(sent).toEqual([]);
+  });
+
+  test("a size that did not really change is not written again", async () => {
+    window.localStorage.setItem(
+      "meridia.worldFieldHeights", JSON.stringify({ foundationGoal: 275 }));
+    await ready();
+    const box = screen.getByLabelText("Goal");
+    Object.defineProperty(box, "offsetHeight", { value: 276, configurable: true });
+    await userEvent.click(box);
+    await userEvent.tab();
+    expect(JSON.parse(
+      window.localStorage.getItem("meridia.worldFieldHeights") ?? "{}",
+    )).toEqual({ foundationGoal: 275 });
   });
 });
 
