@@ -391,3 +391,99 @@ describe("the fields a new entry has", () => {
   });
 });
 
+describe("an entry that spans days", () => {
+  const spanning = entry({ day_end: 25, heading: "23-25 Octavo, CE 492" });
+
+  test("shows its range where the date is edited", async () => {
+    await mounted([spanning]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    expect(screen.getByLabelText("day")).toHaveProperty("value", "23");
+    expect(screen.getByLabelText("last day")).toHaveProperty("value", "25");
+  });
+
+  test("a single day shows an empty range rather than a repeat of the day", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    expect(screen.getByLabelText("last day")).toHaveProperty("value", "");
+  });
+
+  test("widening it sends only the last day", async () => {
+    const { sent } = await mounted([spanning]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    const to = screen.getByLabelText("last day");
+    await userEvent.clear(to);
+    await userEvent.type(to, "26");
+    await userEvent.tab();
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ day_end: 26 });
+  });
+
+  test("emptying it clears the range on purpose, as null", async () => {
+    const { sent } = await mounted([spanning]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.clear(screen.getByLabelText("last day"));
+    await userEvent.tab();
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ day_end: null });
+  });
+
+  test("leaving it alone sends nothing, so a move keeps the range", async () => {
+    const { sent } = await mounted([spanning]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.click(screen.getByLabelText("last day"));
+    await userEvent.tab();
+    expect(sent).toEqual([]);
+  });
+
+  test("and moving the month says nothing about the last day", async () => {
+    const { sent } = await mounted([spanning]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.selectOptions(screen.getByLabelText("month"), "Tertio");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect("day_end" in (sent[0].body as object)).toBe(false);
+  });
+});
+
+describe("a date the form cannot send", () => {
+  async function form() {
+    const state = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    await userEvent.type(screen.getByLabelText("year"), "1016");
+    await userEvent.type(screen.getByLabelText("what happened"), "It happened.");
+    return state;
+  }
+
+  test("a last day with no first one is refused, and said", async () => {
+    await form();
+    await userEvent.clear(screen.getByLabelText("day"));
+    await userEvent.type(screen.getByLabelText("last day"), "9");
+    expect(screen.getByText("A last day needs a first one.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Add it" }))
+      .toHaveProperty("disabled", true);
+  });
+
+  test("a range written backwards is refused before it is sent", async () => {
+    const { sent } = await form();
+    await userEvent.clear(screen.getByLabelText("day"));
+    await userEvent.type(screen.getByLabelText("day"), "14");
+    await userEvent.type(screen.getByLabelText("last day"), "9");
+    expect(screen.getByText("The last day falls before the first.")).toBeDefined();
+    expect(sent).toEqual([]);
+  });
+
+  test("a day past the end of a 28-day month is refused", async () => {
+    await form();
+    await userEvent.clear(screen.getByLabelText("day"));
+    await userEvent.type(screen.getByLabelText("day"), "44");
+    expect(screen.getByText("A month is 28 days.")).toBeDefined();
+  });
+
+  test("and a range inside the month is not complained about", async () => {
+    await form();
+    await userEvent.type(screen.getByLabelText("last day"), "3");
+    expect(screen.queryByText(/needs a first one|falls before|28 days/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Add it" }))
+      .toHaveProperty("disabled", false);
+  });
+});
+

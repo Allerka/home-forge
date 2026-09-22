@@ -2763,6 +2763,29 @@ def the_chronology_can_be_written_back() -> None:
             check("an entry that does not exist is refused", False, "it went through")
         except KeyError:
             check("an entry that does not exist is refused", True)
+
+        # Absent and null are different for the last day. A caller that says
+        # nothing about it keeps the range; one that sends null clears it.
+        # Without that, moving 8-10 Tertio by a day flattened it to 9 Tertio.
+        from api import main as routes
+        ranged = chronology.add(277, "Tertio", 8, "Over three days.", 10)
+        nudged = routes.chronology_edit(
+            ranged["key"], routes.ChronologyEdit(day_start=9))
+        check("moving an entry that spans days keeps the range",
+              nudged["heading"] == "9-10 Tertio, CE 277", nudged["heading"])
+        wider = routes.chronology_edit(
+            nudged["key"], routes.ChronologyEdit(day_end=14))
+        check("the last day can be changed on its own",
+              wider["heading"] == "9-14 Tertio, CE 277", wider["heading"])
+        flat = routes.chronology_edit(
+            wider["key"], routes.ChronologyEdit(day_end=None))
+        check("and cleared on purpose, which is what null means",
+              flat["heading"] == "9 Tertio, CE 277", flat["heading"])
+        named = routes.chronology_edit(
+            flat["key"], routes.ChronologyEdit(title="Named"))
+        check("while an edit that mentions no date moves nothing",
+              named["heading"] == "9 Tertio, CE 277" and named["title"] == "Named",
+              str(named["heading"]))
     finally:
         chronology.SOURCE, chronology.OVERLAY, chronology.STATE = (
             was_source, was_overlay, was_state)
@@ -3144,6 +3167,30 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
           "unchecked: " + ", ".join(loose))
 
 
+def sidecar_state() -> dict[str, bytes]:
+    """The chronology's two sidecars as they stand.
+
+    They are not in `meridia/`, and one of them is gitignored, so the corpus
+    guard cannot see either. Both hold what has been pushed and what an entry
+    is called, and a test that redirects the markdown but forgets these writes
+    into the author's real ones. That happened: a date moved in a scratch copy
+    renamed a real article's key, and nothing noticed until an unrelated check
+    failed two sections later.
+    """
+    from api import chronology
+    return {str(path): path.read_bytes()
+            for path in (chronology.OVERLAY, chronology.STATE)
+            if path.is_file()}
+
+
+def the_sidecars_are_as_they_were(before: dict[str, bytes]) -> None:
+    print("\nthe chronology's sidecars")
+    moved = sorted(pathlib.Path(name).name
+                   for name, held in before.items()
+                   if pathlib.Path(name).read_bytes() != held)
+    check("nothing the suite ran wrote to them", not moved, ", ".join(moved))
+
+
 def corpus_state() -> set[str]:
     """Which corpus files git sees as changed, right now."""
     import subprocess
@@ -3178,6 +3225,7 @@ def the_corpus_is_as_it_was(before: set[str]) -> None:
 def main() -> int:
     print("Home Forge selftest")
     untouched = corpus_state()
+    sidecars = sidecar_state()
     registry_is_complete()
     registry_is_consistent()
     converter_round_trips()
@@ -3227,6 +3275,7 @@ def main() -> int:
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()
     the_corpus_is_as_it_was(untouched)
+    the_sidecars_are_as_they_were(sidecars)
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
     return 1 if FAILURES else 0
