@@ -2639,6 +2639,13 @@ def the_lineage_is_derived_from_one_reading() -> None:
     check("and the children they share are counted",
           shared["children"] == ["eldest", "second"], str(shared))
 
+    # Somebody with children by two people gets two partnerships, each holding
+    # only its own children. Miranda II is the corpus's case: two husbands and
+    # three children between them.
+    both = {p["slug"]: p["children"] for p in out["coParents"]["mother"]}
+    check("children by two people make two partnerships, not one",
+          both == {"father": ["eldest", "second"], "other": ["half"]}, str(both))
+
     # An adoption alone is not a marriage. Only the two biological slots pair
     # people up, or every adopted child would invent a couple.
     adoptive = {p["slug"] for p in out["coParents"].get("other", [])}
