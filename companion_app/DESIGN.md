@@ -983,3 +983,24 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **The `[familytree:…]` tag is not a lead.** Twenty-six person articles carry
+  one, and in every case the id in the tag is the article's **own** `wa_id`. It
+  is a display directive — render the tree centred on this person — not a
+  pointer to a tree object. There is no `/familytree` endpoint under any name
+  tried, with a real id in hand, so the tree is rendered from the same
+  relationship store that holds the spouses and that store has no API surface.
+
+  Also worth knowing before probing by id again: `/block`, `/image` and
+  `/rpgsystem` answer **200 with something unrelated** when given an id they do
+  not recognise. A 200 from those is not evidence that what you asked about
+  exists.
+
+  Everything tried for spouses, so it is not tried again: article granularity
+  0, 1, 2 and 3 on an article whose sidebar shows a spouse; derivation from
+  parent links, which fails because Malthus Galloway has no children and still
+  has a wife; `article/relationships|relations|spouses|family`;
+  `world/familytrees|families|charts|relations|genealogies|trees`; and the
+  family tree id above. The one thing that would change the answer is an
+  endpoint World Anvil has not documented — `world/calendars`, `world/boards`
+  and `world/chronicles` all answer and none is in the published spec — so the
+  question is closed rather than settled.
