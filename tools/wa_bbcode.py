@@ -148,6 +148,13 @@ def bb_to_md(text):
     # another, which covers both that and items written end to end.
     if re.search(r"\[(?:ul|ol)\]\s*\[li\]|\[/li\]\s*\[li\]|\[/li\]\s*\[/(?:ul|ol)\]", text):
         text = split_inline_lists(text)
+    # The other way an item arrives: opened, written, and closed on three
+    # separate lines, which is how the World Meta page stores them. The item
+    # pattern below wants one line, so without this the [li] tags pass through
+    # as text and the list around them is dropped.
+    text = re.sub(r"\[li\][ \t]*\n(.*?)\n[ \t]*\[/li\]",
+                  lambda m: "[li]%s[/li]" % " ".join(m.group(1).split()),
+                  text, flags=re.S)
     lines = text.split("\n")
     out = []
     ordered = False

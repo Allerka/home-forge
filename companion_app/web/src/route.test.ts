@@ -16,6 +16,7 @@ describe("the address bar", () => {
     expect(parse("/chronology")).toEqual({ kind: "chronology" });
     expect(parse("/publish")).toEqual({ kind: "publish" });
     expect(parse("/images")).toEqual({ kind: "images" });
+    expect(parse("/world")).toEqual({ kind: "world" });
   });
 
   test("the root, and anything nobody recognises", () => {
@@ -47,6 +48,7 @@ describe("the address bar", () => {
       { kind: "chronology" } as const,
       { kind: "publish" } as const,
       { kind: "images" } as const,
+      { kind: "world" } as const,
       { kind: "entity", slug: "high-paladin-allerka" } as const,
     ]) {
       expect(parse(href(route))).toEqual(route);

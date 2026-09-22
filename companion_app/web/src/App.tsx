@@ -24,6 +24,7 @@ import SearchResults from "./SearchResults";
 import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
 import Images from "./Images";
+import World from "./World";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
 
@@ -46,6 +47,7 @@ function EntityList({
   onChronology,
   onPublishAll,
   onImages,
+  onWorld,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -59,6 +61,7 @@ function EntityList({
   onChronology: () => void;
   onPublishAll: () => void;
   onImages: () => void;
+  onWorld: () => void;
 }) {
   const [query, setQuery] = useState("");
   // Kept across reloads: how the list is filtered is a way of working, not
@@ -141,6 +144,13 @@ function EntityList({
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
             >
               Dates
+            </button>
+            <button
+              onClick={onWorld}
+              title="The world's own prose, and the files it lives in"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              World
             </button>
             <button
               onClick={onImages}
@@ -402,6 +412,7 @@ export default function App() {
   const showChron = route.kind === "chronology";
   const showBulk = route.kind === "publish";
   const showImages = route.kind === "images";
+  const showWorld = route.kind === "world";
   const back = () =>
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
@@ -578,6 +589,7 @@ export default function App() {
         onChronology={() => go({ kind: "chronology" })}
         onPublishAll={() => go({ kind: "publish" })}
         onImages={() => go({ kind: "images" })}
+        onWorld={() => go({ kind: "world" })}
       />
 
       {creating && (
@@ -613,6 +625,8 @@ export default function App() {
         {showImages && (
           <Images onClose={back} onOpen={(next) => selectEntity(next)} />
         )}
+
+        {showWorld && <World onClose={back} />}
 
         {offline !== null && (
           <div className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-6 py-2 text-sm text-amber-900">
@@ -653,13 +667,13 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && !showImages && !detail && (
+        {!showTodo && !showChron && !showBulk && !showImages && !showWorld && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && !showImages && detail && (
+        {!showTodo && !showChron && !showBulk && !showImages && !showWorld && detail && (
           <>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">

@@ -571,6 +571,50 @@ export function setImageDetails(id: number, values: Record<string, string>) {
   );
 }
 
+/**
+ * The world's own prose, and whether the files and the site agree.
+ *
+ * `refused` is a field the converter cannot send back unchanged, so it is
+ * pulled down to be read and kept but never pushed. `unknown` is a heading in
+ * a file that names no field — nothing is sent for it, and saying so beats
+ * losing it quietly.
+ */
+export type WorldStatus = {
+  title: string | null;
+  url: string | null;
+  groups: {
+    group: string;
+    file: string;
+    title: string;
+    present: boolean;
+    fields: { label: string; key: string; words: number }[];
+  }[];
+  changed: {
+    group: string; key: string; label: string;
+    local: number; remote: number; emptying: boolean;
+  }[];
+  refused: { key: string; label: string; refused: string }[];
+  unknown: Record<string, string[]>;
+  written?: string[];
+  pushed?: string[];
+  failed?: string[];
+  verified?: boolean;
+};
+
+export function worldStatus() {
+  return json<WorldStatus>("/api/world");
+}
+
+/** Overwrite the world's files with what the site holds. */
+export function pullWorld() {
+  return json<WorldStatus>("/api/world/pull", { method: "POST" });
+}
+
+/** Send what the world's files say. */
+export function pushWorld() {
+  return json<WorldStatus>("/api/world/push", { method: "POST" });
+}
+
 export function imageLibrary() {
   // No-store: this answers from a cache on disk that a reading replaces, and a
   // browser holding its own copy on top of that would show pictures twice
