@@ -2933,6 +2933,17 @@ def the_world_settings_refuse_to_overwrite() -> None:
     check("every key is one World Anvil answered with",
           all(k[:1].islower() and " " not in k for k in wa_settings.FIELDS),
           str(sorted(wa_settings.FIELDS)[:3]))
+    pairs = [f["key"] for _, _, fs in wa_settings.GROUPS.values() for f in fs]
+    check("and belongs to exactly one group",
+          len(pairs) == len(set(pairs)),
+          str([k for k in pairs if pairs.count(k) > 1]))
+    kinds = {f["kind"] for _, _, fs in wa_settings.GROUPS.values() for f in fs}
+    check("every field has a kind the page knows how to show",
+          kinds <= {"line", "text", "number", "switch", "choice", "month",
+                    "calendar", "read"}, str(sorted(kinds)))
+    check("a choice says what it accepts",
+          all(f.get("choices") for _, _, fs in wa_settings.GROUPS.values()
+              for f in fs if f["kind"] == "choice"))
 
     rows = wa_settings.read(live, calendars)
     fields = {f["key"]: f for f in rows[0]["fields"]}
@@ -2970,6 +2981,70 @@ def the_world_settings_refuse_to_overwrite() -> None:
                                              calendars), "not one of"))
     check("an emptied box sends null, which is a change somebody can mean",
           wa_settings.coerce("timePosAbbr", "", live, calendars) is None)
+
+    # The kinds beyond a line of text, each with the way it can be got wrong.
+    check("a switch crosses as text, because everything here does",
+          wa_settings.coerce("openSecrets", "true", live, calendars) is True
+          and wa_settings.coerce("openSecrets", "false", live, calendars) is False)
+    check("and anything else in a switch is refused",
+          _raises(lambda: wa_settings.coerce("openSecrets", "yes", live,
+                                             calendars), "on or off"))
+    check("a choice outside its list is refused",
+          _raises(lambda: wa_settings.coerce("placementToc", "middle", live,
+                                             calendars), "left, center, right"))
+    check("and one inside it is not",
+          wa_settings.coerce("placementToc", "center", live, calendars) == "center")
+    check("a word goal may be zero, where a day may not",
+          wa_settings.coerce("goalWords", "0", live, calendars) == 0)
+    check("a field this tool will not change is refused rather than sent",
+          _raises(lambda: wa_settings.coerce("state", "public", live,
+                                             calendars),
+                  "changed on World Anvil"))
+
+    # The read-only group holds whatever the API sends, which is not always a
+    # string, and a page showing "[{'id': ...}]" would be showing nothing.
+    settings_live = {**live, "openSecrets": False, "placementToc": "left",
+                     "genres": [{"title": "Fantasy, Dark"}, {"title": "Sci-Fi"}],
+                     "creationDate": {"date": "2023-02-16 00:18:45.000000"},
+                     "countArticles": 155, "state": "private"}
+    rows = {f["key"]: f for group in wa_settings.read(settings_live, calendars)
+            for f in group["fields"]}
+    check("a list of tagged objects is shown by their titles",
+          rows["genres"]["shown"] == "Fantasy, Dark, Sci-Fi",
+          rows["genres"]["shown"])
+    check("a date wrapped in a timezone is shown as the date, to the second",
+          rows["creationDate"]["shown"] == "2023-02-16 00:18:45",
+          rows["creationDate"]["shown"])
+    check("a switch that is off crosses as text and not as an absence",
+          rows["openSecrets"]["value"] == "false"
+          and not rows["openSecrets"]["empty"], str(rows["openSecrets"]))
+    check("a field World Anvil declares nowhere is marked as that",
+          rows["displayToC"]["loose"] and not rows["placementToc"]["loose"])
+
+    # A switch is the one where the page and the site disagree about type, so
+    # the guard has to hold across that.
+    decided = wa_settings.plan(
+        settings_live, {"openSecrets": {"was": "false", "now": "true"}},
+        calendars)
+    check("a switch turned on is sent as a boolean",
+          decided["sending"] == {"openSecrets": True}, str(decided))
+    # The page believed it was on and asked for it to stay on; the site says
+    # off, so somebody turned it off in between and this is not the press to
+    # undo that with.
+    decided = wa_settings.plan(
+        settings_live, {"openSecrets": {"was": "true", "now": "true"}},
+        calendars)
+    check("and one whose state the page had wrong is held back",
+          not decided["sending"] and decided["held"][0]["key"] == "openSecrets",
+          str(decided))
+    # Asking for what the site already says is nothing to do, whichever way
+    # round the page had it.
+    decided = wa_settings.plan(
+        settings_live, {"openSecrets": {"was": "true", "now": "false"}},
+        calendars)
+    check("while asking for what is already there is simply nothing",
+          not decided["sending"] and not decided["held"]
+          and decided["unchanged"][0]["key"] == "openSecrets", str(decided))
 
     # The guard: what the page was shown against what the site says now.
     decided = wa_settings.plan(

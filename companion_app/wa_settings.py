@@ -26,14 +26,24 @@ import json
 from typing import Any, Callable
 
 # group -> (title, blurb, fields). A field is:
-#   key    World Anvil's, never reworded
-#   label  this tool's
-#   kind   how the page shows it: line | number | month | calendar
-#   note   why it is here, or what World Anvil does with it
+#   key     World Anvil's, never reworded
+#   label   this tool's
+#   kind    how the page shows it, and what it accepts:
+#             line      short text
+#             text      prose, in a box
+#             number    a whole number, `least` or zero and up
+#             switch    a boolean
+#             choice    one of `choices`
+#             month     a place in the calendar, offered by name
+#             calendar  one of the world's calendars
+#             read      shown and not editable, for a stated reason
+#   note    why it is here, or what World Anvil does with it
+#   loose   true when the field comes back live but is in no published
+#           schema, so sending it is a guess this tool makes visible
 #
-# Every one of these is nullable in the live reading or in the published
-# schema, so an emptied box sends null and says so first.
-GROUPS: dict[str, tuple[str, str, tuple[dict[str, str], ...]]] = {
+# An emptied box sends null. Every editable field here is nullable in the
+# live reading or in the published schema for PATCH /world.
+GROUPS: dict[str, tuple[str, str, tuple[dict[str, Any], ...]]] = {
     "era": (
         "Era and calendar",
         "How World Anvil names and dates this world's years.",
@@ -63,6 +73,166 @@ GROUPS: dict[str, tuple[str, str, tuple[dict[str, str], ...]]] = {
             {"key": "worldDateFormat", "label": "Date format", "kind": "line",
              "note": "Empty here and undocumented, so nothing in this tool "
                      "knows what it accepts."},
+        ),
+    ),
+    "identity": (
+        "What the world is called",
+        "The name, the blurb, and what search engines are told.",
+        (
+            {"key": "title", "label": "Title", "kind": "line", "note": ""},
+            {"key": "subtitle", "label": "Subtitle", "kind": "line",
+             "note": "Shown under the title on the world's front page."},
+            {"key": "description", "label": "Description", "kind": "text",
+             "note": "The world's own blurb. BBCode, as the site stores it."},
+            {"key": "excerpt", "label": "Excerpt", "kind": "text",
+             "note": "The short form, where a list of worlds shows one."},
+            {"key": "tags", "label": "Tags", "kind": "line",
+             "note": "Comma separated, in one string."},
+            {"key": "goalWords", "label": "Word goal", "kind": "number",
+             "least": 0, "note": "What the progress figures count towards."},
+            {"key": "copyright", "label": "Copyright", "kind": "line",
+             "note": ""},
+            {"key": "worldCreditsOverride", "label": "Credits", "kind": "text",
+             "note": "Replaces the credits World Anvil would write itself."},
+            {"key": "metaTitle", "label": "Search title", "kind": "line",
+             "note": "What a search engine is given. Empty means the title."},
+            {"key": "metaDescription", "label": "Search description",
+             "kind": "text", "note": ""},
+        ),
+    ),
+    "display": (
+        "What a reader is shown",
+        "Which parts of an article and of the world appear to somebody "
+        "reading it.",
+        (
+            {"key": "displayToC", "label": "Table of contents",
+             "kind": "switch", "loose": True, "note": ""},
+            {"key": "placementToc", "label": "…placed", "kind": "choice",
+             "choices": ("left", "center", "right"), "note": ""},
+            {"key": "displayMaps", "label": "Maps", "kind": "switch",
+             "loose": True, "note": ""},
+            {"key": "placementMaps", "label": "…placed", "kind": "choice",
+             "choices": ("left", "center", "right"), "note": ""},
+            {"key": "displayTimelines", "label": "Timelines", "kind": "switch",
+             "loose": True, "note": ""},
+            {"key": "placementTimelines", "label": "…placed", "kind": "choice",
+             "choices": ("left", "center", "right"), "note": ""},
+            {"key": "displayRecentArticles", "label": "Recent articles",
+             "kind": "switch", "note": ""},
+            {"key": "displayOtherArticles", "label": "Other articles",
+             "kind": "switch", "note": ""},
+            {"key": "displayArticleTooltips", "label": "Tooltips on links",
+             "kind": "switch",
+             "note": "A mention shows the target's excerpt on hover."},
+            {"key": "displayBlockHeaders", "label": "Block headers",
+             "kind": "switch", "note": ""},
+            {"key": "displaySharingButtons", "label": "Sharing buttons",
+             "kind": "switch", "note": ""},
+            {"key": "displaySocials", "label": "Social links",
+             "kind": "switch", "loose": True,
+             "note": "The five handles below."},
+            {"key": "displayFollowers", "label": "Followers",
+             "kind": "switch", "loose": True, "note": ""},
+            {"key": "displayDiscussionBoards", "label": "Discussion boards",
+             "kind": "switch", "loose": True, "note": ""},
+            {"key": "displayCommunityFeatures", "label": "Community features",
+             "kind": "switch", "note": ""},
+            {"key": "displayCampaigns", "label": "Campaigns", "kind": "switch",
+             "note": ""},
+            {"key": "displayHeroes", "label": "Heroes", "kind": "switch",
+             "note": ""},
+            {"key": "displayWorldMeta", "label": "World meta",
+             "kind": "switch",
+             "note": "Whether the prose below this page is public."},
+            {"key": "displaySecureLinks", "label": "Secure links",
+             "kind": "switch", "note": ""},
+            {"key": "displayDefaultTheme", "label": "Default theme",
+             "kind": "switch", "note": ""},
+            {"key": "displayBootstrapVersion", "label": "Layout version",
+             "kind": "choice", "choices": ("bs3", "bs5"),
+             "note": "Which of World Anvil's two page layouts this world "
+                     "uses."},
+        ),
+    ),
+    "access": (
+        "Who reaches it",
+        "What is private by default, and what a follower is called.",
+        (
+            {"key": "articlesPrivateOnCreation",
+             "label": "New articles start private", "kind": "switch",
+             "note": ""},
+            {"key": "openSecrets", "label": "Secrets are open",
+             "kind": "switch", "note": ""},
+            {"key": "activateVisibilityToggle", "label": "Visibility toggle",
+             "kind": "switch",
+             "note": "Gives a reader a switch for private content they can "
+                     "already see."},
+            {"key": "activationDescription", "label": "Activation text",
+             "kind": "text",
+             "note": "Shown to somebody arriving with the access code."},
+            {"key": "followersNominal", "label": "A follower is called",
+             "kind": "line", "note": "Empty means World Anvil's own word."},
+            {"key": "followersPlural", "label": "…and several are",
+             "kind": "line", "note": ""},
+            {"key": "lockSlug", "label": "Lock the address",
+             "kind": "switch",
+             "note": "Stops the world's URL changing when its title does."},
+            {"key": "markCompleteWorldMeta", "label": "World meta is finished",
+             "kind": "switch",
+             "note": "World Anvil's own checklist, not this tool's."},
+        ),
+    ),
+    "elsewhere": (
+        "Where else the world is",
+        "Handles and hooks. Each is the account name, as World Anvil asks "
+        "for it.",
+        (
+            {"key": "twitter", "label": "Twitter", "kind": "line", "note": ""},
+            {"key": "facebook", "label": "Facebook", "kind": "line",
+             "note": ""},
+            {"key": "patreon", "label": "Patreon", "kind": "line", "note": ""},
+            {"key": "twitch", "label": "Twitch", "kind": "line", "note": ""},
+            {"key": "discord", "label": "Discord", "kind": "line", "note": ""},
+            {"key": "webhookGlobal", "label": "Webhook", "kind": "line",
+             "note": "Where World Anvil announces changes to this world."},
+            {"key": "gatrackingcode", "label": "Analytics code",
+             "kind": "line", "note": ""},
+        ),
+    ),
+    "fixed": (
+        "What the site says, and this tool will not change",
+        "Read here, changed on World Anvil. Each of these either costs "
+        "something to get wrong or is not a setting at all.",
+        (
+            {"key": "state", "label": "Visibility", "kind": "read",
+             "note": "The switch that makes the whole world readable by "
+                     "anyone. It belongs on the site, where what it does is "
+                     "spelled out."},
+            {"key": "slug", "label": "Address", "kind": "read",
+             "note": "Every link to this world is built on it."},
+            {"key": "url", "label": "Its URL", "kind": "read", "note": ""},
+            {"key": "accessCode", "label": "Access code", "kind": "read",
+             "note": "What lets somebody into a private world."},
+            {"key": "editor", "label": "Editor", "kind": "read",
+             "note": "Which article editor this world opens in."},
+            {"key": "genres", "label": "Genres", "kind": "read",
+             "note": "Chosen from World Anvil's own list."},
+            {"key": "rpgsystems", "label": "Game systems", "kind": "read",
+             "note": ""},
+            {"key": "owner", "label": "Owner", "kind": "read", "note": ""},
+            {"key": "countArticles", "label": "Articles", "kind": "read",
+             "note": ""},
+            {"key": "countMaps", "label": "Maps", "kind": "read", "note": ""},
+            {"key": "countTimelines", "label": "Timelines", "kind": "read",
+             "note": ""},
+            {"key": "countFollowers", "label": "Followers", "kind": "read",
+             "note": ""},
+            {"key": "views", "label": "Views", "kind": "read", "note": ""},
+            {"key": "creationDate", "label": "Made", "kind": "read",
+             "note": ""},
+            {"key": "updateDate", "label": "Last touched", "kind": "read",
+             "note": "Moves whenever anything in the world changes, which is "
+                     "why a change here is checked field by field."},
         ),
     ),
 }
@@ -110,6 +280,25 @@ def calendar_in_use(live: dict, calendars: list[dict]) -> dict | None:
     return calendars[0] if len(calendars) == 1 else None
 
 
+def _plain(value: Any) -> str:
+    """A World Anvil value as a line of text.
+
+    The read-only group holds whatever the API sends, which is sometimes a
+    list of tagged objects and sometimes a date wrapped in a timezone. Both
+    have a title or a date inside them and nothing else worth showing.
+    """
+    if isinstance(value, dict):
+        if value.get("title"):
+            return str(value["title"]).strip()
+        # A date arrives with six digits of microsecond nobody is reading.
+        return str(value.get("date") or "").strip()[:19]
+    if isinstance(value, list):
+        return ", ".join(part for part in (_plain(one) for one in value) if part)
+    if isinstance(value, bool):
+        return "on" if value else "off"
+    return str(value)
+
+
 def _shown(field: dict, value: Any, months: list[dict],
            calendars: list[dict]) -> str:
     """The value as a person reads it: a month by name, a calendar by title."""
@@ -125,7 +314,7 @@ def _shown(field: dict, value: Any, months: list[dict],
             if str(calendar.get("id")) == str(value):
                 return str(calendar.get("title") or value)
         return str(value)
-    return str(value)
+    return _plain(value)
 
 
 def read(live: dict, calendars: list[dict]) -> list[dict]:
@@ -137,9 +326,14 @@ def read(live: dict, calendars: list[dict]) -> list[dict]:
         rows = []
         for field in fields:
             value = live.get(field["key"])
+            # Everything crosses to the page as text, `_text` being the one
+            # form values are compared in on the way back. The read-only group
+            # is the exception: it is shown and never returned, so it can be
+            # rendered for a person instead.
+            plain = _plain(value) if field["kind"] == "read" else _text(value)
             rows.append({
-                **field,
-                "value": "" if value is None else str(value),
+                "note": "", "loose": False, "choices": (), **field,
+                "value": plain,
                 "shown": _shown(field, value, months, calendars),
                 "empty": value is None or value == "",
             })
@@ -161,11 +355,25 @@ def coerce(key: str, text: str, live: dict, calendars: list[dict]) -> Any:
     field = FIELDS.get(key)
     if field is None:
         raise ValueError(f"no setting called {key!r}")
+    if field["kind"] == "read":
+        raise ValueError(f"{field['label']} is read here and changed on "
+                         "World Anvil")
     text = (text or "").strip()
     if not text:
         return None
 
-    if field["kind"] == "line":
+    if field["kind"] in ("line", "text"):
+        return text
+
+    if field["kind"] == "switch":
+        if text not in ("true", "false"):
+            raise ValueError(f"{field['label']} is on or off, not {text!r}")
+        return text == "true"
+
+    if field["kind"] == "choice":
+        if text not in field["choices"]:
+            raise ValueError(f"{field['label']} is one of "
+                             + ", ".join(field["choices"]))
         return text
 
     if field["kind"] == "calendar":
@@ -174,12 +382,13 @@ def coerce(key: str, text: str, live: dict, calendars: list[dict]) -> Any:
             raise ValueError(f"{text!r} is not one of this world's calendars")
         return text
 
+    least = field.get("least", 1)
     try:
         number = int(text)
     except ValueError:
         raise ValueError(f"{field['label']} wants a whole number") from None
-    if number < 1:
-        raise ValueError(f"{field['label']} counts from one")
+    if number < least:
+        raise ValueError(f"{field['label']} counts from {least}")
 
     using = calendar_in_use(live, calendars)
     months = _months(using) if using else []
@@ -199,13 +408,24 @@ def coerce(key: str, text: str, live: dict, calendars: list[dict]) -> Any:
     return number
 
 
-def _same(one: Any, two: Any) -> bool:
-    """Whether two values say the same thing, across the JSON round trip.
+def _text(value: Any) -> str:
+    """One value in the one form everything here is compared in.
 
-    A month comes back from the page as text and from World Anvil as an
-    integer, and null and the empty box are the same absence.
+    Everything crosses to the page as text, so the comparison happens there
+    too. A month is an integer on the site and a string in the box; a switch
+    is a boolean on the site and "true" in the box; null and an empty box are
+    the same absence.
     """
-    return ("" if one is None else str(one)) == ("" if two is None else str(two))
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _same(one: Any, two: Any) -> bool:
+    """Whether two values say the same thing, across the JSON round trip."""
+    return _text(one) == _text(two)
 
 
 def plan(live: dict, changes: dict[str, dict], calendars: list[dict]) -> dict:
