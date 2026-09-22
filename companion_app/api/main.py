@@ -214,9 +214,14 @@ class NewChronologyEntry(BaseModel):
     year: int
     month: str
     day_start: int
+    # Three entries in the file span two or three days, so a range is a thing
+    # an author writes rather than an accident of the parser.
     day_end: int | None = None
     body: str
+    # Both of these are the timeline's own rather than the markdown's, and both
+    # are set through the overlay once the entry exists.
     title: str | None = None
+    significance: int | None = None
 
 
 @app.get("/api/chronology")
@@ -264,8 +269,9 @@ def chronology_add(body: NewChronologyEntry) -> dict:
     try:
         made = chronology.add(body.year, body.month, body.day_start,
                               body.body, body.day_end)
-        if body.title:
-            return chronology.set_overlay(made["key"], body.title, None)
+        if body.title or body.significance is not None:
+            return chronology.set_overlay(made["key"], body.title or None,
+                                          body.significance)
         return made
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

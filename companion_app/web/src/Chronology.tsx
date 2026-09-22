@@ -20,6 +20,9 @@ const MONTHS = [
   "Sexto", "Septimo", "Octavo", "Nono", "Decimo",
 ];
 
+// What an entry is worth on the timeline when nobody has said otherwise.
+const SIGNIFICANCE_DEFAULT = 2;
+
 const LEVELS = [
   "Milestone / Era changing",
   "Major / Global",
@@ -42,7 +45,8 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
   const [fresh, setFresh] = useState({
-    year: "", month: MONTHS[0], day: "1", body: "",
+    year: "", month: MONTHS[0], day: "1", to: "", title: "",
+    significance: String(SIGNIFICANCE_DEFAULT), body: "",
   });
 
   function load() {
@@ -113,14 +117,22 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
         year: Number(fresh.year),
         month: fresh.month,
         day_start: Number(fresh.day),
+        day_end: fresh.to ? Number(fresh.to) : null,
         body: fresh.body,
+        title: fresh.title.trim() || undefined,
+        significance: Number(fresh.significance),
       });
       setAdding(false);
-      setFresh({ year: "", month: MONTHS[0], day: "1", body: "" });
+      setFresh({
+        year: "", month: MONTHS[0], day: "1", to: "", title: "",
+        significance: String(SIGNIFICANCE_DEFAULT), body: "",
+      });
       load();
-      // Straight into it, since a new entry has no title until one is set.
-      setOpen(made.key);
-      setDraft(made.title);
+      // Straight into the title, unless the form already gave it one.
+      if (!made.titled) {
+        setOpen(made.key);
+        setDraft(made.title);
+      }
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -243,9 +255,41 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               placeholder="1016"
               className="w-20 rounded border border-slate-300 px-1 py-1"
             />
+            <span className="text-slate-500">to</span>
+            <input
+              aria-label="last day"
+              type="number"
+              min={1}
+              max={28}
+              value={fresh.to}
+              onChange={(ev) => setFresh({ ...fresh, to: ev.target.value })}
+              placeholder="—"
+              title="For an entry that spans days. Leave it empty for one day."
+              className="w-14 rounded border border-slate-300 px-1 py-1"
+            />
             <span className="text-slate-400">
               · written into {data.source}, where its date puts it
             </span>
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <input
+              aria-label="title"
+              value={fresh.title}
+              onChange={(ev) => setFresh({ ...fresh, title: ev.target.value })}
+              placeholder="Title on the timeline · cut from the first sentence if left empty"
+              className="flex-1 rounded border border-slate-300 px-2 py-1"
+            />
+            <select
+              aria-label="significance"
+              value={fresh.significance}
+              onChange={(ev) => setFresh({ ...fresh, significance: ev.target.value })}
+              className="rounded border border-slate-300 bg-white px-1 py-1"
+            >
+              {LEVELS.map((label, i) => (
+                <option key={i} value={i}>{i} · {label}</option>
+              ))}
+            </select>
           </div>
           <textarea
             aria-label="what happened"

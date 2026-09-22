@@ -355,6 +355,10 @@ def add(year: int, month: str, day_start: int, body: str,
         raise ValueError(f"no month named {month!r}")
     if not 1 <= day_start <= 28:
         raise ValueError("a month is 28 days")
+    # The same guard `set_date` has. Without it a range could be written
+    # backwards, or off the end of the month, straight into canon.
+    if day_end is not None and not day_start <= day_end <= 28:
+        raise ValueError("the end of a range falls before its start")
     if not body.strip():
         raise ValueError("an entry with no text is not an entry")
 
