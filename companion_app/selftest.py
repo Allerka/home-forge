@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import collections
 import pathlib
+import shutil
 import sys
 import tempfile
 
@@ -2783,14 +2784,14 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
             "3": {"title": "untitled", "url": "u3.", "size": 0, "folder": "-1"},
             "4": {"title": "in-prose.png", "url": "u4", "size": 1024, "folder": "-1"},
         },
-        "usage": {
-            "1": [{"slug": "norland", "title": "Norland", "label": "Cover"}],
-            "4": [{"slug": "basilisk", "title": "Basilisk", "label": "in the text"}],
-        },
         "folders": {"f1": "Norland Lineage"},
-        "articles": [{"slug": "norland", "title": "Norland"},
-                     {"slug": "basilisk", "title": "Basilisk"},
-                     {"slug": "eastmarch", "title": "Eastmarch"}],
+        "articles": {
+            "norland": {"title": "Norland",
+                        "holds": [{"id": "1", "label": "Cover"}]},
+            "basilisk": {"title": "Basilisk",
+                         "holds": [{"id": "4", "label": "in the text"}]},
+            "eastmarch": {"title": "Eastmarch", "holds": []},
+        },
     }
     out = wa_images.survey(made)
 
@@ -2831,8 +2832,112 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
           all(f["count"] > 0 for f in out["folders"]))
 
     check("a library nobody has read is empty rather than broken",
-          wa_images.survey({"read": None, "images": {}, "usage": {}})
+          wa_images.survey({"read": None, "images": {}, "articles": {}})
           ["counts"]["images"] == 0)
+
+
+def the_library_reading_skips_what_has_not_moved() -> None:
+    """A second reading costs only what has changed, and a stopped one costs nothing.
+
+    The first reading of this world is a few hundred requests and four and a
+    half minutes. Both listings say when each record last changed, so anything
+    whose date matches the last reading is taken from the cache: the second
+    reading is the two listings and nothing else.
+
+    Stopping has to write nothing at all. A part-read catalogue would be
+    missing most of the articles and would call almost every picture unused,
+    which is worse than the reading nobody took.
+    """
+    print("\nreading the library again")
+    import wa_images
+
+    class Row:
+        def __init__(self, slug, wa_id, template="person"):
+            self.slug, self.wa_id, self.template = slug, wa_id, template
+            self.title = slug.title()
+
+    people = [Row("norland", "wa-1"), Row("eastmarch", "wa-2")]
+    counted = {"image": 0, "article": 0, "folder": 0}
+
+    def source(image_stamp="mon", article_stamp="mon"):
+        def image(image_id):
+            counted["image"] += 1
+            return {"size": 100, "filename": "a.png", "pageUrl": "p"}
+
+        def article(wa_id):
+            counted["article"] += 1
+            return {"cover": {"id": 7}, "content": "words"}
+
+        def folder(folder_id):
+            counted["folder"] += 1
+            return {"title": "Portraits"}
+
+        return {
+            "images": lambda: [{"id": 7, "title": "a.png", "url": "u",
+                                "state": "public", "folderId": "f1",
+                                "updateDate": {"date": image_stamp}}],
+            "articles": lambda: [{"id": "wa-1", "updateDate": {"date": article_stamp}},
+                                 {"id": "wa-2", "updateDate": {"date": article_stamp}}],
+            "image": image, "article": article, "folder": folder,
+        }
+
+    was = wa_images.CATALOGUE
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        wa_images.CATALOGUE = scratch / "catalogue.json"
+
+        first = wa_images.read_everything(people, source())
+        check("the first reading fetches everything",
+              counted == {"image": 1, "article": 2, "folder": 1}, str(counted))
+        check("and records what it fetched",
+              first["fetched"] == {"images": 1, "articles": 2}, str(first["fetched"]))
+
+        counted.update(image=0, article=0, folder=0)
+        again = wa_images.read_everything(people, source())
+        check("a second reading with nothing changed fetches nothing",
+              counted == {"image": 0, "article": 0, "folder": 0}, str(counted))
+        check("and says so", again["fetched"] == {"images": 0, "articles": 0},
+              str(again["fetched"]))
+        check("while still answering the same",
+              wa_images.survey(again)["counts"] == wa_images.survey(first)["counts"])
+
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source(image_stamp="tue"))
+        check("a picture that changed is read again, and nothing else",
+              counted == {"image": 1, "article": 0, "folder": 0}, str(counted))
+
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source(image_stamp="tue",
+                                                 article_stamp="tue"))
+        check("an article that changed is read again, and nothing else",
+              counted == {"image": 0, "article": 2, "folder": 0}, str(counted))
+
+        # Stopping.
+        held = wa_images.CATALOGUE.read_bytes()
+        counted.update(image=0, article=0, folder=0)
+        try:
+            wa_images.read_everything(people, source(image_stamp="wed"),
+                                      should_stop=lambda: True)
+            check("a reading asked to stop raises", False, "it ran to the end")
+        except wa_images.Stopped:
+            check("a reading asked to stop raises", True)
+        check("and writes nothing, so the last good reading stands",
+              wa_images.CATALOGUE.read_bytes() == held)
+
+        # The shape an older cache had, which nothing can be skipped against.
+        wa_images.CATALOGUE.write_text(
+            '{"read": "old", "images": {}, "usage": {}, "articles": []}',
+            encoding="utf-8")
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source())
+        check("a cache in the older shape is read again rather than half-trusted",
+              counted["article"] == 2, str(counted))
+        check("and surveying one does not fall over",
+              wa_images.survey({"read": "old", "images": {}, "articles": []})
+              ["counts"]["images"] == 0)
+    finally:
+        wa_images.CATALOGUE = was
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def the_local_writes_answer_as_declared() -> None:
@@ -3107,6 +3212,7 @@ def main() -> int:
     the_lineage_is_derived_from_one_reading()
     the_chronology_can_be_written_back()
     the_picture_library_is_crossed_with_the_articles()
+    the_library_reading_skips_what_has_not_moved()
     the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()

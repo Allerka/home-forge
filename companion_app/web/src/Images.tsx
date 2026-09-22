@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import type { ImageLibrary, LibraryImage } from "./api";
 import type { ImageProgress } from "./api";
-import { imageLibrary, imageProgress, pullImages, readable } from "./api";
+import {
+  imageLibrary,
+  imageProgress,
+  pullImages,
+  readable,
+  stopPullingImages,
+} from "./api";
 
 /**
  * The world's pictures, and which of them nothing is using.
@@ -97,28 +103,58 @@ export default function Images({
 
   useEffect(() => {
     imageLibrary().then(setLibrary).catch((e) => setError(readable(e)));
+    // A reading runs on the backend, not in this page, so one can be going on
+    // while this is closed. Coming back to it should show that rather than a
+    // still library and no sign of the work.
+    imageProgress()
+      .then((far) => {
+        if (far.running) {
+          setReading(true);
+          setFar(far);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  // Watch a reading, whoever started it, and pick the library up when it ends.
+  useEffect(() => {
+    if (!reading) return;
+    const watching = window.setInterval(() => {
+      imageProgress()
+        .then((far) => {
+          setFar(far);
+          if (!far.running) {
+            setReading(false);
+            setFar(null);
+            imageLibrary().then(setLibrary).catch(() => {});
+          }
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => window.clearInterval(watching);
+  }, [reading]);
 
   async function refill() {
     setReading(true);
     setError(null);
     setFar(null);
-    // The reading is a few hundred requests with a pause between each, so it
-    // runs for minutes. The handler is synchronous, which means uvicorn gives
-    // it a thread of its own and a poll of how far it has got is answered
-    // while it works. Without this the button said "reading…" and nothing
-    // told anybody whether it was working or stuck.
-    const watching = window.setInterval(() => {
-      imageProgress().then(setFar).catch(() => {});
-    }, 1500);
     try {
       setLibrary(await pullImages());
     } catch (e) {
       setError(readable(e));
     } finally {
-      window.clearInterval(watching);
+      // The watcher clears `reading` when the backend says it has stopped,
+      // which is also what happens if this page was closed while it ran.
       setReading(false);
       setFar(null);
+    }
+  }
+
+  async function stop() {
+    try {
+      await stopPullingImages();
+    } catch (e) {
+      setError(readable(e));
     }
   }
 
@@ -160,6 +196,14 @@ export default function Images({
         >
           {reading ? "reading…" : library.read ? "read again" : "read the library"}
         </button>
+        {reading && (
+          <button
+            onClick={() => void stop()}
+            className="rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50"
+          >
+            stop
+          </button>
+        )}
         <button onClick={onClose} className="text-xs text-slate-500 underline">
           back to the editor
         </button>

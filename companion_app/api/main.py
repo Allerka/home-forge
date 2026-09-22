@@ -533,13 +533,21 @@ def image_progress() -> dict:
     return publish.image_progress()
 
 
+@app.post("/api/images/stop")
+def stop_pulling_images() -> dict:
+    """Ask a running reading of the library to stop. Writes nothing."""
+    return publish.stop_pulling_images()
+
+
 @app.post("/api/images/pull")
 def pull_images() -> dict:
     """Read every image and every article's use of one. Writes nothing."""
     try:
         return publish.pull_images()
     except publish.PublishError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+        # 409 rather than 502: the editor reads a gateway code as "the backend
+        # is not there", and a reading somebody stopped on purpose is not that.
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @app.get("/api/lineage")

@@ -958,3 +958,28 @@ this tool. Uploading stays a thing to do in the editor.
   served while the reading works. The page asks every second and a half and
   shows the phase with it, because "images 42 of 110" and "articles 42 of 148"
   are different kinds of waiting.
+- **A second reading of the library costs almost nothing.** Both World Anvil
+  listings say when each record last changed, and they are a handful of
+  requests for the whole world, so anything whose date matches the last
+  reading is taken from the cache. The first reading here is 104 images plus
+  148 articles and about four and a half minutes; the next one, with nothing
+  changed, is **3.7 seconds**. What it did fetch is reported as `fetched`.
+
+  Reading every article is not optional and is why the button touches both.
+  An image record does not say what uses it, so a picture can only be called
+  unused once everything that could be using it has been looked at.
+
+  The catalogue now keeps what each article holds, rather than a usage map
+  built while reading. That is what lets an unchanged article be skipped: its
+  row still says which pictures it holds, and `survey` inverts the rows. A
+  catalogue in the older shape is read again from scratch rather than
+  half-trusted.
+- **A reading survives the page and can be stopped.** It runs on the backend,
+  so closing the page does not end it; opening the page asks
+  `GET /api/images/progress` and picks up one already in flight, then reads
+  the library again when it finishes. `POST /api/images/stop` asks it to stop
+  at the next record, and a stopped reading **writes nothing** — a part-read
+  catalogue would be missing most of the articles and would call almost every
+  picture unused, which is worse than the reading nobody took. The refusal
+  comes back as 409, because the editor reads a gateway code as "the backend
+  is not there" and a stop is not that.

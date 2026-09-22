@@ -174,89 +174,141 @@ def catalogue_save(data: dict) -> None:
 ROOT_FOLDER = "-1"          # World Anvil's id for "not in a folder"
 
 
-def read_everything(entities, list_images, fetch_image, fetch_article,
-                    fetch_folder=None, progress=None) -> dict:
-    """Read every image and every article's use of one, and cache the pair.
+class Stopped(Exception):
+    """The reading was asked to stop, so nothing was written."""
 
-    Two passes, because neither side answers for the other: an image record
-    does not say what uses it, and an article names only the images it holds.
-    Roughly 260 requests for this world, which is why it is an explicit act
-    with a cache behind it rather than something an open article triggers.
 
-    A record that cannot be read is skipped rather than failing the pass. What
-    came back is still worth having, and the reading says what it missed.
+def read_everything(entities, source, progress=None, should_stop=None) -> dict:
+    """Read the library and every article's use of it, skipping what has not moved.
+
+    `source` carries the five calls this needs: `images()` and `articles()`
+    list what the world holds, each row with the date it last changed;
+    `image(id)`, `article(wa_id)` and `folder(id)` read one of a thing.
+
+    Both listings are cheap — a handful of requests for the whole world — and
+    both say when each record last changed. Anything whose date matches what
+    the last reading recorded is taken from the cache instead of fetched, so a
+    second reading costs only what has actually moved. The first one is still
+    a few hundred requests.
+
+    Reading every article is not optional. An image record does not say what
+    uses it, so the only way to know a picture is unused is to have looked at
+    everything that could be using it.
+
+    Asked to stop, it raises rather than saving. A part-read catalogue would
+    have most of the articles missing and would call almost every picture
+    unused, which is worse than no reading at all.
     """
     import time
 
-    failed: list[str] = []
-    images: dict[str, dict] = {}
+    held = catalogue_load()
+    known_images = held.get("images") or {}
+    known_folders = held.get("folders") or {}
+    # An older cache kept the articles as a list of names and the usage in a
+    # map of its own. Nothing can be skipped against that, so it is read again
+    # from scratch rather than half-trusted.
+    known_articles = held.get("articles")
+    if not isinstance(known_articles, dict):
+        known_articles = {}
 
-    rows = list_images()
+    def halt() -> None:
+        if should_stop is not None and should_stop():
+            raise Stopped()
+
+    failed: list[str] = []
+    fetched = {"images": 0, "articles": 0}
+
+    # --- the pictures ------------------------------------------------------
+    rows = source["images"]()
+    by_wa_id = {e.wa_id: e.slug for e in entities if e.wa_id}
+    images: dict[str, dict] = {}
     for i, row in enumerate(rows, 1):
+        halt()
         image_id = str(row["id"])
+        stamp = row.get("updateDate")
+        stamp = stamp.get("date") if isinstance(stamp, dict) else stamp
+        was = known_images.get(image_id)
         record = {
             "title": row.get("title") or "",
             "url": row.get("url") or "",
             "state": row.get("state") or "",
             "folder": str(row.get("folderId") or ROOT_FOLDER),
-            "updated": (row.get("updateDate") or {}).get("date")
-            if isinstance(row.get("updateDate"), dict) else row.get("updateDate"),
+            "updated": stamp,
         }
-        try:
-            full = fetch_image(row["id"])
-            record["size"] = full.get("size")
-            record["filename"] = full.get("filename") or ""
-            record["pageUrl"] = full.get("pageUrl") or ""
-        except Exception as exc:                           # noqa: BLE001
-            failed.append(f"image {image_id}: {type(exc).__name__}")
+        if was and was.get("updated") == stamp and "size" in was:
+            record.update(size=was.get("size"), filename=was.get("filename"),
+                          pageUrl=was.get("pageUrl"))
+        else:
+            try:
+                full = source["image"](row["id"])
+                record.update(size=full.get("size"),
+                              filename=full.get("filename") or "",
+                              pageUrl=full.get("pageUrl") or "")
+                fetched["images"] += 1
+            except Exception as exc:                       # noqa: BLE001
+                failed.append(f"image {image_id}: {type(exc).__name__}")
+            time.sleep(THROTTLE)
         images[image_id] = record
         if progress:
             progress("images", i, len(rows))
+
+    # --- the folders they sit in -------------------------------------------
+    folders: dict[str, str] = {}
+    wanted = sorted({r["folder"] for r in images.values()} - {ROOT_FOLDER})
+    for i, folder_id in enumerate(wanted, 1):
+        halt()
+        if progress:
+            progress("folders", i, len(wanted))
+        if folder_id in known_folders:
+            folders[folder_id] = known_folders[folder_id]
+            continue
+        try:
+            folders[folder_id] = source["folder"](folder_id).get("title") or folder_id
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"folder {folder_id}: {type(exc).__name__}")
         time.sleep(THROTTLE)
 
-    # The folders images are filed in. There is no listing of them — the world
-    # endpoint answers with nothing — but each one resolves by the id an image
-    # carries, and there are only a handful.
-    folders: dict[str, str] = {}
-    if fetch_folder is not None:
-        wanted = sorted({r["folder"] for r in images.values()}) 
-        for seen, folder_id in enumerate(wanted, 1):
-            if progress:
-                progress("folders", seen, len(wanted))
-            if folder_id == ROOT_FOLDER:
-                continue
-            try:
-                folders[folder_id] = fetch_folder(folder_id).get("title") or folder_id
-            except Exception as exc:                       # noqa: BLE001
-                failed.append(f"folder {folder_id}: {type(exc).__name__}")
-            time.sleep(THROTTLE)
+    # --- and what is holding them ------------------------------------------
+    listed = {}
+    for row in source["articles"]():
+        stamp = row.get("updateDate")
+        listed[row["id"]] = stamp.get("date") if isinstance(stamp, dict) else stamp
 
-    usage: dict[str, list[dict]] = {}
+    articles: dict[str, dict] = {}
     tracked = [e for e in entities if e.wa_id]
     for i, entity in enumerate(tracked, 1):
-        try:
-            article = fetch_article(entity.wa_id)
-        except Exception as exc:                           # noqa: BLE001
-            failed.append(f"{entity.slug}: {type(exc).__name__}")
+        halt()
+        stamp = listed.get(entity.wa_id)
+        was = known_articles.get(entity.slug)
+        if was and stamp is not None and was.get("updated") == stamp:
+            articles[entity.slug] = {**was, "title": entity.title}
             if progress:
                 progress("articles", i, len(tracked))
             continue
-        for held in referenced(entity.wa_id, entity.template, article):
-            usage.setdefault(str(held["id"]), []).append(
-                {"slug": entity.slug, "title": entity.title, "label": held["label"]})
-        # A picture put in the prose is used as surely as one in an image
-        # field, and counting only the fields called three of these unused.
-        for image_id in in_text(article):
-            row = {"slug": entity.slug, "title": entity.title, "label": "in the text"}
-            if row not in usage.setdefault(image_id, []):
-                usage[image_id].append(row)
+        try:
+            article = source["article"](entity.wa_id)
+            fetched["articles"] += 1
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"{entity.slug}: {type(exc).__name__}")
+            if was:
+                articles[entity.slug] = was
+            if progress:
+                progress("articles", i, len(tracked))
+            continue
+        holds = [{"id": str(h["id"]), "label": h["label"]}
+                 for h in referenced(entity.wa_id, entity.template, article)]
+        seen = {h["id"] for h in holds}
+        holds += [{"id": found, "label": "in the text"}
+                  for found in sorted(in_text(article)) if found not in seen]
+        articles[entity.slug] = {"title": entity.title, "wa_id": entity.wa_id,
+                                 "updated": stamp, "holds": holds}
         if progress:
             progress("articles", i, len(tracked))
         time.sleep(THROTTLE)
 
     data = {"read": time.strftime("%Y-%m-%d %H:%M:%S"), "images": images,
-            "usage": usage, "folders": folders, "failed": failed,
-            "articles": [{"slug": e.slug, "title": e.title} for e in tracked]}
+            "folders": folders, "articles": articles, "failed": failed,
+            "fetched": fetched}
     catalogue_save(data)
     return data
 
@@ -271,8 +323,21 @@ def survey(data: dict | None = None) -> dict:
     """
     data = data or catalogue_load()
     images = data.get("images") or {}
-    usage = data.get("usage") or {}
-    articles = data.get("articles") or []
+    held = data.get("articles") or {}
+    if not isinstance(held, dict):      # the older shape; nothing to read from it
+        held = {}
+
+    # Usage is worked out from what each article holds rather than stored
+    # twice. That is what lets a reading skip an article that has not changed:
+    # its row still says which pictures it holds.
+    usage: dict[str, list[dict]] = {}
+    for slug, row in held.items():
+        for one in row.get("holds") or []:
+            usage.setdefault(str(one["id"]), []).append(
+                {"slug": slug, "title": row.get("title") or slug,
+                 "label": one.get("label") or ""})
+    articles = [{"slug": slug, "title": row.get("title") or slug}
+                for slug, row in held.items()]
 
     rows = []
     for image_id, record in images.items():
@@ -311,6 +376,7 @@ def survey(data: dict | None = None) -> dict:
     return {
         "read": data.get("read"),
         "failed": data.get("failed") or [],
+        "fetched": data.get("fetched") or {},
         "folders": folders,
         "counts": {
             "images": len(rows),

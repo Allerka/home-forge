@@ -195,7 +195,8 @@ def lineage(slug: str | None = None) -> dict:
 # Where the picture reading has got to. A dict rather than anything cleverer:
 # one reading runs at a time, the handler is sync so uvicorn gives it a thread
 # of its own, and a poll of this is served while it works.
-_IMAGE_PROGRESS: dict = {"running": False, "phase": "", "done": 0, "total": 0}
+_IMAGE_PROGRESS: dict = {"running": False, "phase": "", "done": 0,
+                         "total": 0, "cancel": False}
 
 
 def image_progress() -> dict:
@@ -204,22 +205,22 @@ def image_progress() -> dict:
 
 
 def pull_images() -> dict:
-    """Read every image in the world and every article's use of one.
+    """Read the library and what holds it, skipping whatever has not moved.
 
-    Two passes and roughly 260 requests for this world, because neither side
-    answers for the other: an image record does not say what uses it, and an
-    article names only the images it holds.
+    The first reading is a few hundred requests. Every one after it costs the
+    two listings plus only the records whose date has changed, because both
+    listings say when each last did.
     """
     import wa_images
 
     module = _push_module()
 
-    def list_images() -> list[dict]:
+    def listing(collection: str) -> list[dict]:
         import requests
         rows, offset = [], 0
         while True:
             answer = requests.post(
-                f"{module.BASE}/world/images", params={"id": WORLD},
+                f"{module.BASE}/world/{collection}", params={"id": WORLD},
                 json={"limit": 50, "offset": offset},
                 headers=module.HEADERS, timeout=30)
             answer.raise_for_status()
@@ -229,35 +230,47 @@ def pull_images() -> dict:
             rows += batch
             offset += 50
 
-    def fetch_image(image_id: int) -> dict:
+    def one(kind: str, thing_id, granularity: int = 1) -> dict:
         import requests
-        answer = requests.get(f"{module.BASE}/image",
-                              params={"id": image_id, "granularity": 1},
+        answer = requests.get(f"{module.BASE}/{kind}",
+                              params={"id": thing_id, "granularity": granularity},
                               headers=module.HEADERS, timeout=30)
         answer.raise_for_status()
         return answer.json()
 
-    def fetch_folder(folder_id: str) -> dict:
-        import requests
-        answer = requests.get(f"{module.BASE}/folder",
-                              params={"id": folder_id, "granularity": 1},
-                              headers=module.HEADERS, timeout=30)
-        answer.raise_for_status()
-        return answer.json()
+    source = {
+        "images": lambda: listing("images"),
+        "articles": lambda: listing("articles"),
+        "image": lambda i: one("image", i),
+        "folder": lambda i: one("folder", i),
+        "article": module.fetch,
+    }
 
     def progress(phase: str, done: int, total: int) -> None:
         _IMAGE_PROGRESS.update(running=True, phase=phase, done=done, total=total)
 
-    _IMAGE_PROGRESS.update(running=True, phase="images", done=0, total=0)
+    _IMAGE_PROGRESS.update(running=True, phase="images", done=0, total=0,
+                           cancel=False, error="")
     try:
         data = wa_images.read_everything(
-            entities.listing(), list_images, fetch_image, module.fetch,
-            fetch_folder, progress)
+            entities.listing(), source, progress,
+            should_stop=lambda: _IMAGE_PROGRESS.get("cancel", False))
+    except wa_images.Stopped:
+        raise PublishError("The reading was stopped. Nothing was written, so "
+                           "the library still says what it said before.")
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "reading the images") from exc
     finally:
-        _IMAGE_PROGRESS.update(running=False)
+        _IMAGE_PROGRESS.update(running=False, cancel=False)
     return wa_images.survey(data)
+
+
+def stop_pulling_images() -> dict:
+    """Ask a running reading to stop at the next record."""
+    if not _IMAGE_PROGRESS.get("running"):
+        return {"running": False, "stopping": False}
+    _IMAGE_PROGRESS["cancel"] = True
+    return {"running": True, "stopping": True}
 
 
 def image_library() -> dict:
