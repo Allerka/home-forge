@@ -537,6 +537,13 @@ export function imageProgress() {
   return json<ImageProgress>("/api/images/progress");
 }
 
+/** Ask a running reading to stop. It writes nothing when it does. */
+export function stopPullingImages() {
+  return json<{ running: boolean; stopping: boolean }>("/api/images/stop", {
+    method: "POST",
+  });
+}
+
 /** Read every image and every article's use of one. Around 260 requests. */
 export function pullImages() {
   return json<ImageLibrary>("/api/images/pull", { method: "POST" });

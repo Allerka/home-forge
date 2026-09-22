@@ -88,7 +88,8 @@ describe("what it opens on", () => {
   test("the last reading, without asking for a new one", async () => {
     const { asked } = mounted();
     await waitFor(() => expect(screen.getByText(/3 images/)).toBeDefined());
-    expect(asked).toEqual(["GET /api/images"]);
+    expect(asked).toContain("GET /api/images");
+    expect(asked.some((a) => a.startsWith("POST"))).toBe(false);
     expect(screen.getByText(/read 2026-09-22 09:01:17/)).toBeDefined();
   });
 
@@ -248,37 +249,15 @@ describe("when something went wrong", () => {
 });
 
 describe("how far the reading has got", () => {
-  test("is asked for while it runs, and shown", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    let settle: ((v: Response) => void) | null = null;
-    const asked: string[] = [];
-    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
-      const method = init?.method ?? "GET";
-      asked.push(`${method} ${url}`);
-      if (url === "/api/images/progress") {
-        return Promise.resolve(new Response(JSON.stringify(
-          { running: true, phase: "images", done: 42, total: 110 },
-        ), { status: 200 }));
-      }
-      if (method === "POST") {
-        return new Promise<Response>((r) => { settle = r; });
-      }
-      return Promise.resolve(new Response(JSON.stringify(library({ read: null })),
-        { status: 200 }));
-    });
-
+  test("is shown while one runs", async () => {
+    vi.stubGlobal("fetch", (url: string) =>
+      Promise.resolve(new Response(JSON.stringify(
+        url === "/api/images/progress"
+          ? { running: true, phase: "images", done: 42, total: 110 }
+          : library({ read: null }),
+      ), { status: 200 })));
     render(<Images onOpen={() => {}} onClose={() => {}} />);
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "read the library" })).toBeDefined(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: "read the library" }));
-    await vi.advanceTimersByTimeAsync(1600);
     await waitFor(() => expect(screen.getByText("images 42 of 110")).toBeDefined());
-    expect(asked).toContain("GET /api/images/progress");
-
-    settle!(new Response(JSON.stringify(library()), { status: 200 }));
-    await waitFor(() => expect(screen.queryByText(/42 of 110/)).toBeNull());
-    vi.useRealTimers();
   });
 
   test("and stops being asked for once it is done", async () => {
@@ -309,6 +288,99 @@ describe("how far the reading has got", () => {
   test("a reading that has not said anything yet shows no figures", async () => {
     await ready(library({ read: null }));
     expect(screen.queryByText(/ of /)).toBeNull();
+  });
+});
+
+describe("a reading that outlives the page", () => {
+  test("one already running is picked up on arrival", async () => {
+    vi.stubGlobal("fetch", (url: string) =>
+      Promise.resolve(new Response(JSON.stringify(
+        url === "/api/images/progress"
+          ? { running: true, phase: "articles", done: 97, total: 148 }
+          : library(),
+      ), { status: 200 })));
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText("articles 97 of 148")).toBeDefined());
+    expect(screen.getByRole("button", { name: "reading…" })).toBeDefined();
+  });
+
+  test("and the library is read again once it ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const state = { running: true };
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      asked.push(url);
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: state.running, phase: "articles", done: 148, total: 148 },
+        ), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText(/148 of 148/)).toBeDefined());
+
+    state.running = false;
+    const before = asked.filter((u) => u === "/api/images").length;
+    await vi.advanceTimersByTimeAsync(1600);
+    await waitFor(() =>
+      expect(asked.filter((u) => u === "/api/images").length).toBeGreaterThan(before),
+    );
+    expect(screen.queryByText(/148 of 148/)).toBeNull();
+    vi.useRealTimers();
+  });
+
+  test("nothing running means nothing is claimed to be", async () => {
+    await ready();
+    expect(screen.queryByRole("button", { name: "reading…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "read again" })).toBeDefined();
+  });
+});
+
+describe("stopping a reading", () => {
+  test("is not offered when none is running", async () => {
+    await ready();
+    expect(screen.queryByRole("button", { name: "stop" })).toBeNull();
+  });
+
+  test("asks the backend to stop", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${url}`);
+      return Promise.resolve(new Response(JSON.stringify(
+        url === "/api/images/progress"
+          ? { running: true, phase: "images", done: 5, total: 104 }
+          : library(),
+      ), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "stop" })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "stop" }));
+    await waitFor(() => expect(asked).toContain("POST /api/images/stop"));
+  });
+
+  test("a stopped reading says the library is as it was", async () => {
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "POST" && url === "/api/images/pull") {
+        return Promise.resolve(new Response(JSON.stringify({
+          detail: "The reading was stopped. Nothing was written, so the "
+            + "library still says what it said before.",
+        }), { status: 409 }));
+      }
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: false, phase: "", done: 0, total: 0 }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read again" })).toBeDefined(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "read again" }));
+    await waitFor(() =>
+      expect(screen.getByText(/still says what it said before/)).toBeDefined(),
+    );
   });
 });
 
