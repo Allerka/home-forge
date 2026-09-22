@@ -640,3 +640,48 @@ describe("when the site has moved on since the reading", () => {
   });
 });
 
+describe("what holds a picture, when it is not an article", () => {
+  const onMap = image({
+    id: "5", title: "Westfall Base.png",
+    usedBy: [{ slug: null, title: "Westfall Region", label: "base image" }],
+  });
+
+  test("a map is named, with what it holds the picture as", async () => {
+    await ready(library({ images: [onMap] }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    expect(screen.getByText("Westfall Region · base image")).toBeDefined();
+  });
+
+  test("and is not offered as something to open, because it does not", async () => {
+    const { onOpen } = await ready(library({ images: [onMap] }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    expect(screen.queryByRole("button", { name: "Westfall Region" })).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  test("a picture a map holds is not called unused", async () => {
+    await ready(library({
+      images: [onMap],
+      counts: { images: 1, unused: 0, empty: 0, articlesWithout: 0, bytes: 1 },
+    }));
+    expect(screen.getByRole("button", { name: /Attached to nothing \(0\)/ }))
+      .toBeDefined();
+  });
+
+  test("an article still opens from the same list", async () => {
+    const { onOpen } = await ready(library({
+      images: [image({
+        id: "6", title: "both.png",
+        usedBy: [
+          { slug: null, title: "World Map", label: "base image" },
+          { slug: "norland", title: "Norland", label: "Cover" },
+        ],
+      })],
+    }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Norland" }));
+    expect(onOpen).toHaveBeenCalledWith("norland");
+    expect(screen.getByText("World Map · base image")).toBeDefined();
+  });
+});
+
