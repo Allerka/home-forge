@@ -1035,3 +1035,20 @@ this tool. Uploading stays a thing to do in the editor.
   once however fresh its date looks — the skip check requires the field to be
   present, not just the date to match. A picture with no date sorts last in
   both directions rather than to the top of one and the bottom of the other.
+- **A deletion is not immediately on every read either.** The reader drops a
+  picture the listing no longer carries — proved against a listing that loses
+  one — so a re-read after deleting should clear it. It sometimes does not,
+  because `world/images` goes on returning what was deleted for a while, the
+  same lag already recorded above for a category PATCH. The reading faithfully
+  records what it was told, and the next one, a minute later, is right.
+
+  `GET /api/images/current` is the answer to that. It compares the live
+  listing against the cached one in two or three requests rather than the two
+  hundred a reading costs, and the page asks on arrival and says what has gone
+  or arrived since. It cannot catch the lag in the moment — it reads the same
+  listing the reading did — but it catches it on the next visit, which is when
+  somebody would otherwise be looking at pictures that are not there.
+
+  The page also asks for the library with `cache: "no-store"`. It answers from
+  a cache on disk, and a browser keeping its own copy on top of that would be
+  a second layer of the same staleness.

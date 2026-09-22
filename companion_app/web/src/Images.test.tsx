@@ -51,11 +51,18 @@ function library(over: Partial<ImageLibrary> = {}): ImageLibrary {
   };
 }
 
-function serving(body: ImageLibrary, pulled?: ImageLibrary) {
+function serving(body: ImageLibrary, pulled?: ImageLibrary,
+                 fresh: Record<string, unknown> | null = null) {
   const asked: string[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     asked.push(`${method} ${url}`);
+    if (url === "/api/images/current") {
+      return Promise.resolve(new Response(JSON.stringify(fresh ?? {
+        read: body.read, live: body.counts.images, held: body.counts.images,
+        gone: [], added: [], current: true,
+      }), { status: 200 }));
+    }
     return Promise.resolve(new Response(
       JSON.stringify(method === "POST" ? (pulled ?? body) : body), { status: 200 },
     ));
@@ -63,16 +70,18 @@ function serving(body: ImageLibrary, pulled?: ImageLibrary) {
   return asked;
 }
 
-function mounted(body = library(), pulled?: ImageLibrary) {
-  const asked = serving(body, pulled);
+function mounted(body = library(), pulled?: ImageLibrary,
+                 fresh: Record<string, unknown> | null = null) {
+  const asked = serving(body, pulled, fresh);
   const onOpen = vi.fn();
   render(<Images onOpen={onOpen} onClose={() => {}} />);
   return { asked, onOpen };
 }
 
 /** The page after its first read has landed; the tabs exist from then on. */
-async function ready(body = library(), pulled?: ImageLibrary) {
-  const state = mounted(body, pulled);
+async function ready(body = library(), pulled?: ImageLibrary,
+                     fresh: Record<string, unknown> | null = null) {
+  const state = mounted(body, pulled, fresh);
   await waitFor(() =>
     expect(screen.getByRole("button", { name: /Everything/ })).toBeDefined(),
   );
@@ -266,6 +275,11 @@ describe("how far the reading has got", () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", (url: string) => {
       asked.push(url);
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
+        }), { status: 200 }));
+      }
       if (url === "/api/images/progress") {
         return Promise.resolve(new Response(JSON.stringify(
           { running: false, phase: "", done: 0, total: 0 },
@@ -311,6 +325,16 @@ describe("a reading that outlives the page", () => {
     const asked: string[] = [];
     vi.stubGlobal("fetch", (url: string) => {
       asked.push(url);
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
+        }), { status: 200 }));
+      }
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
+        }), { status: 200 }));
+      }
       if (url === "/api/images/progress") {
         return Promise.resolve(new Response(JSON.stringify(
           { running: state.running, phase: "articles", done: 148, total: 148 },
@@ -368,6 +392,11 @@ describe("stopping a reading", () => {
             + "library still says what it said before.",
         }), { status: 409 }));
       }
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
+        }), { status: 200 }));
+      }
       if (url === "/api/images/progress") {
         return Promise.resolve(new Response(JSON.stringify(
           { running: false, phase: "", done: 0, total: 0 }), { status: 200 }));
@@ -423,6 +452,11 @@ describe("a picture's own details", () => {
           id: 2, values: { title: "Renamed.png" }, verified: true,
         }), { status: 200 }));
       }
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
+        }), { status: 200 }));
+      }
       if (url === "/api/images/progress") {
         return Promise.resolve(new Response(JSON.stringify(
           { running: false, phase: "", done: 0, total: 0 }), { status: 200 }));
@@ -448,6 +482,11 @@ describe("a picture's own details", () => {
       if ((init?.method ?? "GET") === "PUT") {
         return Promise.resolve(new Response(JSON.stringify({
           id: 2, values: { title: "" }, verified: false,
+        }), { status: 200 }));
+      }
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify({
+          read: "x", live: 3, held: 3, gone: [], added: [], current: true,
         }), { status: 200 }));
       }
       if (url === "/api/images/progress") {
@@ -549,6 +588,55 @@ describe("ordering the grid", () => {
     await userEvent.selectOptions(screen.getByLabelText("sort"), "name");
     await userEvent.click(screen.getByRole("button", { name: /Norland Lineage/ }));
     expect(names().map((n) => n.split(".")[0])).toEqual(["apple", "zebra"]);
+  });
+});
+
+describe("when the site has moved on since the reading", () => {
+  const stale = {
+    read: "2026-09-22 11:25:20", live: 2, held: 3,
+    gone: [{ id: "9", title: "deleted.png" }], added: [], current: false,
+  };
+
+  test("says so, and names what went", async () => {
+    await ready(library(), undefined, stale);
+    await waitFor(() =>
+      expect(screen.getByText(/The site has changed since this was read/))
+        .toBeDefined());
+    expect(screen.getByText(/1 deleted there: deleted.png/)).toBeDefined();
+  });
+
+  test("and offers to read it again from there", async () => {
+    const { asked } = await ready(library(), undefined, stale);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read it again" })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "read it again" }));
+    await waitFor(() => expect(asked).toContain("POST /api/images/pull"));
+  });
+
+  test("counts additions as well as deletions", async () => {
+    await ready(library(), undefined, { ...stale, gone: [], added: ["11", "12"] });
+    await waitFor(() => expect(screen.getByText(/2 added there/)).toBeDefined());
+  });
+
+  test("a library that still matches says nothing at all", async () => {
+    await ready();
+    expect(screen.queryByText(/The site has changed/)).toBeNull();
+  });
+
+  test("and nothing is claimed while a reading is running", async () => {
+    vi.stubGlobal("fetch", (url: string) => {
+      if (url === "/api/images/current") {
+        return Promise.resolve(new Response(JSON.stringify(stale), { status: 200 }));
+      }
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: true, phase: "images", done: 5, total: 99 }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText("images 5 of 99")).toBeDefined());
+    expect(screen.queryByText(/The site has changed/)).toBeNull();
   });
 });
 
