@@ -25,6 +25,7 @@ import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
 import Images from "./Images";
 import Relatives from "./Relatives";
+import ArticleImages from "./ArticleImages";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -746,6 +747,16 @@ export default function App() {
                   <ImageColumn images={live!.images} />
                 )}
               </div>
+
+              <ArticleImages
+                key={"pics:" + detail.entity.slug}
+                slug={detail.entity.slug}
+                images={live?.images ?? []}
+                slots={live?.slots ?? []}
+                onChanged={(next) =>
+                  setLive((was) => (was ? { ...was, images: next } : was))
+                }
+              />
 
               <Relatives
                 key={detail.entity.slug}

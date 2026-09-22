@@ -266,6 +266,10 @@ export type LiveView = {
   icon: IconStatus;
   category: CategoryStatus;
   images: ArticleImage[];
+  /** The image fields this article can hold, and what is in each. Part of the
+      one reading, because a second request for it would undo the point of
+      collapsing three into one. */
+  slots: ImageSlot[];
   relatives: Relative[];
 };
 
@@ -520,6 +524,47 @@ export type ImageLibrary = {
   images: LibraryImage[];
   articlesWithout: { slug: string; title: string }[];
 };
+
+/** A picture the article can hold, and what is in it. */
+export type ImageSlot = { key: string; label: string; id: number | null };
+
+/**
+ * Put an already-uploaded picture in one of the article's image fields, or
+ * take one out with null.
+ *
+ * Uploading is not possible from here and not possible at all: World Anvil's
+ * own documentation says the image endpoint cannot take a binary.
+ */
+export function setArticleImage(slug: string, key: string, id: number | null) {
+  return json<{
+    slug: string;
+    key: string;
+    id: number | null;
+    verified: boolean;
+    images: ArticleImage[];
+  }>(`/api/entities/${slug}/image`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ key, id }),
+  });
+}
+
+/**
+ * Change an image's own record.
+ *
+ * Not the filename: World Anvil marks it read-only, and it is the storage hash
+ * rather than the name anybody reads. The title is the one that shows.
+ */
+export function setImageDetails(id: number, values: Record<string, string>) {
+  return json<{ id: number; values: Record<string, string>; verified: boolean }>(
+    `/api/images/${id}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values }),
+    },
+  );
+}
 
 export function imageLibrary() {
   return json<ImageLibrary>("/api/images");

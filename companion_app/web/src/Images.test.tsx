@@ -384,3 +384,96 @@ describe("stopping a reading", () => {
   });
 });
 
+describe("a picture's own details", () => {
+  test("open on the title, which is the name that shows", async () => {
+    await ready();
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    expect(screen.getByLabelText("Title")).toHaveProperty("value", "spare.png");
+  });
+
+  test("offer the credits and the alt text with it", async () => {
+    await ready();
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    for (const field of ["Alt text", "Artist", "Where it came from"]) {
+      expect(screen.getByLabelText(field)).toBeDefined();
+    }
+  });
+
+  test("and say the file itself cannot be changed", async () => {
+    await ready();
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    expect(screen.getByText(/neither can its filename/)).toBeDefined();
+  });
+
+  test("never offer the filename, which World Anvil will not change", async () => {
+    await ready();
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    expect(screen.queryByLabelText("Filename")).toBeNull();
+    expect(screen.queryByLabelText("filename")).toBeNull();
+  });
+
+  test("saving sends what was typed, and nothing else", async () => {
+    const sent: { url: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method === "PUT") {
+        sent.push({ url, body: JSON.parse(String(init?.body)) });
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 2, values: { title: "Renamed.png" }, verified: true,
+        }), { status: 200 }));
+      }
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: false, phase: "", done: 0, total: 0 }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "details" })[0]).toBeDefined());
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    const title = screen.getByLabelText("Title");
+    await userEvent.clear(title);
+    await userEvent.type(title, "Renamed.png");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].url).toBe("/api/images/2");
+    expect(sent[0].body).toEqual({ values: { title: "Renamed.png" } });
+    await waitFor(() => expect(screen.getByText("Renamed.png")).toBeDefined());
+  });
+
+  test("a change the site did not keep is said, and the box stays open", async () => {
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "PUT") {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 2, values: { title: "" }, verified: false,
+        }), { status: 200 }));
+      }
+      if (url === "/api/images/progress") {
+        return Promise.resolve(new Response(JSON.stringify(
+          { running: false, phase: "", done: 0, total: 0 }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(library()), { status: 200 }));
+    });
+    render(<Images onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "details" })[0]).toBeDefined());
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByText(/took it but did not keep it/)).toBeDefined());
+    expect(screen.getByLabelText("Title")).toBeDefined();
+  });
+
+  test("cancelling changes nothing", async () => {
+    const { asked } = mounted();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "details" })[0]).toBeDefined());
+    await userEvent.click(screen.getAllByRole("button", { name: "details" })[0]);
+    await userEvent.type(screen.getByLabelText("Title"), "xyz");
+    await userEvent.click(screen.getByRole("button", { name: "cancel" }));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(asked.some((a) => a.startsWith("PUT"))).toBe(false);
+  });
+});
+
