@@ -606,6 +606,20 @@ def push_world() -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class WorldSettingsRequest(BaseModel):
+    # key -> {"was": the value the page was shown, "now": what was typed}
+    changes: dict[str, dict[str, str | None]]
+
+
+@app.post("/api/world/settings")
+def save_settings(body: WorldSettingsRequest) -> dict:
+    """Change the world's own settings on World Anvil. No file behind these."""
+    try:
+        return publish.save_settings(body.changes)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/images")
 def image_library() -> dict:
     """The cached picture library. Local only; asks World Anvil nothing."""

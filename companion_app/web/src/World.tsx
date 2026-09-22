@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorldStatus } from "./api";
 import { pullWorld, pushWorld, readable, saveWorld, worldStatus } from "./api";
 import { useStored } from "./prefs";
+import WorldSettings from "./WorldSettings";
 
 /** Roughly how many lines this text wraps to in the box it sits in.
  *
@@ -225,6 +226,11 @@ export default function World({ onClose }: { onClose: () => void }) {
       )}
 
       <div className="flex-1 space-y-5 overflow-y-auto px-6 py-4">
+        {/* The settings come first because they are what the site's own
+            configuration page leads with, and because they are short. The
+            prose below is the long read. */}
+        <WorldSettings groups={state.settings} onSaved={setState} />
+
         {state.groups.map((group) => (
           <section key={group.group}>
             <h2 className="text-sm font-semibold">{group.title}</h2>

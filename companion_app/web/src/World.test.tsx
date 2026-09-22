@@ -16,10 +16,38 @@ import type { WorldStatus } from "./api";
  * article has two. Pulling overwrites the files, so it asks first when there is
  * anything to lose.
  */
+/** The era block as the backend sends it: World Anvil's keys, this tool's
+ *  labels, and the calendar's own months so a month number has a name. */
+function era(over: Partial<WorldStatus["settings"][number]> = {}) {
+  const field = (key: string, label: string, kind: string, value: string) => ({
+    key, label, kind, note: "", value, shown: value, empty: value === "",
+  });
+  return {
+    group: "era",
+    title: "Era and calendar",
+    blurb: "How World Anvil names and dates this world's years.",
+    fields: [
+      field("timePosAbbr", "Its abbreviation", "line", "CE"),
+      field("timeCurrentYear", "Current year", "line", "1016"),
+      field("timeCurrentMonth", "Current month", "month", ""),
+      field("timeCurrentDay", "Current day", "number", ""),
+      field("defaultCalendar", "Calendar", "calendar", ""),
+    ],
+    months: [
+      { place: 1, name: "Primo", days: 28 },
+      { place: 2, name: "Secundo", days: 28 },
+      { place: 3, name: "Tertio", days: 28 },
+    ],
+    calendars: [{ id: "100517", title: "Common Era" }],
+    ...over,
+  };
+}
+
 function world(over: Partial<WorldStatus> = {}): WorldStatus {
   return {
     title: "Meridia",
     url: "https://example.invalid/w/meridia",
+    settings: [era()],
     groups: [
       {
         group: "foundation", file: "meridia/_world/Meridia_world_foundation.md",
@@ -301,6 +329,87 @@ describe("the size of a box", () => {
     expect(JSON.parse(
       window.localStorage.getItem("meridia.worldFieldHeights") ?? "{}",
     )).toEqual({ foundationGoal: 275 });
+  });
+});
+
+describe("the world's own settings", () => {
+  /**
+   * These have no file behind them, so the site is the only copy and a change
+   * goes straight there. Each one carries the value the page was shown, and
+   * the backend drops it if the site has moved since — which is the whole
+   * reason the page sends `was` alongside `now`.
+   */
+  test("a month is offered by name, not as a number to guess at", async () => {
+    await ready();
+    const picker = screen.getByLabelText("Current month") as HTMLSelectElement;
+    expect([...picker.options].map((o) => o.textContent))
+      .toEqual(["not set", "1 — Primo (28 days)", "2 — Secundo (28 days)",
+                "3 — Tertio (28 days)"]);
+  });
+
+  test("a calendar the world is not pointed at is said out loud", async () => {
+    await ready();
+    // Named, so it is a thing to choose rather than a thing to go looking for.
+    expect(screen.getByText(/No calendar is chosen/).textContent)
+      .toMatch(/Common Era/);
+  });
+
+  test("and nothing is said when it is pointed at one", async () => {
+    const w = world();
+    const calendar = w.settings[0].fields.find((f) => f.kind === "calendar")!;
+    calendar.value = "100517";
+    calendar.empty = false;
+    await ready(w);
+    expect(screen.queryByText(/No calendar is chosen/)).toBeNull();
+  });
+
+  test("nothing changed means no button to press", async () => {
+    await ready();
+    expect(screen.queryByRole("button", { name: /Send \d+ to World Anvil/ }))
+      .toBeNull();
+  });
+
+  test("a change sends what was typed and what the page was shown", async () => {
+    const { sent } = await ready(world(), world({
+      sent: [{ key: "timeCurrentMonth", label: "Current month" }],
+      held: [], unchanged: [], notKept: [], verified: true,
+    }));
+    await userEvent.selectOptions(screen.getByLabelText("Current month"), "3");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send 1 to World Anvil" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].url).toBe("/api/world/settings");
+    expect(sent[0].body).toEqual({
+      changes: { timeCurrentMonth: { was: "", now: "3" } },
+    });
+    await waitFor(() =>
+      expect(screen.getByText(/Sent Current month/)).toBeDefined());
+  });
+
+  test("a value that moved on the site is reported, not written over", async () => {
+    await ready(world(), world({
+      sent: [], unchanged: [], notKept: [], verified: true,
+      held: [{ key: "timeCurrentYear", label: "Current year",
+               why: "it changed on World Anvil since this page read it" }],
+    }));
+    await userEvent.clear(screen.getByLabelText("Current year"));
+    await userEvent.type(screen.getByLabelText("Current year"), "1017");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send 1 to World Anvil" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Current year was held back/)).toBeDefined());
+  });
+
+  test("and a change the site did not keep is not called sent", async () => {
+    await ready(world(), world({
+      sent: [], held: [], unchanged: [], verified: false,
+      notKept: [{ key: "timeCurrentDay", label: "Current day" }],
+    }));
+    await userEvent.type(screen.getByLabelText("Current day"), "7");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Send 1 to World Anvil" }));
+    await waitFor(() =>
+      expect(screen.getByText(/did not keep Current day/)).toBeDefined());
   });
 });
 

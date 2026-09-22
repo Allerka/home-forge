@@ -814,12 +814,17 @@ this tool. Uploading stays a thing to do in the editor.
 - **The writes are checked too**, by `selftest_writes.py`, which is the only
   file here that changes anything on the site. Dry run by default: it prints
   what it would do and what it would leave behind, and performs none of it
-  without `--write`. All fourteen of the editor's write call sites are covered,
+  without `--write`. All fifteen of the editor's write call sites are covered,
   and each answer is checked against the type its call site declares.
 
   Every article-level write happens on a scratch article the run creates for
   the purpose, so no real article's text is ever briefly wrong on the site and
-  no real timestamp moves. What it cannot clean up is what the hard rules
+  no real timestamp moves. The world's settings are the exception, because a
+  world cannot be created to throw away: one field is written — the date in
+  words, which this world does not use — and put back in the same breath, with
+  a check on the way out that it went back.
+
+  What it cannot clean up is what the hard rules
   forbid: this tool never issues DELETE, so a run leaves two articles, one
   category and one timeline entry as private drafts, named for what they are,
   for a person to delete in the web interface.
@@ -1104,3 +1109,57 @@ this tool. Uploading stays a thing to do in the editor.
   Saving writes the file. Pushing sends it. Two presses, for the same reason an
   article has two — what is on disk and what is on the site are different
   questions — and unsaved text is not thrown away by either without asking.
+
+- **Everything on World Anvil's five configuration pages is one object.**
+  `GET /world?granularity=2` answers with 134 fields and `PATCH /world` takes
+  them back; World Meta's eighteen are the prose above, and the other 116 are
+  World Configuration, Subscribers & Authors, Styling and Advanced Settings.
+  There is no per-page endpoint and no per-page schema, so the grouping any
+  tool shows is its own.
+
+  The published schema for that PATCH lists 121 properties and marks exactly
+  two readOnly, `isEditable` and `success`. It is permissive rather than
+  informative — `views`, `countArticles`, `id` and `url` are in it too. Eight
+  fields come back live and are in no schema at all: `globalFooter`,
+  `displayToC`, `displayMaps`, `displayTimelines`, `displayFollowers`,
+  `displaySocials`, `displayDiscussionBoards` and `editor`. Reading them is
+  proven; writing them is not.
+
+  **Authors have no API surface.** Nothing in the spec's eighty paths covers a
+  world's co-authors and nothing on the world object names them. Subscriber
+  groups do have one — `/world/subscribergroups` lists, `/subscribergroup`
+  reads, creates and updates — and this world has none.
+
+- **A world setting has no local copy, so the guard is a per-field one.**
+  `wa_settings.py` holds them. Everything else this app writes has a file
+  behind it: if a push goes wrong the corpus still says what was meant. An
+  era's name exists only on the site.
+
+  So a change carries the value the page was shown, the backend reads the
+  world again before writing, and a field whose live value no longer matches
+  is dropped and reported rather than written over. This is the article rule
+  from hard rule 4 applied one field at a time, which suits an object where a
+  hundred unrelated settings share a single `updateDate` that moves whenever
+  anything in the world changes.
+
+  Its answer uses `sent`, `held`, `notKept` and `unchanged` rather than the
+  `pushed`, `refused` and `failed` the prose status already uses, because both
+  are merged into one response on the way to the page and the second would
+  otherwise win.
+
+- **The month is offered by name, which took reading the calendar.**
+  `timeCurrentMonth` is an index, and an index means nothing without the
+  calendar that numbers it. `world/calendars` — undocumented, and one of the
+  endpoints that answers anyway — lists them; `GET /calendar?granularity=2`
+  gives the month names, and their lengths inside the editor's own
+  `systemMetadata` blob, which is parsed for them and ignored when it does not
+  parse.
+
+  This world has one calendar, Common Era, ten months of 28 days, the table
+  `CLAUDE.md` records. **The world names no default calendar**, so the app
+  falls back to the only one there is, says on the page that none is chosen,
+  and names the one it would mean. A world with several and no default gets no
+  guess and no month validation.
+
+  `timeCurrentMonth` and `timeCurrentDay` are both empty on the site while the
+  corpus fixes the date at CE 1016. The year is there; the day is not.

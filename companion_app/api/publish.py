@@ -443,15 +443,41 @@ def _world_live() -> dict:
     return answer.json()
 
 
+def _calendars() -> list[dict]:
+    """The world's calendars, each read far enough to give its months.
+
+    Read alongside the world rather than from a route of its own, the same way
+    an article's image slots come back with its live reading: the settings page
+    needs both together and there is no second question to ask.
+    """
+    import requests
+    module = _push_module()
+    listing = requests.post(f"{module.BASE}/world/calendars",
+                            params={"id": WORLD},
+                            json={"limit": 50, "offset": 0},
+                            headers=module.HEADERS, timeout=30)
+    listing.raise_for_status()
+    out = []
+    for row in listing.json().get("entities") or []:
+        answer = requests.get(f"{module.BASE}/calendar",
+                              params={"id": row["id"], "granularity": 2},
+                              headers=module.HEADERS, timeout=30)
+        out.append(answer.json() if answer.status_code == 200 else row)
+    return out
+
+
 def world_status() -> dict:
     """What the world's files say against what the site holds."""
+    import wa_settings
     import wa_world
     try:
         live = _world_live()
+        calendars = _calendars()
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "reading the world") from exc
     rows = wa_world.plan(live)
     return {
+        "settings": wa_settings.read(live, calendars),
         "title": live.get("title"),
         "url": live.get("url"),
         "groups": [
@@ -495,27 +521,53 @@ def pull_world() -> dict:
     return {**written, **world_status()}
 
 
+def _world_patch(payload: dict) -> None:
+    """The one write the world takes, whatever is being changed on it."""
+    import requests
+    module = _push_module()
+    answer = requests.patch(f"{module.BASE}/world", params={"id": WORLD},
+                            json=payload, headers=module.WRITE_HEADERS,
+                            timeout=30)
+    if answer.status_code == 422:
+        raise PublishError(f"World Anvil refused it: {answer.text[:200]}")
+    answer.raise_for_status()
+
+
 def push_world() -> dict:
     """Send what the world's files say, and read the world back to confirm."""
     import wa_world
-    module = _push_module()
-
-    def patch(payload: dict) -> None:
-        import requests
-        answer = requests.patch(f"{module.BASE}/world", params={"id": WORLD},
-                                json=payload, headers=module.WRITE_HEADERS,
-                                timeout=30)
-        if answer.status_code == 422:
-            raise PublishError(f"World Anvil refused it: {answer.text[:200]}")
-        answer.raise_for_status()
-
     try:
         live = _world_live()
-        result = wa_world.push(live, patch, _world_live)
+        result = wa_world.push(live, _world_patch, _world_live)
     except PublishError:
         raise
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "sending the world") from exc
+    return {**result, **world_status()}
+
+
+def save_settings(changes: dict[str, dict]) -> dict:
+    """Change the world's own settings, one read and one write.
+
+    The world is read again here rather than trusted from the page, so a value
+    somebody moved on the site in the meantime is refused instead of being
+    written over. What survives that is sent and read back.
+    """
+    import wa_settings
+    if not changes:
+        raise PublishError("nothing to change")
+    unknown = sorted(set(changes) - set(wa_settings.FIELDS))
+    if unknown:
+        raise PublishError("no setting called " + ", ".join(unknown))
+    try:
+        live = _world_live()
+        calendars = _calendars()
+        result = wa_settings.push(live, changes, calendars, _world_patch,
+                                  _world_live)
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "changing the world's settings") from exc
     return {**result, **world_status()}
 
 

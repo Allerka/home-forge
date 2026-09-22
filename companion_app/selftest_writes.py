@@ -30,8 +30,13 @@ does leave commits in the history — for folders that no longer exist by the en
 of it.
 
 Nothing is done to an article of yours. Every article-level write happens on a
-scratch article this run created for the purpose, so no real timestamp moves and
-no real text is ever briefly wrong on the site.
+scratch article this run created for the purpose, so no article's timestamp
+moves and no published text is ever briefly wrong on the site.
+
+The world's own settings are the exception, because a world cannot be created
+to throw away. One field is written — the date in words, which this world does
+not use — and put back in the same breath, with a check on the way out that it
+went back.
 """
 
 from __future__ import annotations
@@ -71,11 +76,16 @@ PLAN = """This run will, on World Anvil:
   create   one category, then rename it           Selftest Write Check
   update   one existing timeline entry, with its own values
   create   one timeline entry                     Selftest Write Check Entry
+  set      your world's date-in-words, and put it back the same minute
 
 and check every answer against the type the editor declares for it.
 
 It leaves four objects on the site for you to delete: two articles, one
-category, one timeline entry. Nothing of yours is written to."""
+category, one timeline entry.
+
+The world setting is the one thing of yours it writes to, because there is no
+scratch world to write to instead. It is set, read back, restored, and read
+back again, and the restore failing is a check of its own."""
 
 
 def head() -> str:
@@ -274,6 +284,40 @@ def main() -> int:
         left_on_site.append(f"timeline entry {entry.get('wa_id', '?')} — {ENTRY_TITLE}")
         check("a new timeline entry is created", bool(entry.get("wa_id")),
               str(entry)[:90])
+
+        # ---- the world's own settings, written and put straight back ------
+        # There is no scratch world to write to and no local copy to fall back
+        # on, so this is the one write here that touches something of yours.
+        # It is the date-in-words field, it is set to a sentence saying what it
+        # is, and it is returned to whatever it held before — verified both
+        # ways, because a restore that quietly failed would leave that sentence
+        # on the site.
+        from api import publish
+        was = publish._world_live().get("timeCurrentDescription")
+        marker = "Set by the write check and removed again."
+        try:
+            out = shapes.agrees("/api/world/settings", "POST",
+                                routes.save_settings(routes.WorldSettingsRequest(
+                                    changes={"timeCurrentDescription":
+                                             {"was": was, "now": marker}})))
+            time.sleep(THROTTLE)
+            check("a setting is written and read back",
+                  out.get("verified") and [s["key"] for s in out.get("sent") or []]
+                  == ["timeCurrentDescription"], str(out.get("held"))[:90])
+
+            stale = routes.save_settings(routes.WorldSettingsRequest(
+                changes={"timeCurrentDescription":
+                         {"was": "something nobody was shown", "now": "x"}}))
+            time.sleep(THROTTLE)
+            check("and a value that moved under the page is refused",
+                  not (stale.get("sent") or []) and bool(stale.get("held")),
+                  str(stale)[:90])
+        finally:
+            back = routes.save_settings(routes.WorldSettingsRequest(
+                changes={"timeCurrentDescription": {"was": marker, "now": was}}))
+            check("the world's settings are as they were found",
+                  publish._world_live().get("timeCurrentDescription") == was,
+                  str(back)[:90])
 
     finally:
         print("\nputting this machine back\n")
