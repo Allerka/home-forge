@@ -47,6 +47,38 @@ function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
         templates: ["organization"],
       });
     }
+    // Enough of one article for the view to render: the shapes each panel
+    // reads, nothing more.
+    if (url === "/api/entities/norland") {
+      const { dirty: _dirty, uncommitted: _held, ...rest } = entity("Norland");
+      return ok({
+        entity: rest,
+        fields: [{ label: "History", key: "history", section: "Body", value: "" }],
+        sidebar: [],
+        frontmatter: { entity: "norland", era: "post-fall", status: "canon" },
+      });
+    }
+    if (url === "/api/entities/norland/live") {
+      return ok({
+        slug: "norland", tracked: true, wa_id: "id-Norland", state: "public",
+        icon: { slug: "norland", tracked: true, local: "", live: "", differs: false },
+        category: { slug: "norland", tracked: true, local: "Locations / Nations",
+                    live: "Locations / Nations", differs: false, problem: null },
+        images: [], slots: [], relatives: [],
+      });
+    }
+    if (url.startsWith("/api/lineage")) {
+      return ok({ read: null, children: [], coParents: [] });
+    }
+    if (url === "/api/categories") {
+      return ok({
+        categories: [{ id: "1", title: "Nations", path: "Locations / Nations",
+                       articles: 1 }],
+        eras: ["post-fall"], statuses: ["canon"], editable: [],
+      });
+    }
+    if (url.includes("/sidebar")) return ok({ template: "organization", labels: [] });
+    if (url === "/icons/icons.json") return ok([]);
     return ok({});
   });
   return { fetcher, state };
@@ -131,6 +163,34 @@ describe("when the backend is running older code", () => {
       expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
     );
     expect(screen.queryByText(/running older code/)).toBeNull();
+  });
+});
+
+describe("what React is told about the article view", () => {
+  test("nothing, which is the point", async () => {
+    // Two siblings carried the same key for a while — the parents panel and
+    // the sidebar were both keyed by the slug — and React uses keys to tell
+    // siblings apart across renders. It said so in a console nobody reads,
+    // so it is said here instead.
+    const complaints: unknown[][] = [];
+    const wasError = console.error;
+    const wasWarn = console.warn;
+    console.error = (...args: unknown[]) => complaints.push(args);
+    console.warn = (...args: unknown[]) => complaints.push(args);
+    try {
+      const { fetcher } = backend();
+      vi.stubGlobal("fetch", fetcher);
+      render(<App />);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined());
+      await userEvent.click(screen.getByRole("button", { name: /Norland/ }));
+      await waitFor(() => expect(screen.getByText(/Frontmatter/i)).toBeDefined());
+    } finally {
+      console.error = wasError;
+      console.warn = wasWarn;
+    }
+    const keys = complaints.filter((c) => /same key/i.test(String(c[0])));
+    expect(keys.map((c) => String(c[0]).slice(0, 80))).toEqual([]);
   });
 });
 
