@@ -2983,6 +2983,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         # Asked about people, since nobody else has a parent, and about one
         # who has none so the empty answer is checked too.
         "/api/images": (main.image_library, [()]),
+        "/api/images/progress": (main.image_progress, [()]),
         "/api/lineage?slug={}": (main.lineage,
                                  [(e.slug,) for e in entities.listing()
                                   if e.template.lower() == "person"][:12]),

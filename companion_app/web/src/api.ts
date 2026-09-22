@@ -525,6 +525,18 @@ export function imageLibrary() {
   return json<ImageLibrary>("/api/images");
 }
 
+/** How far a reading of the library has got. Safe to ask while one runs. */
+export type ImageProgress = {
+  running: boolean;
+  phase: string;
+  done: number;
+  total: number;
+};
+
+export function imageProgress() {
+  return json<ImageProgress>("/api/images/progress");
+}
+
 /** Read every image and every article's use of one. Around 260 requests. */
 export function pullImages() {
   return json<ImageLibrary>("/api/images/pull", { method: "POST" });

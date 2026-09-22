@@ -949,3 +949,12 @@ this tool. Uploading stays a thing to do in the editor.
   significance and article id are carried to the new key. Without that a moved
   entry would lose the timeline article it already has and quietly offer to
   create a second one.
+- **A reading of the library says how far it has got.** It is a few hundred
+  requests with a pause between each — around four and a half minutes for this
+  world — and a button that says "reading…" for that long is indistinguishable
+  from one that has hung. `pull_images` writes its position into a module-level
+  dict as it goes and `GET /api/images/progress` answers with it; the handler
+  is synchronous, so uvicorn runs it in a thread of its own and the poll is
+  served while the reading works. The page asks every second and a half and
+  shows the phase with it, because "images 42 of 110" and "articles 42 of 148"
+  are different kinds of waiting.
