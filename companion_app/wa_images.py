@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import re
 
 import wa_templates
 
@@ -102,3 +103,159 @@ def resolve(image_ids: list[int], fetch=None) -> dict[str, dict]:
             }
         _remember(records)
     return {str(i): records[str(i)] for i in image_ids if str(i) in records}
+
+
+# ---------------------------------------------------------------------------
+# The world's whole picture library, and what uses each one
+# ---------------------------------------------------------------------------
+
+CATALOGUE = HERE / "schemas" / "_image_catalogue.json"
+THROTTLE = 0.35
+
+
+# World Anvil's markup for a picture placed in prose: [img:12345] and the
+# longer forms that follow the id with more of its own.
+IN_TEXT = re.compile(r"\[img:(\d+)", re.I)
+
+
+def in_text(article: dict) -> set[str]:
+    """Image ids the article's own text puts in front of a reader."""
+    found: set[str] = set()
+    for value in article.values():
+        if isinstance(value, str) and "[img" in value.lower():
+            found.update(IN_TEXT.findall(value))
+    return found
+
+
+def catalogue_load() -> dict:
+    """The cached reading of every image in the world, or an empty one."""
+    if not CATALOGUE.is_file():
+        return {"read": None, "images": {}, "usage": {}}
+    try:
+        return json.loads(CATALOGUE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {"read": None, "images": {}, "usage": {}}
+
+
+def catalogue_save(data: dict) -> None:
+    CATALOGUE.parent.mkdir(parents=True, exist_ok=True)
+    CATALOGUE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+                         encoding="utf-8")
+
+
+def read_everything(entities, list_images, fetch_image, fetch_article,
+                    progress=None) -> dict:
+    """Read every image and every article's use of one, and cache the pair.
+
+    Two passes, because neither side answers for the other: an image record
+    does not say what uses it, and an article names only the images it holds.
+    Roughly 260 requests for this world, which is why it is an explicit act
+    with a cache behind it rather than something an open article triggers.
+
+    A record that cannot be read is skipped rather than failing the pass. What
+    came back is still worth having, and the reading says what it missed.
+    """
+    import time
+
+    failed: list[str] = []
+    images: dict[str, dict] = {}
+
+    rows = list_images()
+    for i, row in enumerate(rows, 1):
+        image_id = str(row["id"])
+        record = {
+            "title": row.get("title") or "",
+            "url": row.get("url") or "",
+            "state": row.get("state") or "",
+            "updated": (row.get("updateDate") or {}).get("date")
+            if isinstance(row.get("updateDate"), dict) else row.get("updateDate"),
+        }
+        try:
+            full = fetch_image(row["id"])
+            record["size"] = full.get("size")
+            record["filename"] = full.get("filename") or ""
+            record["pageUrl"] = full.get("pageUrl") or ""
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"image {image_id}: {type(exc).__name__}")
+        images[image_id] = record
+        if progress:
+            progress("images", i, len(rows))
+        time.sleep(THROTTLE)
+
+    usage: dict[str, list[dict]] = {}
+    tracked = [e for e in entities if e.wa_id]
+    for i, entity in enumerate(tracked, 1):
+        try:
+            article = fetch_article(entity.wa_id)
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"{entity.slug}: {type(exc).__name__}")
+            if progress:
+                progress("articles", i, len(tracked))
+            continue
+        for held in referenced(entity.wa_id, entity.template, article):
+            usage.setdefault(str(held["id"]), []).append(
+                {"slug": entity.slug, "title": entity.title, "label": held["label"]})
+        # A picture put in the prose is used as surely as one in an image
+        # field, and counting only the fields called three of these unused.
+        for image_id in in_text(article):
+            row = {"slug": entity.slug, "title": entity.title, "label": "in the text"}
+            if row not in usage.setdefault(image_id, []):
+                usage[image_id].append(row)
+        if progress:
+            progress("articles", i, len(tracked))
+        time.sleep(THROTTLE)
+
+    data = {"read": time.strftime("%Y-%m-%d %H:%M:%S"), "images": images,
+            "usage": usage, "failed": failed,
+            "articles": [{"slug": e.slug, "title": e.title} for e in tracked]}
+    catalogue_save(data)
+    return data
+
+
+def survey(data: dict | None = None) -> dict:
+    """What the library holds, and which parts of it nothing is using.
+
+    Three questions worth asking of 112 pictures: which are attached to
+    nothing, which hold no file at all, and which articles have no picture.
+    An empty record is one World Anvil kept after an upload that did not
+    finish — size zero and a filename with nothing after the dot.
+    """
+    data = data or catalogue_load()
+    images = data.get("images") or {}
+    usage = data.get("usage") or {}
+    articles = data.get("articles") or []
+
+    rows = []
+    for image_id, record in images.items():
+        used = usage.get(image_id) or []
+        size = record.get("size")
+        rows.append({
+            "id": image_id,
+            "title": record.get("title") or "",
+            "url": record.get("url") or "",
+            "pageUrl": record.get("pageUrl") or "",
+            "state": record.get("state") or "",
+            "size": size,
+            "empty": size == 0,
+            "usedBy": used,
+        })
+    rows.sort(key=lambda r: (bool(r["usedBy"]), r["title"].lower()))
+
+    with_image = {u["slug"] for uses in usage.values() for u in uses}
+    bare = [a for a in articles if a["slug"] not in with_image]
+    bare.sort(key=lambda a: a["title"].lower())
+
+    held = sum(r["size"] or 0 for r in rows)
+    return {
+        "read": data.get("read"),
+        "failed": data.get("failed") or [],
+        "counts": {
+            "images": len(rows),
+            "unused": sum(1 for r in rows if not r["usedBy"] and not r["empty"]),
+            "empty": sum(1 for r in rows if r["empty"]),
+            "articlesWithout": len(bare),
+            "bytes": held,
+        },
+        "images": rows,
+        "articlesWithout": bare,
+    }

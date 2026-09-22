@@ -470,6 +470,21 @@ class ParentsRequest(BaseModel):
     parents: dict[str, str | None]
 
 
+@app.get("/api/images")
+def image_library() -> dict:
+    """The cached picture library. Local only; asks World Anvil nothing."""
+    return publish.image_library()
+
+
+@app.post("/api/images/pull")
+def pull_images() -> dict:
+    """Read every image and every article's use of one. Writes nothing."""
+    try:
+        return publish.pull_images()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
 @app.get("/api/lineage")
 def lineage(slug: str | None = None) -> dict:
     """The cached family links. Local only; asks World Anvil nothing."""

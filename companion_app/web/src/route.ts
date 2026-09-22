@@ -13,7 +13,8 @@ export type Route =
   | { kind: "entity"; slug: string }
   | { kind: "todo" }
   | { kind: "chronology" }
-  | { kind: "publish" };
+  | { kind: "publish" }
+  | { kind: "images" };
 
 export function parse(path: string): Route {
   const parts = path.split("/").filter(Boolean);
@@ -23,6 +24,7 @@ export function parse(path: string): Route {
   if (parts[0] === "todo") return { kind: "todo" };
   if (parts[0] === "chronology") return { kind: "chronology" };
   if (parts[0] === "publish") return { kind: "publish" };
+  if (parts[0] === "images") return { kind: "images" };
   return { kind: "home" };
 }
 

@@ -192,6 +192,54 @@ def lineage(slug: str | None = None) -> dict:
     return wa_lineage.about(slug)
 
 
+def pull_images() -> dict:
+    """Read every image in the world and every article's use of one.
+
+    Two passes and roughly 260 requests for this world, because neither side
+    answers for the other: an image record does not say what uses it, and an
+    article names only the images it holds.
+    """
+    import wa_images
+
+    module = _push_module()
+
+    def list_images() -> list[dict]:
+        import requests
+        rows, offset = [], 0
+        while True:
+            answer = requests.post(
+                f"{module.BASE}/world/images", params={"id": WORLD},
+                json={"limit": 50, "offset": offset},
+                headers=module.HEADERS, timeout=30)
+            answer.raise_for_status()
+            batch = answer.json().get("entities") or []
+            if not batch:
+                return rows
+            rows += batch
+            offset += 50
+
+    def fetch_image(image_id: int) -> dict:
+        import requests
+        answer = requests.get(f"{module.BASE}/image",
+                              params={"id": image_id, "granularity": 1},
+                              headers=module.HEADERS, timeout=30)
+        answer.raise_for_status()
+        return answer.json()
+
+    try:
+        data = wa_images.read_everything(
+            entities.listing(), list_images, fetch_image, module.fetch)
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "reading the images") from exc
+    return wa_images.survey(data)
+
+
+def image_library() -> dict:
+    """What the cached reading says the library holds."""
+    import wa_images
+    return wa_images.survey()
+
+
 def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
     """Set or clear this article's parent links. One PATCH, read back.
 

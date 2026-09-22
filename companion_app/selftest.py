@@ -2670,6 +2670,68 @@ def the_lineage_is_derived_from_one_reading() -> None:
           wa_lineage.survey({"read": None, "people": {}})["counts"]["people"] == 0)
 
 
+def the_picture_library_is_crossed_with_the_articles() -> None:
+    """What nothing is using, worked out from both sides.
+
+    Neither side answers for the other: an image record does not say what uses
+    it, and an article names only the images it holds. So both are read and
+    crossed, and the crossing is what this checks.
+
+    A picture placed in an article's prose counts as used. Counting only the
+    image fields called three of this world's pictures unused, and they were
+    the monsters' illustrations sitting in the text.
+    """
+    print("\nthe picture library")
+    import wa_images
+
+    made = {
+        "read": "2026-09-22 09:01:17",
+        "images": {
+            "1": {"title": "portrait.png", "url": "u1", "size": 2048},
+            "2": {"title": "unused.png", "url": "u2", "size": 4096},
+            "3": {"title": "untitled", "url": "u3.", "size": 0},
+            "4": {"title": "in-prose.png", "url": "u4", "size": 1024},
+        },
+        "usage": {
+            "1": [{"slug": "norland", "title": "Norland", "label": "Cover"}],
+            "4": [{"slug": "basilisk", "title": "Basilisk", "label": "in the text"}],
+        },
+        "articles": [{"slug": "norland", "title": "Norland"},
+                     {"slug": "basilisk", "title": "Basilisk"},
+                     {"slug": "eastmarch", "title": "Eastmarch"}],
+    }
+    out = wa_images.survey(made)
+
+    check("a picture nothing holds is unused", out["counts"]["unused"] == 1,
+          str(out["counts"]))
+    check("a picture in an article's prose is not unused",
+          not any(r["id"] == "4" for r in out["images"] if not r["usedBy"]))
+    check("a record with no file is counted apart from an unused one",
+          out["counts"]["empty"] == 1 and out["counts"]["unused"] == 1)
+    check("an empty record is marked as empty rather than as a picture",
+          next(r for r in out["images"] if r["id"] == "3")["empty"] is True)
+    check("an article holding no picture at all is named",
+          [a["slug"] for a in out["articlesWithout"]] == ["eastmarch"],
+          str(out["articlesWithout"]))
+    check("what the library weighs is added up",
+          out["counts"]["bytes"] == 2048 + 4096 + 1024, str(out["counts"]["bytes"]))
+    check("the unused sort to the front, where they are the point",
+          out["images"][0]["usedBy"] == [])
+
+    # The markup a picture in prose is written with.
+    found = wa_images.in_text({"content": "before [img:4324786] after",
+                               "history": "and [IMG:99|left] too",
+                               "cover": {"id": 7}})
+    check("an image in the text is found however the tag is written",
+          found == {"4324786", "99"}, str(found))
+    check("an article with no pictures in its text has none",
+          wa_images.in_text({"content": "words only"}) == set())
+
+    check("a library nobody has read is empty rather than broken",
+          wa_images.survey({"read": None, "images": {}, "usage": {}})
+          ["counts"]["images"] == 0)
+
+
 def the_local_writes_answer_as_declared() -> None:
     """The writes that never leave this machine, checked against their types.
 
@@ -2817,6 +2879,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
                                                    [(True,), (False,)]),
         # Asked about people, since nobody else has a parent, and about one
         # who has none so the empty answer is checked too.
+        "/api/images": (main.image_library, [()]),
         "/api/lineage?slug={}": (main.lineage,
                                  [(e.slug,) for e in entities.listing()
                                   if e.template.lower() == "person"][:12]),
@@ -2938,6 +3001,7 @@ def main() -> int:
     the_contract_reader_holds()
     the_parents_are_read_from_the_article()
     the_lineage_is_derived_from_one_reading()
+    the_picture_library_is_crossed_with_the_articles()
     the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()
