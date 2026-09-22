@@ -1,6 +1,68 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorldStatus } from "./api";
 import { pullWorld, pushWorld, readable, saveWorld, worldStatus } from "./api";
+import { useStored } from "./prefs";
+
+/** Roughly how many lines this text wraps to in the box it sits in.
+ *
+ * Counting newlines was wrong: these are single paragraphs of prose, so nearly
+ * every field came out at the two-line minimum however long it was. */
+function deep(text: string): number {
+  const wrapped = text
+    .split("\n")
+    .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 95)), 0);
+  return Math.min(24, Math.max(4, wrapped + 1));
+}
+
+/**
+ * A field's box, remembering any size it was dragged to.
+ *
+ * The height is kept per field in local storage, which is what that is for:
+ * how a view is set up, not what is in it. A browser that refuses storage
+ * loses the size and nothing else.
+ */
+function Box({
+  id,
+  value,
+  height,
+  onChange,
+  onResized,
+}: {
+  id: string;
+  value: string;
+  height?: number;
+  onChange: (next: string) => void;
+  onResized: (height: number) => void;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  // Taken when the drag ends rather than while it happens. A ResizeObserver
+  // would be the obvious way and may well work, but it could not be verified
+  // here — the pane this was tested in delivers no resize observations at all,
+  // not even the one every observer gets on `observe` — and a mechanism that
+  // cannot be watched working is not one to rely on. Mouse-up and blur are
+  // both moments a resize is finished by.
+  function measure() {
+    const el = box.current;
+    if (!el) return;
+    const now = Math.round(el.offsetHeight);
+    if (now > 0 && Math.abs(now - (height ?? 0)) > 2) onResized(now);
+  }
+
+  return (
+    <textarea
+      id={id}
+      ref={box}
+      value={value}
+      rows={height ? undefined : deep(value)}
+      style={height ? { height } : undefined}
+      onChange={(e) => onChange(e.target.value)}
+      onMouseUp={measure}
+      onBlur={measure}
+      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-sans text-xs leading-snug outline-none focus:border-slate-500"
+    />
+  );
+}
 
 /**
  * The world's own prose: what it is for, what it is like, what it came from.
@@ -27,6 +89,12 @@ export default function World({ onClose }: { onClose: () => void }) {
   // Unsaved text, by field.
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
+  // A box dragged to a size keeps it, here and after a reload.
+  const [heights, setHeights] = useStored<Record<string, number>>(
+    "worldFieldHeights", {});
+
+  const remember = (key: string, height: number) =>
+    setHeights({ ...heights, [key]: height });
 
   useEffect(() => {
     worldStatus().then(setState).catch((e) => setError(readable(e)));
@@ -185,7 +253,6 @@ export default function World({ onClose }: { onClose: () => void }) {
                 const value = draft[field.key] ?? field.text;
                 const dirty = draft[field.key] !== undefined
                   && draft[field.key] !== field.text;
-                const lines = value.split("\n").length + 1;
                 return (
                   <li key={field.key}>
                     <div className="flex items-baseline gap-2">
@@ -214,13 +281,13 @@ export default function World({ onClose }: { onClose: () => void }) {
                         <span className="text-slate-300">empty both sides</span>
                       )}
                     </div>
-                    <textarea
+                    <Box
                       id={field.key}
                       value={value}
-                      rows={Math.min(12, Math.max(2, lines))}
-                      onChange={(e) =>
-                        setDraft({ ...draft, [field.key]: e.target.value })}
-                      className="mt-0.5 w-full rounded border border-slate-300 px-2 py-1 font-sans text-xs leading-snug outline-none focus:border-slate-500"
+                      height={heights[field.key]}
+                      onChange={(next) =>
+                        setDraft({ ...draft, [field.key]: next })}
+                      onResized={(h) => remember(field.key, h)}
                     />
                   </li>
                 );
