@@ -479,6 +479,51 @@ export type IconStatus = {
   verified?: boolean;
 };
 
+/** One picture in the world, and what is using it. */
+export type LibraryImage = {
+  id: string;
+  title: string;
+  url: string;
+  pageUrl: string;
+  state: string;
+  size: number | null;
+  /** A record World Anvil kept after an upload that did not finish. */
+  empty: boolean;
+  usedBy: { slug: string; title: string; label: string }[];
+};
+
+/**
+ * The picture library, and the three questions worth asking of it: what is
+ * attached to nothing, what holds no file, and which articles have no picture.
+ *
+ * An image record does not say what uses it and an article names only the
+ * images it holds, so both sides are read and crossed here. A picture put in
+ * an article's prose counts as used, which only counting the image fields got
+ * wrong.
+ */
+export type ImageLibrary = {
+  read: string | null;
+  failed: string[];
+  counts: {
+    images: number;
+    unused: number;
+    empty: number;
+    articlesWithout: number;
+    bytes: number;
+  };
+  images: LibraryImage[];
+  articlesWithout: { slug: string; title: string }[];
+};
+
+export function imageLibrary() {
+  return json<ImageLibrary>("/api/images");
+}
+
+/** Read every image and every article's use of one. Around 260 requests. */
+export function pullImages() {
+  return json<ImageLibrary>("/api/images/pull", { method: "POST" });
+}
+
 /**
  * What the cached lineage says about one person.
  *

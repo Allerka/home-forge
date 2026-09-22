@@ -1,0 +1,245 @@
+import { useEffect, useState } from "react";
+import type { ImageLibrary, LibraryImage } from "./api";
+import { imageLibrary, pullImages, readable } from "./api";
+
+/**
+ * The world's pictures, and which of them nothing is using.
+ *
+ * An image is not part of a canon file: it is uploaded in the editor and an
+ * article holds a reference to it. So neither side answers for the other — an
+ * image record does not say what uses it, and an article names only the images
+ * it holds — and both have to be read and crossed. That is around 260 requests
+ * for this world, which is why it is a button rather than something an open
+ * page does on its own.
+ *
+ * A picture placed in an article's prose counts as used. Counting only the
+ * image fields called three of these unused, and they were the monsters'
+ * illustrations sitting in the text.
+ */
+// World Anvil serves no smaller copy of a picture — no thumbnail field on the
+// record, and the url ignores every resize parameter — so a thumbnail here is
+// the original, and the originals in this world average nearly two megabytes.
+// Only what is on screen is fetched, and only this many at a time.
+const PAGE = 24;
+
+function size(bytes: number | null): string {
+  if (!bytes) return "empty";
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+function Thumb({ image, onOpen }: { image: LibraryImage; onOpen: (s: string) => void }) {
+  return (
+    <figure className="w-32">
+      {image.empty ? (
+        <div className="flex h-24 w-full items-center justify-center rounded border border-dashed border-slate-300 bg-slate-50 text-[11px] text-slate-400">
+          no file
+        </div>
+      ) : (
+        <a href={image.pageUrl || image.url} target="_blank" rel="noreferrer">
+          <img
+            src={image.url}
+            alt={image.title}
+            loading="lazy"
+            className="h-24 w-full rounded border border-slate-300 bg-white object-contain"
+          />
+        </a>
+      )}
+      <figcaption className="mt-1 truncate text-[11px] text-slate-600" title={image.title}>
+        {image.title || "untitled"}
+      </figcaption>
+      <div className="text-[10px] text-slate-400">
+        {size(image.size)} · {image.state}
+      </div>
+      {image.usedBy.map((use) => (
+        <button
+          key={use.slug + use.label}
+          onClick={() => onOpen(use.slug)}
+          className="block max-w-full truncate text-left text-[10px] text-sky-700 hover:underline"
+          title={`${use.title} · ${use.label}`}
+        >
+          {use.title}
+        </button>
+      ))}
+    </figure>
+  );
+}
+
+function Grid({
+  rows,
+  limit,
+  onMore,
+  onOpen,
+}: {
+  rows: LibraryImage[];
+  limit: number;
+  onMore: () => void;
+  onOpen: (slug: string) => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap gap-3">
+        {rows.slice(0, limit).map((i) => (
+          <Thumb key={i.id} image={i} onOpen={onOpen} />
+        ))}
+      </div>
+      {rows.length > limit && (
+        <button
+          onClick={onMore}
+          className="mt-3 rounded border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
+        >
+          Show {Math.min(PAGE, rows.length - limit)} more · {rows.length - limit} left
+        </button>
+      )}
+    </>
+  );
+}
+
+export default function Images({
+  onOpen,
+  onClose,
+}: {
+  onOpen: (slug: string) => void;
+  onClose: () => void;
+}) {
+  const [library, setLibrary] = useState<ImageLibrary | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const [showing, setShowing] = useState<"unused" | "empty" | "bare" | "all">("unused");
+  const [limit, setLimit] = useState(PAGE);
+
+  useEffect(() => {
+    imageLibrary().then(setLibrary).catch((e) => setError(readable(e)));
+  }, []);
+
+  async function refill() {
+    setReading(true);
+    setError(null);
+    try {
+      setLibrary(await pullImages());
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  if (error && !library) return <div className="p-6 text-sm text-red-700">{error}</div>;
+  if (!library) return <div className="p-6 text-sm text-slate-400">Reading…</div>;
+
+  const c = library.counts;
+  const unused = library.images.filter((i) => !i.usedBy.length && !i.empty);
+  const empty = library.images.filter((i) => i.empty);
+
+  const tabs = [
+    { id: "unused" as const, label: "Attached to nothing", count: c.unused },
+    { id: "empty" as const, label: "Holding no file", count: c.empty },
+    { id: "bare" as const, label: "Articles with no picture", count: c.articlesWithout },
+    { id: "all" as const, label: "Everything", count: c.images },
+  ];
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
+        <h1 className="text-lg font-semibold">Pictures</h1>
+        <p className="flex-1 text-xs text-slate-500">
+          {library.read
+            ? `${c.images} images, ${(c.bytes / 1024 / 1024).toFixed(0)} MB · read ${library.read}`
+            : "Nothing read yet."}
+        </p>
+        <button
+          onClick={() => void refill()}
+          disabled={reading}
+          className="rounded border border-slate-300 px-2 py-0.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50"
+        >
+          {reading ? "reading…" : library.read ? "read again" : "read the library"}
+        </button>
+        <button onClick={onClose} className="text-xs text-slate-500 underline">
+          back to the editor
+        </button>
+      </header>
+
+      {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
+      {library.failed.length > 0 && (
+        <p className="bg-amber-50 px-6 py-2 text-xs text-amber-800">
+          {library.failed.length} could not be read: {library.failed.slice(0, 3).join("; ")}
+        </p>
+      )}
+
+      <div className="flex gap-2 border-b border-slate-200 px-6 py-2">
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => {
+              setShowing(tab.id);
+              setLimit(PAGE);
+            }}
+            className={`rounded border px-2 py-0.5 text-xs font-medium ${
+              showing === tab.id
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
+          >
+            {tab.label} ({tab.count})
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {!library.read && (
+          <p className="text-sm text-slate-500">
+            Reading the library asks World Anvil for every picture and every
+            article that might hold one — around 260 requests, and a minute or
+            two. Nothing is written.
+          </p>
+        )}
+
+        {showing === "empty" && (
+          <>
+            <p className="mb-3 max-w-2xl text-xs text-slate-500">
+              World Anvil kept these after an upload that did not finish: no
+              file, no size, a name ending in nothing. This tool never deletes
+              anything on the site, so they have to go from the web interface.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              {empty.map((i) => <Thumb key={i.id} image={i} onOpen={onOpen} />)}
+            </div>
+          </>
+        )}
+
+        {showing === "unused" && (
+          <>
+            <p className="mb-3 max-w-2xl text-xs text-slate-500">
+              No article holds these in an image field, and none puts them in
+              its prose either. Uploaded and then not used, most likely.
+              World Anvil serves no smaller copy, so each thumbnail below is the
+              full picture — these average close to two megabytes.
+            </p>
+            <Grid rows={unused} limit={limit} onMore={() => setLimit(limit + PAGE)}
+                  onOpen={onOpen} />
+          </>
+        )}
+
+        {showing === "bare" && (
+          <ul className="grid grid-cols-3 gap-x-6 gap-y-1 text-xs">
+            {library.articlesWithout.map((a) => (
+              <li key={a.slug}>
+                <button
+                  onClick={() => onOpen(a.slug)}
+                  className="text-sky-700 hover:underline"
+                >
+                  {a.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {showing === "all" && (
+          <Grid rows={library.images} limit={limit} onMore={() => setLimit(limit + PAGE)}
+                onOpen={onOpen} />
+        )}
+      </div>
+    </div>
+  );
+}

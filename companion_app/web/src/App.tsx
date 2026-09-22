@@ -23,6 +23,7 @@ import NewEntity from "./NewEntity";
 import SearchResults from "./SearchResults";
 import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
+import Images from "./Images";
 import Relatives from "./Relatives";
 
 const STATUS_TONE: Record<string, string> = {
@@ -43,6 +44,7 @@ function EntityList({
   onTodo,
   onChronology,
   onPublishAll,
+  onImages,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -55,6 +57,7 @@ function EntityList({
   onTodo: () => void;
   onChronology: () => void;
   onPublishAll: () => void;
+  onImages: () => void;
 }) {
   const [query, setQuery] = useState("");
   // Kept across reloads: how the list is filtered is a way of working, not
@@ -137,6 +140,13 @@ function EntityList({
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
             >
               Dates
+            </button>
+            <button
+              onClick={onImages}
+              title="Every picture in the world, and what is using it"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              Pictures
             </button>
             <button
               onClick={onTodo}
@@ -390,6 +400,7 @@ export default function App() {
   const showTodo = route.kind === "todo";
   const showChron = route.kind === "chronology";
   const showBulk = route.kind === "publish";
+  const showImages = route.kind === "images";
   const back = () =>
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
@@ -565,6 +576,7 @@ export default function App() {
         onTodo={() => go({ kind: "todo" })}
         onChronology={() => go({ kind: "chronology" })}
         onPublishAll={() => go({ kind: "publish" })}
+        onImages={() => go({ kind: "images" })}
       />
 
       {creating && (
@@ -595,6 +607,10 @@ export default function App() {
             onClose={back}
             onOpen={(next) => selectEntity(next)}
           />
+        )}
+
+        {showImages && (
+          <Images onClose={back} onOpen={(next) => selectEntity(next)} />
         )}
 
         {offline !== null && (
@@ -636,13 +652,13 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && !detail && (
+        {!showTodo && !showChron && !showBulk && !showImages && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && detail && (
+        {!showTodo && !showChron && !showBulk && !showImages && detail && (
           <>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">

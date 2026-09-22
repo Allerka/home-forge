@@ -904,3 +904,25 @@ this tool. Uploading stays a thing to do in the editor.
   canon, and no canon file depends on it. Setting a parent in the app rewrites
   that one person's row from the article it just read back, so the derived view
   cannot drift behind an edit made here.
+- **The picture library is read from both sides and crossed.** An image record
+  does not say what uses it and an article names only the images it holds, so
+  `wa_images.read_everything` reads every image and every article — around 260
+  requests for this world — and caches the pair in `schemas/_image_catalogue.json`.
+  From that fall the three questions worth asking: what is attached to nothing,
+  what holds no file, and which articles have no picture. For this world: 112
+  images, 183 MB, 18 unused, 3 empty, 57 articles without.
+
+  **A picture in an article's prose counts as used.** Counting only the image
+  fields called three of them unused, and they were the basilisk, bramblehorn and
+  zombie illustrations sitting in the article text as `[img:id]`. That is the
+  one thing about this survey that was wrong before it was checked.
+
+  **An empty record** is what World Anvil keeps after an upload that did not
+  finish: size zero, and a filename ending in nothing. Three of them here.
+  This tool never issues DELETE, so they are reported and left.
+
+  **There is no thumbnail.** The image record carries no smaller copy and the
+  url ignores every resize parameter tried, so a thumbnail in the app is the
+  original — nearly two megabytes on average here. The page therefore draws 24
+  at a time behind a "show more", and the browser fetches only what is on
+  screen.
