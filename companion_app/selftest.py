@@ -2546,6 +2546,39 @@ def the_parents_are_read_from_the_article() -> None:
     check("adoptive and surrogate parents are labelled apart",
           labels == {"Parent", "Adoptive parent", "Surrogate parent"}, str(labels))
 
+    # Setting one is refused on every count that can be settled without asking
+    # World Anvil, so a bad request never becomes a write.
+    person = next(e for e in entities.listing() if e.wa_id)
+    refusals = {
+        "a field that is not a parent":
+            {"parentOfSomething": person.slug},
+        "an entity that does not exist":
+            {"parentBiological1": "no-such-entity-here"},
+        "an article as its own parent":
+            {"parentBiological1": person.slug},
+    }
+    missed = []
+    for what, wanted in refusals.items():
+        try:
+            publish.set_parents(person.slug, wanted)
+            missed.append(what)
+        except publish.PublishError:
+            pass
+        except Exception as exc:                           # noqa: BLE001
+            missed.append(f"{what} ({type(exc).__name__})")
+    check("a parent that cannot be set is refused before anything is sent",
+          not missed, "went through: " + ", ".join(missed))
+
+    # Naming nothing is refused too, and refused without a request: answering
+    # it would mean reading the article to report what the caller already had.
+    # This suite has no credentials and must not need any.
+    try:
+        publish.set_parents(person.slug, {})
+        check("naming no parent at all is refused", False, "it went through")
+    except publish.PublishError as exc:
+        check("naming no parent at all is refused", "no parent was named" in str(exc),
+              str(exc)[:60])
+
 
 def the_local_writes_answer_as_declared() -> None:
     """The writes that never leave this machine, checked against their types.

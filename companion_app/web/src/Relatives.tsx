@@ -1,49 +1,153 @@
-import type { Relative } from "./api";
+import { useMemo, useState } from "react";
+import type { Entity, Relative } from "./api";
+import { readable, setParents } from "./api";
 
 /**
- * The parents World Anvil holds for this article.
+ * The parents World Anvil holds for this article, and setting them.
  *
- * Read-only, like the pictures beside it and for the same reason: they are set
- * in the character relationships panel on the site, not in the article's own
- * fields, so there is nothing in the canon file for them to be edited in. That
- * panel also holds spouses, siblings and children, and the API returns none of
- * those at any granularity — parents are the part of it this can see.
+ * These live on the site rather than in the canon file. They are set in the
+ * character relationships panel, which also holds spouses, siblings and
+ * children — and the API returns none of those three at any granularity, so
+ * parents are the part of that panel this can reach.
  *
- * A parent that is an entity here opens; one that is not is named and left.
+ * Editing writes straight to World Anvil, which is unlike everything else in
+ * this editor and is the honest arrangement here: there is no local value to
+ * save, so there is nothing to push and nothing that could go stale. Each
+ * change is one request, read back before it is called done.
  */
+const SLOTS: { key: string; label: string; name: string }[] = [
+  // `label` is what an empty slot calls itself; `name` is what it answers to,
+  // and has to differ between the two biological slots or nothing reading the
+  // page aloud can tell them apart.
+  { key: "parentBiological1", label: "parent", name: "First parent" },
+  { key: "parentBiological2", label: "parent", name: "Second parent" },
+  { key: "parentAdopting1", label: "adoptive parent", name: "First adoptive parent" },
+  { key: "parentAdopting2", label: "adoptive parent", name: "Second adoptive parent" },
+  { key: "parentSurrogate", label: "surrogate parent", name: "Surrogate parent" },
+];
+
 export default function Relatives({
+  slug,
   relatives,
+  people,
   onOpen,
+  onChanged,
 }: {
+  slug: string;
   relatives: Relative[];
+  /** Everyone who could be a parent: the entities on World Anvil. */
+  people: Entity[];
   onOpen: (slug: string) => void;
+  /** Called after a write, so the reading above is taken again. */
+  onChanged: (next: Relative[]) => void;
 }) {
-  if (relatives.length === 0) return null;
-  return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
-      <span className="font-medium text-slate-500">
-        {relatives.length === 1 ? "Parent" : "Parents"}
-      </span>
-      {relatives.map((one) => (
-        <span key={one.key} className="text-slate-600">
-          {one.slug ? (
-            <button
-              onClick={() => onOpen(one.slug!)}
-              className="text-sky-700 hover:underline"
-            >
-              {one.title}
-            </button>
-          ) : (
-            <span title="No entity here carries that article">{one.title}</span>
-          )}
-          {one.label !== "Parent" && (
-            <span className="text-slate-400"> · {one.label.toLowerCase()}</span>
-          )}
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const held = useMemo(
+    () => new Map(relatives.map((r) => [r.key, r])),
+    [relatives],
+  );
+
+  // Nobody is their own parent. The backend refuses it either way, but an
+  // article offering itself in the list is a question that should not be asked.
+  const choices = useMemo(
+    () => people.filter((p) => p.slug !== slug),
+    [people, slug],
+  );
+
+  // The empty adoptive and surrogate slots are noise on the great majority of
+  // articles, so they appear once something is in one, or once asked for.
+  const used = SLOTS.filter((s) => held.has(s.key));
+  const shown = open
+    ? SLOTS
+    : used.length
+      ? used
+      : [];
+
+  async function write(key: string, target: string | null) {
+    setBusy(key);
+    setError(null);
+    try {
+      const result = await setParents(slug, { [key]: target });
+      onChanged(result.relatives);
+      if (!result.verified) {
+        setError("World Anvil took the change but did not keep it.");
+      }
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!open && shown.length === 0) {
+    return (
+      <div className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
+        <button onClick={() => setOpen(true)} className="text-slate-500 underline">
+          add a parent
+        </button>
+        <span className="ml-2 text-slate-400">
+          · held on World Anvil, not in this file
         </span>
-      ))}
-      <span className="ml-auto text-slate-400">
-        from the site's relationships panel · not editable here
-      </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="font-medium text-slate-500">
+          {used.length === 1 ? "Parent" : "Parents"}
+        </span>
+
+        {shown.map((slot) => {
+          const one = held.get(slot.key);
+          return (
+            <span key={slot.key} className="flex items-baseline gap-1">
+              <select
+                aria-label={slot.name}
+                value={one?.slug ?? ""}
+                disabled={busy === slot.key}
+                onChange={(e) => void write(slot.key, e.target.value || null)}
+                className="max-w-[12rem] rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
+              >
+                <option value="">
+                  {busy === slot.key ? "sending…" : `(no ${slot.label})`}
+                </option>
+                {/* A parent the corpus does not carry cannot be picked, so it
+                    is offered as itself rather than vanishing from the list. */}
+                {one && !one.slug && <option value="">{one.title} (not an entity here)</option>}
+                {choices.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+              {one?.slug && (
+                <button
+                  onClick={() => onOpen(one.slug!)}
+                  title={`Open ${one.title}`}
+                  className="text-sky-700 hover:underline"
+                >
+                  open
+                </button>
+              )}
+            </span>
+          );
+        })}
+
+        {!open && (
+          <button onClick={() => setOpen(true)} className="text-slate-500 underline">
+            more
+          </button>
+        )}
+        <span className="ml-auto text-slate-400">
+          written straight to World Anvil · not held in this file
+        </span>
+      </div>
+      {error && <p className="mt-1 text-red-700">{error}</p>}
     </div>
   );
 }

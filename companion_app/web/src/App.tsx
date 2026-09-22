@@ -336,6 +336,18 @@ function allowLeaving(dirty: string[], title: string): boolean {
 
 export default function App() {
   const [entities, setEntities] = useState<Entity[]>([]);
+
+  // Who can be somebody's parent. Only a Person: World Anvil refuses any other
+  // article with "No Person found for id", and an entity with no article of
+  // its own cannot be linked to at all.
+  const people = useMemo(
+    () =>
+      entities
+        .filter((e) => e.template === "person" && e.wa_id)
+        .slice()
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    [entities],
+  );
   const [detail, setDetail] = useState<Detail | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -720,8 +732,14 @@ export default function App() {
               </div>
 
               <Relatives
+                key={detail.entity.slug}
+                slug={detail.entity.slug}
                 relatives={live?.relatives ?? []}
+                people={people}
                 onOpen={selectEntity}
+                onChanged={(next) =>
+                  setLive((was) => (was ? { ...was, relatives: next } : was))
+                }
               />
 
               <Sidebar
