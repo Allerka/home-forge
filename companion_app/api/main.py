@@ -566,6 +566,33 @@ def set_image_details(image_id: int, body: ImageDetailsRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/world")
+def world_status() -> dict:
+    """What the world's files say against what World Anvil holds."""
+    try:
+        return publish.world_status()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/world/pull")
+def pull_world() -> dict:
+    """Write the world's prose into the corpus from the site."""
+    try:
+        return publish.pull_world()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/world/push")
+def push_world() -> dict:
+    """Send what the world's files say to World Anvil."""
+    try:
+        return publish.push_world()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/images")
 def image_library() -> dict:
     """The cached picture library. Local only; asks World Anvil nothing."""

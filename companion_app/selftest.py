@@ -1945,6 +1945,8 @@ def every_write_reads_itself_back() -> None:
                           "markdown that owns it, which the author wrote",
         "_category_settles": "reads only; the write it confirms belongs to "
                              "its caller",
+        "push_world": "the world's local copy is the three files it just sent, "
+                      "and it reads the world back to verify before returning",
     }
 
     missing = [name for name, body in bodies.items()
@@ -2796,6 +2798,91 @@ def the_chronology_can_be_written_back() -> None:
           chronology.SOURCE.read_text(encoding="utf-8") == held)
 
 
+def the_world_prose_is_in_the_corpus() -> None:
+    """The world's own writing, pulled into files and sent back unchanged.
+
+    Fifteen hundred words on World Anvil's World Meta page were not an article
+    and so were nowhere in this corpus: one copy, on the site, with no history.
+    They are three files now, and the property that makes editing them safe is
+    the one the chronology has — what comes out of the converter goes back in
+    as it was.
+
+    Fabricated values here. The suite has no credentials and must not need any.
+    """
+    print("\nthe world's own prose")
+    import wa_world
+
+    CRLF = "\r\n"                 # how World Anvil writes a line break
+
+    check(f"three groups, {len(wa_world.FIELDS)} fields between them",
+          len(wa_world.GROUPS) == 3 and len(wa_world.FIELDS) == 18,
+          f"{len(wa_world.GROUPS)} groups, {len(wa_world.FIELDS)} fields")
+    check("every field belongs to exactly one group",
+          len(wa_world.FIELDS) == sum(len(p) for _, _, p in wa_world.GROUPS.values()))
+    check("and every key is one World Anvil answered with",
+          all(k[:1].islower() and " " not in k for k in wa_world.FIELDS),
+          str(sorted(wa_world.FIELDS)[:3]))
+
+    made = {
+        "foundationGoal": "A plain sentence.",
+        "settingRules": "[ol]" + CRLF + "[li]" + CRLF + "First rule." + CRLF
+                        + "[/li]" + CRLF + "[li]" + CRLF + "Second rule."
+                        + CRLF + "[/li]" + CRLF + "[/ol]",
+        "inspirationBooks": "[b]Bold[/b] and [i]italic[/i].",
+    }
+    was = wa_world.FOLDER
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        wa_world.FOLDER = scratch
+        wa_world.pull(made)
+        check("a file is written for each group",
+              all(wa_world.path_for(g).is_file() for g in wa_world.GROUPS))
+
+        held = wa_world.local("setting")
+        check("an ordered list written across lines reads back as a list",
+              held["settingRules"].startswith("1. First rule."), repr(held["settingRules"])[:60])
+
+        check("straight after a pull, nothing would be sent",
+              wa_world.plan(made) == [], str(wa_world.plan(made))[:120])
+
+        # An edit is noticed, and only that field.
+        path = wa_world.path_for("foundation")
+        path.write_text(path.read_text(encoding="utf-8")
+                        .replace("A plain sentence.", "A different sentence."),
+                        encoding="utf-8", newline="\n")
+        rows = wa_world.plan(made)
+        check("an edit to one field is the only thing sent",
+              [r["key"] for r in rows] == ["foundationGoal"], str(rows))
+
+        # A heading nobody knows is reported rather than swallowed.
+        path.write_text(path.read_text(encoding="utf-8")
+                        + "\n## Notes To Self\n\nx\n",
+                        encoding="utf-8", newline="\n")
+        check("a heading naming no field is reported",
+              wa_world.unknown("foundation") == ["Notes To Self"],
+              str(wa_world.unknown("foundation")))
+        check("and nothing is sent for it",
+              all(r["key"] in wa_world.FIELDS for r in wa_world.plan(made)))
+
+        sent = {}
+        result = wa_world.push(made, lambda p: sent.update(p),
+                               lambda: {**made, **sent})
+        check("a push sends the edited field and reads it back",
+              result["verified"] and result["pushed"] == ["foundationGoal"],
+              str(result))
+        check("and what it sent is BBCode, not markdown",
+              sent["foundationGoal"] == "A different sentence.", str(sent))
+    finally:
+        wa_world.FOLDER = was
+        shutil.rmtree(scratch, ignore_errors=True)
+
+    # The files in the corpus are the ones the app reads.
+    for group in wa_world.GROUPS:
+        check(f"the {group} file is where the app looks for it",
+              wa_world.path_for(group).is_file(),
+              str(wa_world.path_for(group)))
+
+
 def the_picture_library_is_crossed_with_the_articles() -> None:
     """What nothing is using, worked out from both sides.
 
@@ -3190,6 +3277,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
     # also reports how much of each type a run actually reached. Naming them
     # here is what keeps a new endpoint from joining them silently.
     remote = {
+        "/api/world",
         "/api/images/current",
         "/api/entities/{}/live",
         "/api/entities/{}/publish",
@@ -3329,6 +3417,7 @@ def main() -> int:
     the_parents_are_read_from_the_article()
     the_lineage_is_derived_from_one_reading()
     the_chronology_can_be_written_back()
+    the_world_prose_is_in_the_corpus()
     the_picture_library_is_crossed_with_the_articles()
     the_library_reading_skips_what_has_not_moved()
     the_local_writes_answer_as_declared()

@@ -1068,3 +1068,29 @@ this tool. Uploading stays a thing to do in the editor.
   Anvil's own interface later. The app can only report what the API says
   exists, so a picture that will not go away is worth checking on the site
   before looking for it here.
+- **The world's own prose is in the corpus now.** World Anvil's World Meta page
+  held about fifteen hundred words — what the world is for, what it is like,
+  what it came from — that were not an article and so were nowhere here: one
+  copy, on the site, with no history. `wa_world.py` pulls them into three files
+  under `meridia/_world/`, split the way World Anvil splits that page, because
+  one file would be a wall:
+
+      Meridia_world_foundation.md    goal, motivation, genre, tone, themes…
+      Meridia_world_setting.md       cosmology, geography, rules, size…
+      Meridia_world_inspiration.md   books, film and television, music
+
+  They are markdown and are edited like any other file. The World page moves
+  them and does not edit them: it says what each side holds, pulls (asking
+  first when local changes would go), and pushes what differs.
+
+  **The keys are World Anvil's, read from a live response. The labels are this
+  tool's**, because the world has no template and nothing in the API names its
+  fields. A label can be reworded; a key cannot. A heading in a file that names
+  no field is reported rather than silently sending nothing.
+- **A list item can arrive opened, written and closed on three lines.** That is
+  how the World Meta page stores one, and the converter's item pattern wanted
+  the whole item on a line — so the `[li]` tags passed through as text and the
+  `[ol]` around them was dropped, which would have returned a numbered list as
+  loose tags. `bb_to_md` now joins those before converting. Every one of the
+  148 articles still regenerates byte for byte, which is what made the change
+  safe to make.

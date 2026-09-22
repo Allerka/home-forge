@@ -433,6 +433,79 @@ def stop_pulling_images() -> dict:
     return {"running": True, "stopping": True}
 
 
+def _world_live() -> dict:
+    import requests
+    module = _push_module()
+    answer = requests.get(f"{module.BASE}/world",
+                          params={"id": WORLD, "granularity": 2},
+                          headers=module.HEADERS, timeout=30)
+    answer.raise_for_status()
+    return answer.json()
+
+
+def world_status() -> dict:
+    """What the world's files say against what the site holds."""
+    import wa_world
+    try:
+        live = _world_live()
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "reading the world") from exc
+    rows = wa_world.plan(live)
+    return {
+        "title": live.get("title"),
+        "url": live.get("url"),
+        "groups": [
+            {"group": group, "file": str(wa_world.path_for(group)
+                                         .relative_to(REPO)).replace("\\", "/"),
+             "title": title,
+             "fields": [{"label": label, "key": key,
+                         "words": len((live.get(key) or "").split())}
+                        for label, key in pairs],
+             "present": wa_world.path_for(group).is_file()}
+            for group, (_, title, pairs) in wa_world.GROUPS.items()
+        ],
+        "changed": [r for r in rows if not r.get("refused")],
+        "refused": [r for r in rows if r.get("refused")],
+        "unknown": {g: wa_world.unknown(g) for g in wa_world.GROUPS
+                    if wa_world.unknown(g)},
+    }
+
+
+def pull_world() -> dict:
+    """Write the world's prose into the corpus, overwriting what is there."""
+    import wa_world
+    try:
+        live = _world_live()
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "reading the world") from exc
+    written = wa_world.pull(live)
+    return {**written, **world_status()}
+
+
+def push_world() -> dict:
+    """Send what the world's files say, and read the world back to confirm."""
+    import wa_world
+    module = _push_module()
+
+    def patch(payload: dict) -> None:
+        import requests
+        answer = requests.patch(f"{module.BASE}/world", params={"id": WORLD},
+                                json=payload, headers=module.WRITE_HEADERS,
+                                timeout=30)
+        if answer.status_code == 422:
+            raise PublishError(f"World Anvil refused it: {answer.text[:200]}")
+        answer.raise_for_status()
+
+    try:
+        live = _world_live()
+        result = wa_world.push(live, patch, _world_live)
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "sending the world") from exc
+    return {**result, **world_status()}
+
+
 def images_are_current() -> dict:
     """Whether the cached library still matches the site, cheaply.
 
