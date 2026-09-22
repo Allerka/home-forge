@@ -772,8 +772,11 @@ export default function App() {
                 }
               />
 
+              {/* Each of these remounts when the article changes, so each
+                  needs a key of its own: siblings sharing one is how React
+                  loses track of which is which. */}
               <Relatives
-                key={detail.entity.slug}
+                key={"kin:" + detail.entity.slug}
                 slug={detail.entity.slug}
                 relatives={live?.relatives ?? []}
                 people={people}
@@ -784,7 +787,7 @@ export default function App() {
               />
 
               <Sidebar
-                key={detail.entity.slug}
+                key={"sidebar:" + detail.entity.slug}
                 slug={detail.entity.slug}
                 template={detail.entity.template}
                 rows={detail.sidebar}
