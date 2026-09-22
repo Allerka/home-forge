@@ -1052,3 +1052,19 @@ this tool. Uploading stays a thing to do in the editor.
   The page also asks for the library with `cache: "no-store"`. It answers from
   a cache on disk, and a browser keeping its own copy on top of that would be
   a second layer of the same staleness.
+- **An article is not the only thing that holds a picture.** A map has a base
+  image, a manuscript has a cover, and so does the world. None is an article,
+  so a scan that asked only articles called three of this world's pictures
+  unused while two maps were drawn on them. `wa_images.holds_image` reads any
+  record's image links — by `entityClass: Image` as well as by field name, and
+  treating World Anvil's id of -1 as none — and the reading asks maps,
+  manuscripts and the world after the articles. Seven more requests.
+
+  What holds a picture that way carries no slug, because a map does not open
+  in this editor. The grid names it instead of linking it.
+- **A deletion on World Anvil does not always take.** An image reported as
+  deleted was still in the world listing, still answered `success: true` when
+  asked for by id, and still served its 1.5 MB file. It came back in World
+  Anvil's own interface later. The app can only report what the API says
+  exists, so a picture that will not go away is worth checking on the site
+  before looking for it here.

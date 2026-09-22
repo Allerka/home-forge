@@ -176,16 +176,28 @@ function Thumb({
         {size(image.size)} · {image.state}
         {image.created ? ` · ${image.created.slice(0, 10)}` : ""}
       </div>
-      {image.usedBy.map((use) => (
-        <button
-          key={use.slug + use.label}
-          onClick={() => onOpen(use.slug)}
-          className="block max-w-full truncate text-left text-[10px] text-sky-700 hover:underline"
-          title={`${use.title} · ${use.label}`}
-        >
-          {use.title}
-        </button>
-      ))}
+      {/* A map, a manuscript or the world holds pictures too, and none of
+          those opens in this editor, so they are named rather than linked. */}
+      {image.usedBy.map((use) =>
+        use.slug ? (
+          <button
+            key={use.slug + use.label}
+            onClick={() => onOpen(use.slug!)}
+            className="block max-w-full truncate text-left text-[10px] text-sky-700 hover:underline"
+            title={`${use.title} · ${use.label}`}
+          >
+            {use.title}
+          </button>
+        ) : (
+          <span
+            key={use.title + use.label}
+            className="block max-w-full truncate text-[10px] text-slate-500"
+            title={`${use.title} · ${use.label}`}
+          >
+            {use.title} · {use.label}
+          </span>
+        ),
+      )}
       {editing ? (
         <Details
           image={image}

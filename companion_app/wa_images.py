@@ -155,6 +155,26 @@ def in_text(article: dict) -> set[str]:
     return found
 
 
+def holds_image(body: dict) -> set[str]:
+    """The pictures a record of any kind points at.
+
+    A map holds its base image in `image`, a manuscript and the world hold a
+    `cover`. World Anvil writes id -1 where there is none, and a link object
+    carries `entityClass: Image`, so both shapes are recognised rather than
+    only the field names this world happens to use today.
+    """
+    found: set[str] = set()
+    for key, value in body.items():
+        if not isinstance(value, dict):
+            continue
+        thing = value.get("id")
+        if thing is None or (isinstance(thing, int) and thing <= 0):
+            continue
+        if value.get("entityClass") == "Image" or key.lower() in ("image", "cover"):
+            found.add(str(thing))
+    return found
+
+
 def catalogue_load() -> dict:
     """The cached reading of every image in the world, or an empty one."""
     if not CATALOGUE.is_file():
@@ -311,9 +331,43 @@ def read_everything(entities, source, progress=None, should_stop=None) -> dict:
             progress("articles", i, len(tracked))
         time.sleep(THROTTLE)
 
+    # An article is not the only thing that can hold a picture. A map has a
+    # base image, a manuscript has a cover, and the world has one — and none of
+    # those is an article, so a scan that asked only articles called three of
+    # this world's pictures unused while two maps were drawn on them.
+    elsewhere: dict[str, list[dict]] = {}
+    for kind, plural, label in (("map", "maps", "base image"),
+                                ("manuscript", "manuscripts", "cover")):
+        if plural not in source:
+            continue
+        try:
+            rows = source[plural]()
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"{plural}: {type(exc).__name__}")
+            continue
+        for row in rows:
+            halt()
+            try:
+                body = source[kind](row["id"])
+            except Exception as exc:                       # noqa: BLE001
+                failed.append(f"{kind} {row.get('title')}: {type(exc).__name__}")
+                continue
+            for image_id in holds_image(body):
+                elsewhere.setdefault(image_id, []).append(
+                    {"slug": None, "title": row.get("title") or kind, "label": label})
+            time.sleep(THROTTLE)
+
+    if "world" in source:
+        try:
+            for image_id in holds_image(source["world"]()):
+                elsewhere.setdefault(image_id, []).append(
+                    {"slug": None, "title": "the world", "label": "cover"})
+        except Exception as exc:                           # noqa: BLE001
+            failed.append(f"world: {type(exc).__name__}")
+
     data = {"read": time.strftime("%Y-%m-%d %H:%M:%S"), "images": images,
-            "folders": folders, "articles": articles, "failed": failed,
-            "fetched": fetched}
+            "folders": folders, "articles": articles, "elsewhere": elsewhere,
+            "failed": failed, "fetched": fetched}
     catalogue_save(data)
     return data
 
@@ -341,6 +395,11 @@ def survey(data: dict | None = None) -> dict:
             usage.setdefault(str(one["id"]), []).append(
                 {"slug": slug, "title": row.get("title") or slug,
                  "label": one.get("label") or ""})
+    # And what holds a picture without being an article: maps, manuscripts,
+    # the world itself. None of these opens in this editor, so they carry no
+    # slug and are named rather than linked.
+    for image_id, rows in (data.get("elsewhere") or {}).items():
+        usage.setdefault(str(image_id), []).extend(rows)
     articles = [{"slug": slug, "title": row.get("title") or slug}
                 for slug, row in held.items()]
 

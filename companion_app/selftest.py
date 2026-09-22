@@ -2819,6 +2819,9 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
             "4": {"title": "in-prose.png", "url": "u4", "size": 1024, "folder": "-1"},
         },
         "folders": {"f1": "Norland Lineage"},
+        # A map holds a picture too, and is not an article.
+        "elsewhere": {"2": [{"slug": None, "title": "World Map",
+                             "label": "base image"}]},
         "articles": {
             "norland": {"title": "Norland",
                         "holds": [{"id": "1", "label": "Cover"}]},
@@ -2829,12 +2832,20 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     }
     out = wa_images.survey(made)
 
-    check("a picture nothing holds is unused", out["counts"]["unused"] == 1,
+    check("a picture nothing holds is unused", out["counts"]["unused"] == 0,
           str(out["counts"]))
+    # An article is not the only thing that can hold one. Two maps and a
+    # manuscript in this world were holding pictures a scan of articles alone
+    # called unused.
+    held = next(r for r in out["images"] if r["id"] == "2")
+    check("a picture a map holds is not unused",
+          [u["title"] for u in held["usedBy"]] == ["World Map"], str(held["usedBy"]))
+    check("and what holds it carries no slug, since a map does not open here",
+          held["usedBy"][0]["slug"] is None)
     check("a picture in an article's prose is not unused",
           not any(r["id"] == "4" for r in out["images"] if not r["usedBy"]))
     check("a record with no file is counted apart from an unused one",
-          out["counts"]["empty"] == 1 and out["counts"]["unused"] == 1)
+          out["counts"]["empty"] == 1 and out["counts"]["unused"] == 0)
     check("an empty record is marked as empty rather than as a picture",
           next(r for r in out["images"] if r["id"] == "3")["empty"] is True)
     check("an article holding no picture at all is named",
@@ -2849,6 +2860,18 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     found = wa_images.in_text({"content": "before [img:4324786] after",
                                "history": "and [IMG:99|left] too",
                                "cover": {"id": 7}})
+    for body, wanted in (({"image": {"id": 7, "entityClass": "Image"}}, {"7"}),
+                         ({"cover": {"id": -1}}, set()),
+                         ({"cover": {"id": 9}}, {"9"}),
+                         ({"world": {"id": "abc", "entityClass": "World"}}, set())):
+        if wa_images.holds_image(body) != wanted:
+            check("a map or a manuscript gives up the picture it holds", False,
+                  f"{body} -> {wa_images.holds_image(body)}")
+            break
+    else:
+        check("a map or a manuscript gives up the picture it holds, and an id "
+              "of -1 is not one", True)
+
     check("an image in the text is found however the tag is written",
           found == {"4324786", "99"}, str(found))
     check("an article with no pictures in its text has none",

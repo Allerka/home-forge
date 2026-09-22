@@ -396,8 +396,13 @@ def pull_images() -> dict:
     source = {
         "images": lambda: listing("images"),
         "articles": lambda: listing("articles"),
+        "maps": lambda: listing("maps"),
+        "manuscripts": lambda: listing("manuscripts"),
         "image": lambda i: one("image", i),
         "folder": lambda i: one("folder", i),
+        "map": lambda i: one("map", i, 2),
+        "manuscript": lambda i: one("manuscript", i, 2),
+        "world": lambda: one("world", WORLD, 2),
         "article": module.fetch,
     }
 

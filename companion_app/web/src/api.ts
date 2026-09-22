@@ -498,7 +498,9 @@ export type LibraryImage = {
   size: number | null;
   /** A record World Anvil kept after an upload that did not finish. */
   empty: boolean;
-  usedBy: { slug: string; title: string; label: string }[];
+  /** What holds it. A map, a manuscript or the world has no slug, since none
+      of those opens in this editor. */
+  usedBy: { slug: string | null; title: string; label: string }[];
 };
 
 /**
