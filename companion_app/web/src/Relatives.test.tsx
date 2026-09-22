@@ -44,12 +44,21 @@ const PEOPLE = [
   person("Melissa I", "melissa-i"),
 ];
 
-function serving(answer: Record<string, unknown> = {}) {
+function serving(answer: Record<string, unknown> = {},
+                 kin: Record<string, unknown> | null = null) {
   const sent: { url: string; method: string; body: unknown }[] = [];
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    // The panel reads the cached lineage on mount, for children and
+    // co-parents. Only the writes are recorded here.
+    if (url.startsWith("/api/lineage") && method === "GET") {
+      return Promise.resolve(new Response(JSON.stringify(
+        kin ?? { read: "2026-09-21 21:42:55", children: [], coParents: [] },
+      ), { status: 200 }));
+    }
     sent.push({
       url,
-      method: init?.method ?? "GET",
+      method,
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     });
     return Promise.resolve(
@@ -65,8 +74,9 @@ function serving(answer: Record<string, unknown> = {}) {
   return sent;
 }
 
-function mounted(relatives: Relative[], answer: Record<string, unknown> = {}) {
-  const sent = serving(answer);
+function mounted(relatives: Relative[], answer: Record<string, unknown> = {},
+                 kin: Record<string, unknown> | null = null) {
+  const sent = serving(answer, kin);
   const onOpen = vi.fn();
   const onChanged = vi.fn();
   render(
@@ -208,5 +218,104 @@ describe("setting one", () => {
     );
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0].body).toEqual({ parents: { parentBiological1: "melissa-i" } });
+  });
+});
+
+describe("children and partners, which the API never sends", () => {
+  const kin = {
+    read: "2026-09-21 21:42:55",
+    children: [
+      { slug: "adrian-ii", title: "Adrian II" },
+      { slug: "ariel-i", title: "Ariel I" },
+    ],
+    coParents: [
+      { slug: "melissa-i", title: "Melissa I", children: ["adrian-ii", "ariel-i"] },
+    ],
+  };
+
+  test("children are listed and open", async () => {
+    const { onOpen } = mounted([parent()], {}, kin);
+    await waitFor(() => expect(screen.getByText("Children")).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "Adrian II" }));
+    expect(onOpen).toHaveBeenCalledWith("adrian-ii");
+  });
+
+  test("one child is not called children", async () => {
+    mounted([parent()], {}, { ...kin, children: [kin.children[0]] });
+    await waitFor(() => expect(screen.getByText("Child")).toBeDefined());
+    expect(screen.queryByText("Children")).toBeNull();
+  });
+
+  test("the other parent is named, with how many they share", async () => {
+    mounted([parent()], {}, kin);
+    await waitFor(() => expect(screen.getByText("With")).toBeDefined());
+    expect(screen.getByRole("button", { name: "Melissa I" })).toBeDefined();
+    expect(screen.getByText(/2 children/)).toBeDefined();
+  });
+
+  test("says where the figures came from", async () => {
+    mounted([parent()], {}, kin);
+    await waitFor(() =>
+      expect(screen.getByText(/worked out from the lineage/)).toBeDefined(),
+    );
+  });
+
+  test("a reading never taken offers to take one", async () => {
+    mounted([parent()], {}, { read: null, children: [], coParents: [] });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read the lineage" })).toBeDefined(),
+    );
+    expect(screen.getByText(/reading every person once/)).toBeDefined();
+  });
+
+  test("and taking one asks the backend for it", async () => {
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? "GET"} ${url}`);
+      return Promise.resolve(new Response(JSON.stringify(
+        { read: null, children: [], coParents: [], counts: {}, failed: [] },
+      ), { status: 200 }));
+    });
+    render(
+      <Relatives slug="adrian-i" relatives={[parent()]} people={PEOPLE}
+        onOpen={() => {}} onChanged={() => {}} />,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "read the lineage" })).toBeDefined(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "read the lineage" }));
+    await waitFor(() => expect(asked).toContain("POST /api/lineage/pull"));
+  });
+
+  test("a cache holding nothing for this person says nothing", async () => {
+    mounted([parent()], {}, { read: "2026-09-21", children: [], coParents: [] });
+    await waitFor(() => expect(screen.getByRole("combobox")).toBeDefined());
+    expect(screen.queryByText(/worked out from the lineage/)).toBeNull();
+    expect(screen.queryByText("Children")).toBeNull();
+  });
+
+  test("a cache missing its lists does not stop the panel drawing", async () => {
+    mounted([parent()], {}, { read: "2026-09-21" } as Record<string, unknown>);
+    await waitFor(() => expect(screen.getByRole("combobox")).toBeDefined());
+  });
+
+  test("setting a parent reads the derived half again", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      seen.push(`${init?.method ?? "GET"} ${url}`);
+      return Promise.resolve(new Response(JSON.stringify({
+        slug: "adrian-i", moved: true, verified: true, relatives: [],
+        read: "2026-09-21", children: [], coParents: [],
+      }), { status: 200 }));
+    });
+    render(
+      <Relatives slug="adrian-i" relatives={[parent()]} people={PEOPLE}
+        onOpen={() => {}} onChanged={() => {}} />,
+    );
+    await userEvent.selectOptions(screen.getByRole("combobox"), "aldwin-i");
+    await waitFor(() =>
+      expect(seen.filter((s) => s.startsWith("GET /api/lineage")).length)
+        .toBeGreaterThan(1),
+    );
   });
 });

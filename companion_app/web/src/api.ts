@@ -479,6 +479,40 @@ export type IconStatus = {
   verified?: boolean;
 };
 
+/**
+ * What the cached lineage says about one person.
+ *
+ * Children and co-parents are worked out here rather than fetched: World Anvil
+ * returns neither, and both fall out of the parent links once every person's
+ * have been read. A couple appears only if a child records them both, which is
+ * why it is not the same thing as a spouse.
+ */
+export type LineageAbout = {
+  read: string | null;
+  children: { slug: string; title: string }[];
+  coParents: { slug: string; title: string; children: string[] }[];
+};
+
+export type LineageSurvey = {
+  read: string | null;
+  failed: string[];
+  counts: {
+    people: number;
+    withParents: number;
+    withChildren: number;
+    couples: number;
+  };
+};
+
+export function lineageAbout(slug: string) {
+  return json<LineageAbout>(`/api/lineage?slug=${encodeURIComponent(slug)}`);
+}
+
+/** Read every person's parents from World Anvil. 88 requests, throttled. */
+export function pullLineage() {
+  return json<LineageSurvey>("/api/lineage/pull", { method: "POST" });
+}
+
 /** What setting the parents did. `relatives` is the article's parents after. */
 export type ParentsResult = {
   slug: string;

@@ -470,6 +470,21 @@ class ParentsRequest(BaseModel):
     parents: dict[str, str | None]
 
 
+@app.get("/api/lineage")
+def lineage(slug: str | None = None) -> dict:
+    """The cached family links. Local only; asks World Anvil nothing."""
+    return publish.lineage(slug)
+
+
+@app.post("/api/lineage/pull")
+def pull_lineage() -> dict:
+    """Read every person's parents from World Anvil and cache them."""
+    try:
+        return publish.pull_lineage()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+
+
 @app.put("/api/entities/{slug}/parents")
 def set_parents(slug: str, body: ParentsRequest) -> dict:
     """Set or clear the article's parents on World Anvil.

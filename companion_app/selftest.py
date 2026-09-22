@@ -2580,6 +2580,89 @@ def the_parents_are_read_from_the_article() -> None:
               str(exc)[:60])
 
 
+def the_lineage_is_derived_from_one_reading() -> None:
+    """Children and co-parents, worked out rather than fetched.
+
+    World Anvil stores one relation: the parent link, on the child's article.
+    Children are that same fact from the other end and co-parents are the pair
+    who share one, and the API returns neither at any granularity. Both fall
+    out of a reading of everybody's parents, which is what makes the cache
+    worth keeping.
+
+    Fabricated people here, not the corpus: the shapes matter more than the
+    figures, and this suite has no credentials to read the real ones with.
+    """
+    print("\nthe lineage, worked out from the parents")
+    import wa_lineage
+
+    made = {
+        "read": "2026-09-21 21:42:55",
+        "people": {
+            "mother": {"title": "Mother", "wa_id": "m", "parents": {}},
+            "father": {"title": "Father", "wa_id": "f", "parents": {}},
+            "other": {"title": "Other", "wa_id": "o", "parents": {}},
+            "eldest": {"title": "Eldest", "wa_id": "1", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "f", "title": "Father", "slug": "father"},
+            }},
+            "second": {"title": "Second", "wa_id": "2", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "f", "title": "Father", "slug": "father"},
+            }},
+            "half": {"title": "Half", "wa_id": "3", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "o", "title": "Other", "slug": "other"},
+            }},
+            "adopted": {"title": "Adopted", "wa_id": "4", "parents": {
+                "parentAdopting1": {"wa_id": "o", "title": "Other", "slug": "other"},
+            }},
+            "stranger": {"title": "Stranger", "wa_id": "5", "parents": {
+                "parentBiological1": {"wa_id": "zz", "title": "Not Here", "slug": None},
+            }},
+        },
+    }
+    out = wa_lineage.survey(made)
+
+    check("children are the parent links read backwards",
+          out["children"]["mother"] == ["Eldest", "Half", "Second"]
+          or sorted(out["children"]["mother"]) == ["eldest", "half", "second"],
+          str(out["children"].get("mother")))
+    check("an adoptive parent counts as a parent for children",
+          out["children"].get("other") == ["adopted", "half"],
+          str(out["children"].get("other")))
+
+    couples = {tuple(sorted((slug, p["slug"]))) for slug, ps in out["coParents"].items()
+               for p in ps}
+    check("two people who share a child are a couple",
+          couples == {("father", "mother"), ("mother", "other")}, str(sorted(couples)))
+    shared = next(p for p in out["coParents"]["mother"] if p["slug"] == "father")
+    check("and the children they share are counted",
+          shared["children"] == ["eldest", "second"], str(shared))
+
+    # An adoption alone is not a marriage. Only the two biological slots pair
+    # people up, or every adopted child would invent a couple.
+    adoptive = {p["slug"] for p in out["coParents"].get("other", [])}
+    check("an adoptive parent is not made somebody's partner by it",
+          "father" not in adoptive, str(adoptive))
+
+    check("a parent outside the corpus is left out rather than guessed at",
+          "stranger" not in out["children"] and
+          not any("Not Here" in str(p) for p in out["coParents"].values()))
+    check("the counts describe the reading",
+          out["counts"] == {"people": 8, "withParents": 5,
+                            "withChildren": 3, "couples": 2},
+          str(out["counts"]))
+
+    one = wa_lineage.about("mother", made)
+    check("one person's view carries titles, not just slugs",
+          [c["title"] for c in one["children"]] == ["Eldest", "Half", "Second"],
+          str(one["children"]))
+    check("and says when the reading was taken", one["read"] == made["read"])
+
+    check("a corpus nobody has read yet is empty rather than broken",
+          wa_lineage.survey({"read": None, "people": {}})["counts"]["people"] == 0)
+
+
 def the_local_writes_answer_as_declared() -> None:
     """The writes that never leave this machine, checked against their types.
 
@@ -2725,6 +2808,11 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/templates/{}/sidebar": (main.sidebar_choices, [(n,) for n in names]),
         "/api/publish/candidates?onlyChanged={}": (main.publish_candidates,
                                                    [(True,), (False,)]),
+        # Asked about people, since nobody else has a parent, and about one
+        # who has none so the empty answer is checked too.
+        "/api/lineage?slug={}": (main.lineage,
+                                 [(e.slug,) for e in entities.listing()
+                                  if e.template.lower() == "person"][:12]),
     }
     # These read the live article, so they belong to a run with credentials and
     # a network rather than to this one: `selftest_live.py` checks them, and
@@ -2842,6 +2930,7 @@ def main() -> int:
     the_http_surface_answers_for_everything()
     the_contract_reader_holds()
     the_parents_are_read_from_the_article()
+    the_lineage_is_derived_from_one_reading()
     the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()
     derived_copies_match()
