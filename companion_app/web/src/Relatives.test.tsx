@@ -253,6 +253,33 @@ describe("children and partners, which the API never sends", () => {
     expect(screen.getByText(/2 children/)).toBeDefined();
   });
 
+  test("two partners are two lines, each with its own children", async () => {
+    // The corpus has one of these: two husbands, three children between them.
+    mounted([parent()], {}, {
+      read: "2026-09-21",
+      children: [
+        { slug: "corwin", title: "Corwin" },
+        { slug: "elise-iii", title: "Elise III" },
+        { slug: "pirra", title: "Pirra" },
+      ],
+      coParents: [
+        { slug: "karl-i", title: "Karl I", children: ["corwin", "pirra"] },
+        { slug: "haverly", title: "Haverly", children: ["elise-iii"] },
+      ],
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Karl I" })).toBeDefined(),
+    );
+    expect(screen.getByRole("button", { name: "Haverly" })).toBeDefined();
+    expect(screen.getByText(/2 children/)).toBeDefined();
+    expect(screen.getByText(/1 child$/)).toBeDefined();
+    // All three are listed once, under the one Children heading.
+    expect(screen.getByText("Children")).toBeDefined();
+    for (const name of ["Corwin", "Elise III", "Pirra"]) {
+      expect(screen.getByRole("button", { name })).toBeDefined();
+    }
+  });
+
   test("says where the figures came from", async () => {
     mounted([parent()], {}, kin);
     await waitFor(() =>
