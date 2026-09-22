@@ -201,6 +201,22 @@ def writing_tasks() -> dict:
 class ChronologyEdit(BaseModel):
     title: str | None = None
     significance: int | None = None
+    # The prose and the date belong to the markdown, and editing either
+    # rewrites it. A date change moves the entry, and its key with it.
+    body: str | None = None
+    year: int | None = None
+    month: str | None = None
+    day_start: int | None = None
+    day_end: int | None = None
+
+
+class NewChronologyEntry(BaseModel):
+    year: int
+    month: str
+    day_start: int
+    day_end: int | None = None
+    body: str
+    title: str | None = None
 
 
 @app.get("/api/chronology")
@@ -211,11 +227,46 @@ def chronology_survey() -> dict:
 
 @app.patch("/api/chronology/{key}")
 def chronology_edit(key: str, body: ChronologyEdit) -> dict:
-    """Set an entry's title or significance. Local only."""
+    """Change an entry. Local only; World Anvil is told separately.
+
+    The prose and the date live in the markdown and rewrite it. The title and
+    the significance are the editor's own and live in the overlay. A date
+    change gives the entry a new key, so the overlay is written against the
+    key the entry ends up with.
+    """
     try:
-        return chronology.set_overlay(key, body.title, body.significance)
+        if body.body is not None:
+            chronology.set_text(key, body.body)
+        if body.month is not None or body.year is not None or body.day_start is not None:
+            held = next((e for e in chronology.entries() if e["key"] == key), None)
+            if held is None:
+                raise KeyError(key)
+            moved = chronology.set_date(
+                key,
+                body.year if body.year is not None else held["year"],
+                body.month or held["month"],
+                body.day_start if body.day_start is not None else held["day_start"],
+                body.day_end,
+            )
+            key = moved["key"]
+        if body.title is not None or body.significance is not None:
+            return chronology.set_overlay(key, body.title, body.significance)
+        return next(e for e in chronology.entries() if e["key"] == key)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/chronology")
+def chronology_add(body: NewChronologyEntry) -> dict:
+    """Write a new entry into the markdown, where its date puts it."""
+    try:
+        made = chronology.add(body.year, body.month, body.day_start,
+                              body.body, body.day_end)
+        if body.title:
+            return chronology.set_overlay(made["key"], body.title, None)
+        return made
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChronologyEntry, ChronologySurvey } from "./api";
 import {
+  addChronology,
   editChronology,
   listChronology,
   publishChronology,
@@ -13,6 +14,12 @@ import {
  * edited in that file; what belongs to the editor alone — the title an entry
  * carries on the timeline, and how significant it is — is set here.
  */
+/** The Meridia year: ten months of 28 days. */
+const MONTHS = [
+  "Primo", "Secundo", "Tertio", "Quarto", "Quinto",
+  "Sexto", "Septimo", "Octavo", "Nono", "Decimo",
+];
+
 const LEVELS = [
   "Milestone / Era changing",
   "Major / Global",
@@ -30,6 +37,13 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  // The prose belongs to the markdown, and now so does editing it.
+  const [writing, setWriting] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [fresh, setFresh] = useState({
+    year: "", month: MONTHS[0], day: "1", body: "",
+  });
 
   function load() {
     listChronology().then(setData).catch((e) => setError(readable(e)));
@@ -55,6 +69,58 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     try {
       replace(await editChronology(entry.key, patch));
       if (patch.title !== undefined) setOpen(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveText(entry: ChronologyEntry) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      replace(await editChronology(entry.key, { body: text }));
+      setWriting(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveDate(entry: ChronologyEntry, month: string, day: number) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      // The key is made of the date, so moving an entry renames it. Reloading
+      // is simpler than tracking that through a list held in memory.
+      await editChronology(entry.key, { month, day_start: day, year: entry.year });
+      load();
+      setWriting(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function addEntry() {
+    setBusy("new");
+    setError(null);
+    try {
+      const made = await addChronology({
+        year: Number(fresh.year),
+        month: fresh.month,
+        day_start: Number(fresh.day),
+        body: fresh.body,
+      });
+      setAdding(false);
+      setFresh({ year: "", month: MONTHS[0], day: "1", body: "" });
+      load();
+      // Straight into it, since a new entry has no title until one is set.
+      setOpen(made.key);
+      setDraft(made.title);
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -128,6 +194,12 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               {f}
             </button>
           ))}
+          <button
+            onClick={() => setAdding(!adding)}
+            className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+          >
+            {adding ? "cancel" : "New entry"}
+          </button>
           <button onClick={onClose} className="text-xs text-slate-500 underline">
             back to the editor
           </button>
@@ -139,6 +211,59 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
         authoritative for them. Titles and significance are the timeline's own and are set
         here.
       </p>
+
+      {adding && (
+        <div className="space-y-2 border-b border-slate-200 bg-slate-50 px-6 py-3">
+          <div className="flex items-center gap-2 text-xs">
+            <input
+              autoFocus
+              aria-label="day"
+              type="number"
+              min={1}
+              max={28}
+              value={fresh.day}
+              onChange={(ev) => setFresh({ ...fresh, day: ev.target.value })}
+              className="w-14 rounded border border-slate-300 px-1 py-1"
+            />
+            <select
+              aria-label="month"
+              value={fresh.month}
+              onChange={(ev) => setFresh({ ...fresh, month: ev.target.value })}
+              className="rounded border border-slate-300 bg-white px-1 py-1"
+            >
+              {MONTHS.map((m) => <option key={m}>{m}</option>)}
+            </select>
+            <span className="text-slate-500">CE</span>
+            <input
+              aria-label="year"
+              type="number"
+              min={1}
+              value={fresh.year}
+              onChange={(ev) => setFresh({ ...fresh, year: ev.target.value })}
+              placeholder="1016"
+              className="w-20 rounded border border-slate-300 px-1 py-1"
+            />
+            <span className="text-slate-400">
+              · written into {data.source}, where its date puts it
+            </span>
+          </div>
+          <textarea
+            aria-label="what happened"
+            value={fresh.body}
+            onChange={(ev) => setFresh({ ...fresh, body: ev.target.value })}
+            rows={4}
+            placeholder="What happened."
+            className="w-full rounded border border-slate-300 px-2 py-1 text-sm outline-none focus:border-slate-500"
+          />
+          <button
+            onClick={() => void addEntry()}
+            disabled={busy === "new" || !fresh.year || !fresh.body.trim()}
+            className="rounded bg-slate-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+          >
+            {busy === "new" ? "Writing…" : "Add it"}
+          </button>
+        </div>
+      )}
 
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
@@ -208,6 +333,74 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
                 </button>
               )}
             </div>
+            <div className="ml-36 flex items-baseline gap-3 pl-3">
+              <button
+                onClick={() => {
+                  setWriting(writing === e.key ? null : e.key);
+                  setText(e.body);
+                }}
+                className="shrink-0 text-[11px] text-slate-500 underline"
+              >
+                {writing === e.key ? "close" : "text"}
+              </button>
+              {writing !== e.key && (
+                <p className="truncate text-[11px] text-slate-500" title={e.body}>
+                  {e.body}
+                </p>
+              )}
+              <span className="ml-auto shrink-0 text-[11px] text-slate-400">
+                {e.words} words
+              </span>
+            </div>
+
+            {writing === e.key && (
+              <div className="ml-36 space-y-2 pl-3 pt-1">
+                <textarea
+                  autoFocus
+                  value={text}
+                  onChange={(ev) => setText(ev.target.value)}
+                  rows={6}
+                  className="w-full rounded border border-slate-400 px-2 py-1 text-sm outline-none"
+                />
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    onClick={() => void saveText(e)}
+                    disabled={busy === e.key || !text.trim() || text === e.body}
+                    className="rounded bg-slate-800 px-2 py-1 font-medium text-white disabled:opacity-50"
+                  >
+                    {busy === e.key ? "Saving…" : "Save the text"}
+                  </button>
+                  <span className="text-slate-400">
+                    · written into {data.source}
+                  </span>
+                  <span className="ml-auto flex items-center gap-1">
+                    <span className="text-slate-500">move to</span>
+                    <select
+                      aria-label="month"
+                      value={e.month}
+                      onChange={(ev) => void saveDate(e, ev.target.value, e.day_start)}
+                      className="rounded border border-slate-300 bg-white px-1 py-0.5"
+                    >
+                      {LEVELS.length > 0 &&
+                        MONTHS.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                    <input
+                      aria-label="day"
+                      type="number"
+                      min={1}
+                      max={28}
+                      defaultValue={e.day_start}
+                      onBlur={(ev) => {
+                        const day = Number(ev.target.value);
+                        if (day && day !== e.day_start) void saveDate(e, e.month, day);
+                      }}
+                      className="w-12 rounded border border-slate-300 px-1 py-0.5"
+                    />
+                  </span>
+                </div>
+              </div>
+            )}
+
             {!e.titled && (
               <p className="ml-36 pl-3 text-[11px] text-amber-700">
                 No title yet — this is cut from the first sentence and will not be pushed

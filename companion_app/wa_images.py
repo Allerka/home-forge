@@ -81,6 +81,34 @@ def referenced(wa_id: str, template: str, article: dict | None = None) -> list[d
     return out
 
 
+def shown(wa_id: str, template: str, article: dict | None = None) -> list[dict]:
+    """Every picture the article puts in front of a reader, however it got there.
+
+    The image fields first, then the ones written into text as `[img:id]`.
+    Some templates have no image field at all — Species is one — so the only
+    way to give a creature a portrait is to write the tag into Sidebar Top,
+    and reading the fields alone found nothing on any of them.
+
+    A picture in both is named once, by its field.
+    """
+    article = _article(wa_id) if article is None else article
+    if not article:
+        return []
+    out = referenced(wa_id, template, article)
+    already = {held["id"] for held in out}
+    labels = {f.key: f.label for f in wa_templates.fields(template)}
+    for key, value in article.items():
+        if not isinstance(value, str) or "[img" not in value.lower():
+            continue
+        for found in IN_TEXT.findall(value):
+            if int(found) in already:
+                continue
+            already.add(int(found))
+            out.append({"key": key, "label": labels.get(key, key),
+                        "id": int(found), "title": ""})
+    return out
+
+
 def resolve(image_ids: list[int], fetch=None) -> dict[str, dict]:
     """id -> {url, width, height, title}, fetching only what is not cached.
 
@@ -143,8 +171,11 @@ def catalogue_save(data: dict) -> None:
                          encoding="utf-8")
 
 
+ROOT_FOLDER = "-1"          # World Anvil's id for "not in a folder"
+
+
 def read_everything(entities, list_images, fetch_image, fetch_article,
-                    progress=None) -> dict:
+                    fetch_folder=None, progress=None) -> dict:
     """Read every image and every article's use of one, and cache the pair.
 
     Two passes, because neither side answers for the other: an image record
@@ -167,6 +198,7 @@ def read_everything(entities, list_images, fetch_image, fetch_article,
             "title": row.get("title") or "",
             "url": row.get("url") or "",
             "state": row.get("state") or "",
+            "folder": str(row.get("folderId") or ROOT_FOLDER),
             "updated": (row.get("updateDate") or {}).get("date")
             if isinstance(row.get("updateDate"), dict) else row.get("updateDate"),
         }
@@ -181,6 +213,20 @@ def read_everything(entities, list_images, fetch_image, fetch_article,
         if progress:
             progress("images", i, len(rows))
         time.sleep(THROTTLE)
+
+    # The folders images are filed in. There is no listing of them — the world
+    # endpoint answers with nothing — but each one resolves by the id an image
+    # carries, and there are only a handful.
+    folders: dict[str, str] = {}
+    if fetch_folder is not None:
+        for folder_id in sorted({r["folder"] for r in images.values()}):
+            if folder_id == ROOT_FOLDER:
+                continue
+            try:
+                folders[folder_id] = fetch_folder(folder_id).get("title") or folder_id
+            except Exception as exc:                       # noqa: BLE001
+                failed.append(f"folder {folder_id}: {type(exc).__name__}")
+            time.sleep(THROTTLE)
 
     usage: dict[str, list[dict]] = {}
     tracked = [e for e in entities if e.wa_id]
@@ -206,7 +252,7 @@ def read_everything(entities, list_images, fetch_image, fetch_article,
         time.sleep(THROTTLE)
 
     data = {"read": time.strftime("%Y-%m-%d %H:%M:%S"), "images": images,
-            "usage": usage, "failed": failed,
+            "usage": usage, "folders": folders, "failed": failed,
             "articles": [{"slug": e.slug, "title": e.title} for e in tracked]}
     catalogue_save(data)
     return data
@@ -231,6 +277,7 @@ def survey(data: dict | None = None) -> dict:
         size = record.get("size")
         rows.append({
             "id": image_id,
+            "folder": record.get("folder") or ROOT_FOLDER,
             "title": record.get("title") or "",
             "url": record.get("url") or "",
             "pageUrl": record.get("pageUrl") or "",
@@ -246,9 +293,22 @@ def survey(data: dict | None = None) -> dict:
     bare.sort(key=lambda a: a["title"].lower())
 
     held = sum(r["size"] or 0 for r in rows)
+    # Named, counted, and the loose ones at the top under a name of their own.
+    named = data.get("folders") or {}
+    filed: dict[str, int] = {}
+    for row in rows:
+        filed[row["folder"]] = filed.get(row["folder"], 0) + 1
+    folders = [{"id": ROOT_FOLDER, "title": "Not in a folder",
+                "count": filed.get(ROOT_FOLDER, 0)}] if filed.get(ROOT_FOLDER) else []
+    folders += sorted(
+        ({"id": fid, "title": named.get(fid, fid), "count": n}
+         for fid, n in filed.items() if fid != ROOT_FOLDER),
+        key=lambda f: f["title"].lower())
+
     return {
         "read": data.get("read"),
         "failed": data.get("failed") or [],
+        "folders": folders,
         "counts": {
             "images": len(rows),
             "unused": sum(1 for r in rows if not r["usedBy"] and not r["empty"]),

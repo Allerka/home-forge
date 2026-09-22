@@ -18,10 +18,8 @@ import { imageLibrary, pullImages, readable } from "./api";
  */
 // World Anvil serves no smaller copy of a picture — no thumbnail field on the
 // record, and the url ignores every resize parameter — so a thumbnail here is
-// the original, and the originals in this world average nearly two megabytes.
-// Only what is on screen is fetched, and only this many at a time.
-const PAGE = 24;
-
+// the original, nearly two megabytes on average. Every one is drawn, and
+// `loading="lazy"` keeps the browser from fetching what is off screen.
 function size(bytes: number | null): string {
   if (!bytes) return "empty";
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -67,31 +65,18 @@ function Thumb({ image, onOpen }: { image: LibraryImage; onOpen: (s: string) => 
 
 function Grid({
   rows,
-  limit,
-  onMore,
   onOpen,
 }: {
   rows: LibraryImage[];
-  limit: number;
-  onMore: () => void;
   onOpen: (slug: string) => void;
 }) {
+  if (rows.length === 0) {
+    return <p className="text-xs text-slate-400">Nothing here.</p>;
+  }
   return (
-    <>
-      <div className="flex flex-wrap gap-3">
-        {rows.slice(0, limit).map((i) => (
-          <Thumb key={i.id} image={i} onOpen={onOpen} />
-        ))}
-      </div>
-      {rows.length > limit && (
-        <button
-          onClick={onMore}
-          className="mt-3 rounded border border-slate-300 px-2 py-1 text-xs font-medium hover:bg-slate-100"
-        >
-          Show {Math.min(PAGE, rows.length - limit)} more · {rows.length - limit} left
-        </button>
-      )}
-    </>
+    <div className="flex flex-wrap gap-3">
+      {rows.map((i) => <Thumb key={i.id} image={i} onOpen={onOpen} />)}
+    </div>
   );
 }
 
@@ -106,7 +91,7 @@ export default function Images({
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [showing, setShowing] = useState<"unused" | "empty" | "bare" | "all">("unused");
-  const [limit, setLimit] = useState(PAGE);
+  const [folder, setFolder] = useState<string>("");
 
   useEffect(() => {
     imageLibrary().then(setLibrary).catch((e) => setError(readable(e)));
@@ -128,8 +113,11 @@ export default function Images({
   if (!library) return <div className="p-6 text-sm text-slate-400">Reading…</div>;
 
   const c = library.counts;
-  const unused = library.images.filter((i) => !i.usedBy.length && !i.empty);
-  const empty = library.images.filter((i) => i.empty);
+  const inFolder = (i: LibraryImage) => !folder || i.folder === folder;
+  const unused = library.images.filter(
+    (i) => !i.usedBy.length && !i.empty && inFolder(i));
+  const empty = library.images.filter((i) => i.empty && inFolder(i));
+  const everything = library.images.filter(inFolder);
 
   const tabs = [
     { id: "unused" as const, label: "Attached to nothing", count: c.unused },
@@ -170,10 +158,7 @@ export default function Images({
         {tabs.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => {
-              setShowing(tab.id);
-              setLimit(PAGE);
-            }}
+            onClick={() => setShowing(tab.id)}
             className={`rounded border px-2 py-0.5 text-xs font-medium ${
               showing === tab.id
                 ? "border-slate-800 bg-slate-800 text-white"
@@ -184,6 +169,33 @@ export default function Images({
           </button>
         ))}
       </div>
+
+      {showing !== "bare" && library.folders.length > 0 && (
+        <div className="flex flex-wrap items-baseline gap-2 border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
+          <span className="text-slate-500">Folder</span>
+          <button
+            onClick={() => setFolder("")}
+            className={`rounded px-1.5 py-0.5 ${
+              folder === "" ? "bg-slate-800 text-white" : "text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            all ({c.images})
+          </button>
+          {library.folders.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFolder(f.id)}
+              className={`rounded px-1.5 py-0.5 ${
+                folder === f.id
+                  ? "bg-slate-800 text-white"
+                  : "text-slate-600 hover:bg-slate-200"
+              }`}
+            >
+              {f.title} ({f.count})
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {!library.read && (
@@ -201,9 +213,7 @@ export default function Images({
               file, no size, a name ending in nothing. This tool never deletes
               anything on the site, so they have to go from the web interface.
             </p>
-            <div className="flex flex-wrap gap-3">
-              {empty.map((i) => <Thumb key={i.id} image={i} onOpen={onOpen} />)}
-            </div>
+            <Grid rows={empty} onOpen={onOpen} />
           </>
         )}
 
@@ -215,8 +225,7 @@ export default function Images({
               World Anvil serves no smaller copy, so each thumbnail below is the
               full picture — these average close to two megabytes.
             </p>
-            <Grid rows={unused} limit={limit} onMore={() => setLimit(limit + PAGE)}
-                  onOpen={onOpen} />
+            <Grid rows={unused} onOpen={onOpen} />
           </>
         )}
 
@@ -236,8 +245,7 @@ export default function Images({
         )}
 
         {showing === "all" && (
-          <Grid rows={library.images} limit={limit} onMore={() => setLimit(limit + PAGE)}
-                onOpen={onOpen} />
+          <Grid rows={everything} onOpen={onOpen} />
         )}
       </div>
     </div>

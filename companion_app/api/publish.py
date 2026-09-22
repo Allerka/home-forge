@@ -226,9 +226,18 @@ def pull_images() -> dict:
         answer.raise_for_status()
         return answer.json()
 
+    def fetch_folder(folder_id: str) -> dict:
+        import requests
+        answer = requests.get(f"{module.BASE}/folder",
+                              params={"id": folder_id, "granularity": 1},
+                              headers=module.HEADERS, timeout=30)
+        answer.raise_for_status()
+        return answer.json()
+
     try:
         data = wa_images.read_everything(
-            entities.listing(), list_images, fetch_image, module.fetch)
+            entities.listing(), list_images, fetch_image, module.fetch,
+            fetch_folder)
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "reading the images") from exc
     return wa_images.survey(data)
@@ -827,7 +836,7 @@ def images(slug: str, live_article: dict | None = None) -> dict:
             article = _fetch(entity.wa_id)
         except PublishError:
             article = None
-    found = wa_images.referenced(entity.wa_id, entity.template, article)
+    found = wa_images.shown(entity.wa_id, entity.template, article)
     fetch = None
     try:
         module = _push_module()
