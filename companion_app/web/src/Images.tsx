@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import type { ImageLibrary, LibraryImage } from "./api";
-import type { ImageProgress } from "./api";
+import type { ImageLibrary, ImageProgress, LibraryImage } from "./api";
 import {
   imageLibrary,
   imageProgress,
   pullImages,
   readable,
+  setImageDetails,
   stopPullingImages,
 } from "./api";
 
@@ -33,7 +33,89 @@ function size(bytes: number | null): string {
   return `${Math.round(bytes / 1024)} KB`;
 }
 
-function Thumb({ image, onOpen }: { image: LibraryImage; onOpen: (s: string) => void }) {
+// What World Anvil lets an image's record say. Not the filename: its own
+// schema marks that read-only, and it is the storage hash rather than a name
+// anybody reads. The title is the one that shows.
+const DETAILS: { key: string; label: string }[] = [
+  { key: "title", label: "Title" },
+  { key: "description", label: "Description" },
+  { key: "alt", label: "Alt text" },
+  { key: "creditArtistName", label: "Artist" },
+  { key: "creditArtUrl", label: "Where it came from" },
+];
+
+function Details({
+  image,
+  onDone,
+}: {
+  image: LibraryImage;
+  onDone: (title: string) => void;
+}) {
+  const [values, setValues] = useState<Record<string, string>>({
+    title: image.title,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await setImageDetails(Number(image.id), values);
+      if (!result.verified) {
+        setError("World Anvil took it but did not keep it.");
+        return;
+      }
+      onDone(result.values.title ?? image.title);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mt-1 space-y-1">
+      {DETAILS.map((field) => (
+        <input
+          key={field.key}
+          aria-label={field.label}
+          value={values[field.key] ?? ""}
+          placeholder={field.label}
+          onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
+          className="w-full rounded border border-slate-300 px-1 py-0.5 text-[10px]"
+        />
+      ))}
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => void save()}
+          disabled={busy}
+          className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-white disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button onClick={() => onDone(image.title)} className="text-[10px] text-slate-500 underline">
+          cancel
+        </button>
+      </div>
+      {error && <p className="text-[10px] text-red-700">{error}</p>}
+      <p className="text-[10px] text-slate-400">
+        The file itself cannot be changed, and neither can its filename.
+      </p>
+    </div>
+  );
+}
+
+function Thumb({
+  image,
+  onOpen,
+  onRenamed,
+}: {
+  image: LibraryImage;
+  onOpen: (s: string) => void;
+  onRenamed: (id: string, title: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
   return (
     <figure className="w-32">
       {image.empty ? (
@@ -66,6 +148,22 @@ function Thumb({ image, onOpen }: { image: LibraryImage; onOpen: (s: string) => 
           {use.title}
         </button>
       ))}
+      {editing ? (
+        <Details
+          image={image}
+          onDone={(title) => {
+            setEditing(false);
+            if (title !== image.title) onRenamed(image.id, title);
+          }}
+        />
+      ) : (
+        <button
+          onClick={() => setEditing(true)}
+          className="mt-0.5 text-[10px] text-slate-500 underline"
+        >
+          details
+        </button>
+      )}
     </figure>
   );
 }
@@ -73,16 +171,20 @@ function Thumb({ image, onOpen }: { image: LibraryImage; onOpen: (s: string) => 
 function Grid({
   rows,
   onOpen,
+  onRenamed,
 }: {
   rows: LibraryImage[];
   onOpen: (slug: string) => void;
+  onRenamed: (id: string, title: string) => void;
 }) {
   if (rows.length === 0) {
     return <p className="text-xs text-slate-400">Nothing here.</p>;
   }
   return (
     <div className="flex flex-wrap gap-3">
-      {rows.map((i) => <Thumb key={i.id} image={i} onOpen={onOpen} />)}
+      {rows.map((i) => (
+        <Thumb key={i.id} image={i} onOpen={onOpen} onRenamed={onRenamed} />
+      ))}
     </div>
   );
 }
@@ -160,6 +262,16 @@ export default function Images({
 
   if (error && !library) return <div className="p-6 text-sm text-red-700">{error}</div>;
   if (!library) return <div className="p-6 text-sm text-slate-400">Reading…</div>;
+
+  function renamed(id: string, title: string) {
+    setLibrary((was) =>
+      was
+        ? {
+            ...was,
+            images: was.images.map((i) => (i.id === id ? { ...i, title } : i)),
+          }
+        : was);
+  }
 
   const c = library.counts;
   const inFolder = (i: LibraryImage) => !folder || i.folder === folder;
@@ -275,7 +387,7 @@ export default function Images({
               file, no size, a name ending in nothing. This tool never deletes
               anything on the site, so they have to go from the web interface.
             </p>
-            <Grid rows={empty} onOpen={onOpen} />
+            <Grid rows={empty} onOpen={onOpen} onRenamed={renamed} />
           </>
         )}
 
@@ -287,7 +399,7 @@ export default function Images({
               World Anvil serves no smaller copy, so each thumbnail below is the
               full picture — these average close to two megabytes.
             </p>
-            <Grid rows={unused} onOpen={onOpen} />
+            <Grid rows={unused} onOpen={onOpen} onRenamed={renamed} />
           </>
         )}
 
@@ -307,7 +419,7 @@ export default function Images({
         )}
 
         {showing === "all" && (
-          <Grid rows={everything} onOpen={onOpen} />
+          <Grid rows={everything} onOpen={onOpen} onRenamed={renamed} />
         )}
       </div>
     </div>

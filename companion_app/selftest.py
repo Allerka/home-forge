@@ -1936,7 +1936,8 @@ def every_write_reads_itself_back() -> None:
         bodies[match.group(1)] = match.group(0)
 
     sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\(")
-    refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\(")
+    refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\("
+                           r"|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
     excused = {
@@ -2852,6 +2853,41 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
           found == {"4324786", "99"}, str(found))
     check("an article with no pictures in its text has none",
           wa_images.in_text({"content": "words only"}) == set())
+
+    # What an article can hold a picture in, and what it refuses.
+    from api import publish as pub
+    fields = set(pub.IMAGE_FIELDS)
+    check("the filename is not offered as something to change, because it is "
+          "the storage hash and World Anvil marks it read-only",
+          "filename" not in fields and "size" not in fields, str(sorted(fields)))
+    check("the title is, because it is the name that shows", "title" in fields)
+
+    slots = pub.image_slots("norland")
+    keys = [s["key"] for s in slots["slots"]]
+    check("an organization can hold a flag and a cover",
+          keys == ["flag", "cover"], str(keys))
+    bare = [s["key"] for s in pub.image_slots("basilisk")["slots"]]
+    check("a species has only a cover, since its template declares no image field",
+          bare == ["cover"], str(bare))
+
+    refused = []
+    for slug, key in (("basilisk", "portrait"), ("norland", "portrait"),
+                      ("norland", "filename")):
+        try:
+            pub.set_article_image(slug, key, None)
+            refused.append(f"{slug}.{key} went through")
+        except pub.PublishError:
+            pass
+    check("a field the template does not have is refused before anything is sent",
+          not refused, "; ".join(refused))
+
+    try:
+        pub.set_image_details(1, {"filename": "mine.png"})
+        check("renaming the file itself is refused, and says why", False,
+              "it went through")
+    except pub.PublishError as exc:
+        check("renaming the file itself is refused, and says why",
+              "read-only" in str(exc), str(exc)[:70])
 
     # Folders have no listing of their own — the world endpoint answers with
     # nothing — so they are gathered from the ids the images carry, and the

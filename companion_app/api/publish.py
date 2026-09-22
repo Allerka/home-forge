@@ -111,7 +111,8 @@ def live_view(slug: str) -> dict:
         return {"slug": slug, "tracked": False,
                 "reason": "no wa_id; this entity is not on World Anvil yet",
                 "icon": icon_status(slug), "category": category_status(slug),
-                "images": [], "relatives": []}
+                "images": [], "slots": image_slots(slug, {})["slots"],
+                "relatives": []}
 
     live = _fetch(entity.wa_id)
     return {
@@ -123,6 +124,7 @@ def live_view(slug: str) -> dict:
         "icon": icon_status(slug, live),
         "category": category_status(slug, live),
         "images": images(slug, live)["images"],
+        "slots": image_slots(slug, live)["slots"],
         "relatives": relatives(live),
     }
 
@@ -202,6 +204,159 @@ _IMAGE_PROGRESS: dict = {"running": False, "phase": "", "done": 0,
 def image_progress() -> dict:
     """How far the reading has got, for the page that asked for it."""
     return dict(_IMAGE_PROGRESS)
+
+
+# What World Anvil lets an image's record be changed to. `filename`, `size`,
+# `width`, `height`, `extension` and `path` are marked readOnly in its own
+# schema — the filename is the storage hash, not the name anybody reads — and
+# the binary cannot be replaced at all.
+IMAGE_FIELDS: dict[str, str] = {
+    "title": "Title",
+    "description": "Description",
+    "alt": "Alt text",
+    "creditArtistName": "Artist",
+    "creditArtistWebsite": "Artist's site",
+    "creditArtTitle": "Original title",
+    "creditArtUrl": "Where it came from",
+}
+
+
+def set_image_details(image_id: int, values: dict[str, str]) -> dict:
+    """Change an image's own record. Not its file, which cannot be changed."""
+    import wa_images
+
+    unknown = sorted(set(values) - set(IMAGE_FIELDS))
+    if unknown:
+        raise PublishError(
+            f"an image has no field called {', '.join(unknown)}"
+            + ("; the filename is the storage hash and World Anvil marks it "
+               "read-only" if "filename" in unknown else ""))
+    if not values:
+        raise PublishError("nothing was named to change")
+
+    module = _push_module()
+    import requests
+    try:
+        answer = requests.patch(f"{module.BASE}/image", params={"id": image_id},
+                                json=values, headers=module.WRITE_HEADERS, timeout=30)
+        if answer.status_code == 422:
+            raise PublishError(f"World Anvil refused it: {answer.text[:200]}")
+        answer.raise_for_status()
+        back = requests.get(f"{module.BASE}/image",
+                            params={"id": image_id, "granularity": 1},
+                            headers=module.HEADERS, timeout=30)
+        back.raise_for_status()
+        live = back.json()
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "changing the picture's details") from exc
+
+    # The library holds a copy of the title, so it changed too.
+    catalogue = wa_images.catalogue_load()
+    row = (catalogue.get("images") or {}).get(str(image_id))
+    if row is not None:
+        row["title"] = live.get("title") or ""
+        wa_images.catalogue_save(catalogue)
+
+    landed = {key: live.get(key) or "" for key in values}
+    return {"id": image_id, "values": landed,
+            "verified": all(landed[k] == (v or "") for k, v in values.items())}
+
+
+def image_slots(slug: str, live: dict | None = None) -> dict:
+    """Which pictures this article can hold, and what is in each.
+
+    Three templates declare an image field — person, organization and
+    formation — and every article has a cover whatever its template says. Ten
+    of the entity templates here declare none at all, Species among them, and
+    on those the only way to show a picture is an `[img:id]` tag in the text.
+
+    Takes the article already read where there is one. It has no route of its
+    own: `/api/entities/{slug}/images` was collapsed into the live reading so
+    that opening an article costs one request, and putting this back would
+    undo that.
+    """
+    import wa_images
+    import wa_templates
+
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    fields = [{"key": f.key, "label": f.label}
+              for f in wa_templates.fields(entity.template)
+              if f.input.lower() == "image"]
+    fields.append({"key": "cover", "label": "Cover"})
+
+    if live is None:
+        live = _fetch(entity.wa_id) if entity.wa_id else {}
+    held = {}
+    for one in wa_images.referenced(entity.wa_id or "", entity.template, live):
+        held[one["key"]] = one["id"]
+    return {
+        "slug": slug,
+        "tracked": bool(entity.wa_id),
+        "slots": [{**f, "id": held.get(f["key"])} for f in fields],
+    }
+
+
+def set_article_image(slug: str, key: str, image_id: int | None) -> dict:
+    """Put an already-uploaded picture in one of the article's image fields.
+
+    Uploading is not possible here and not possible at all: World Anvil's own
+    documentation says the image endpoint cannot take a binary. This attaches
+    one that is already on the site.
+    """
+    import wa_images
+    import wa_templates
+
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        raise PublishError("this entity is not on World Anvil yet")
+
+    allowed = {f.key for f in wa_templates.fields(entity.template)
+               if f.input.lower() == "image"} | {"cover"}
+    if key not in allowed:
+        raise PublishError(
+            f"{entity.template} has no image field called {key!r}"
+            + (f"; it has {', '.join(sorted(allowed))}" if allowed else ""))
+
+    if image_id is not None:
+        library = wa_images.catalogue_load().get("images") or {}
+        if library and str(image_id) not in library:
+            raise PublishError(
+                f"no picture numbered {image_id} in the library. "
+                "Read the library again if it was uploaded since the last one.")
+
+    module = _push_module()
+    try:
+        module.patch(entity.wa_id,
+                     {key: {"id": image_id} if image_id is not None else None})
+        live = _cache(module, entity.wa_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "setting the picture") from exc
+
+    landed = live.get(key)
+    landed_id = int(landed["id"]) if isinstance(landed, dict) and landed.get("id") else None
+    if landed_id is not None and landed_id <= 0:
+        landed_id = None
+
+    # The library's row for this article said which pictures it held, and this
+    # changed that. One row, from the article just read back.
+    catalogue = wa_images.catalogue_load()
+    rows = catalogue.get("articles")
+    if isinstance(rows, dict) and slug in rows:
+        holds = [{"id": str(h["id"]), "label": h["label"]}
+                 for h in wa_images.referenced(entity.wa_id, entity.template, live)]
+        seen = {h["id"] for h in holds}
+        holds += [{"id": found, "label": "in the text"}
+                  for found in sorted(wa_images.in_text(live)) if found not in seen]
+        rows[slug] = {**rows[slug], "holds": holds}
+        wa_images.catalogue_save(catalogue)
+
+    return {"slug": slug, "key": key, "id": landed_id,
+            "verified": landed_id == image_id,
+            "images": images(slug, live)["images"]}
 
 
 def pull_images() -> dict:

@@ -1004,3 +1004,24 @@ this tool. Uploading stays a thing to do in the editor.
   endpoint World Anvil has not documented — `world/calendars`, `world/boards`
   and `world/chronicles` all answer and none is in the published spec — so the
   question is closed rather than settled.
+- **An image cannot be uploaded through the API, and that is World Anvil's own
+  word.** `PUT /image` is documented as "Create Image (NYI)" — *"It is
+  currently not possible to upload image binaries via the API"* — and `PATCH`
+  says the same about replacing a file. Uploading stays on the site.
+
+  What can be done is attaching one that is already there. Only three
+  templates declare an image field — person `portrait`, organization and
+  formation `flag` — and every article has a `cover` whatever its template
+  says. Ten of the entity templates here declare none at all, Species among
+  them, so on those a picture can only be an `[img:id]` tag in the text.
+
+  The slots an article can hold come back with the live reading rather than
+  from a route of their own. `/api/entities/{slug}/images` was collapsed into
+  `/live` so that opening an article costs one request, and a check asserts
+  that route stays gone; re-adding it was caught by that check.
+- **An image's record can be changed, but never its file or its filename.**
+  `filename`, `path`, `size`, `width`, `height` and `extension` are marked
+  readOnly in World Anvil's own schema — the filename is the storage hash, not
+  a name anybody reads. Writable: `title`, which is the name that shows, plus
+  `description`, `alt`, and the four artist-credit fields. Naming `filename`
+  in a change is refused with that reason rather than sent and ignored.

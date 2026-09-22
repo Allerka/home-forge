@@ -536,6 +536,36 @@ class ParentsRequest(BaseModel):
     parents: dict[str, str | None]
 
 
+class ArticleImageRequest(BaseModel):
+    key: str
+    # null takes the picture out of that field.
+    id: int | None = None
+
+
+@app.put("/api/entities/{slug}/image")
+def set_article_image(slug: str, body: ArticleImageRequest) -> dict:
+    """Put an already-uploaded picture in one of the article's image fields."""
+    try:
+        return publish.set_article_image(slug, body.key, body.id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class ImageDetailsRequest(BaseModel):
+    values: dict[str, str]
+
+
+@app.put("/api/images/{image_id}")
+def set_image_details(image_id: int, body: ImageDetailsRequest) -> dict:
+    """Change an image's own record. Its file cannot be changed at all."""
+    try:
+        return publish.set_image_details(image_id, body.values)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/images")
 def image_library() -> dict:
     """The cached picture library. Local only; asks World Anvil nothing."""
