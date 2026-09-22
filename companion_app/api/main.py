@@ -572,6 +572,15 @@ def image_library() -> dict:
     return publish.image_library()
 
 
+@app.get("/api/images/current")
+def images_are_current() -> dict:
+    """Whether the cached library still matches the site. Two or three reads."""
+    try:
+        return publish.images_are_current()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/images/progress")
 def image_progress() -> dict:
     """How far a reading of the library has got. Local only."""

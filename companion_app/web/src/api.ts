@@ -570,7 +570,24 @@ export function setImageDetails(id: number, values: Record<string, string>) {
 }
 
 export function imageLibrary() {
-  return json<ImageLibrary>("/api/images");
+  // No-store: this answers from a cache on disk that a reading replaces, and a
+  // browser holding its own copy on top of that would show pictures twice
+  // deleted.
+  return json<ImageLibrary>("/api/images", { cache: "no-store" });
+}
+
+/** Whether the cached library still matches the site. Two or three requests. */
+export type ImageFreshness = {
+  read: string | null;
+  live: number;
+  held: number;
+  gone: { id: string; title: string }[];
+  added: string[];
+  current: boolean;
+};
+
+export function imagesAreCurrent() {
+  return json<ImageFreshness>("/api/images/current", { cache: "no-store" });
 }
 
 /** How far a reading of the library has got. Safe to ask while one runs. */

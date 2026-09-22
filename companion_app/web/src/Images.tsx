@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ImageLibrary, ImageProgress, LibraryImage } from "./api";
+import type { ImageFreshness } from "./api";
 import {
   imageLibrary,
+  imagesAreCurrent,
   imageProgress,
   pullImages,
   readable,
@@ -236,9 +238,12 @@ export default function Images({
   const [error, setError] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [far, setFar] = useState<ImageProgress | null>(null);
+  const [fresh, setFresh] = useState<ImageFreshness | null>(null);
   const [showing, setShowing] = useState<"unused" | "empty" | "bare" | "all">("unused");
   const [folder, setFolder] = useState<string>("");
   const [order, setOrder] = useState<Order>("useful");
+  // Whether a reading this page is watching has actually started.
+  const saw = useRef(false);
 
   useEffect(() => {
     imageLibrary().then(setLibrary).catch((e) => setError(readable(e)));
@@ -248,11 +253,18 @@ export default function Images({
     imageProgress()
       .then((far) => {
         if (far.running) {
+          // Already seen running, so the watcher may act on it ending. Without
+          // this a reading picked up on arrival never finished on screen.
+          saw.current = true;
           setReading(true);
           setFar(far);
         }
       })
       .catch(() => {});
+    // Refreshing the page re-reads the cache, not World Anvil. The listing is
+    // two or three requests, so the page can say whether the cache is still
+    // true instead of leaving it to be guessed.
+    imagesAreCurrent().then(setFresh).catch(() => {});
   }, []);
 
   // Watch a reading, whoever started it, and pick the library up when it ends.
@@ -262,11 +274,19 @@ export default function Images({
       imageProgress()
         .then((far) => {
           setFar(far);
-          if (!far.running) {
-            setReading(false);
-            setFar(null);
-            imageLibrary().then(setLibrary).catch(() => {});
+          if (far.running) {
+            saw.current = true;
+            return;
           }
+          // A poll can land before the backend has raised the flag, and
+          // acting on that would clear the progress and re-read the cache
+          // while the reading it is watching has not started.
+          if (!saw.current) return;
+          saw.current = false;
+          setReading(false);
+          setFar(null);
+          imageLibrary().then(setLibrary).catch(() => {});
+          imagesAreCurrent().then(setFresh).catch(() => {});
         })
         .catch(() => {});
     }, 1500);
@@ -277,8 +297,10 @@ export default function Images({
     setReading(true);
     setError(null);
     setFar(null);
+    saw.current = false;
     try {
       setLibrary(await pullImages());
+      setFresh(await imagesAreCurrent());
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -357,6 +379,23 @@ export default function Images({
           back to the editor
         </button>
       </header>
+
+      {fresh && !fresh.current && !reading && (
+        <p className="flex flex-wrap items-baseline gap-2 bg-amber-50 px-6 py-2 text-xs text-amber-900">
+          <strong>The site has changed since this was read.</strong>
+          {fresh.gone.length > 0 && (
+            <span>
+              {fresh.gone.length} deleted there
+              {fresh.gone.length <= 4 &&
+                `: ${fresh.gone.map((g) => g.title || g.id).join(", ")}`}
+            </span>
+          )}
+          {fresh.added.length > 0 && <span>{fresh.added.length} added there</span>}
+          <button onClick={() => void refill()} className="underline">
+            read it again
+          </button>
+        </p>
+      )}
 
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
       {library.failed.length > 0 && (

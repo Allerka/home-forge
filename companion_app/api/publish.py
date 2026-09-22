@@ -428,6 +428,50 @@ def stop_pulling_images() -> dict:
     return {"running": True, "stopping": True}
 
 
+def images_are_current() -> dict:
+    """Whether the cached library still matches the site, cheaply.
+
+    Two or three requests rather than the two hundred a reading costs, because
+    the listing alone says which pictures exist and when each last changed.
+    Refreshing the page re-reads the cache, not World Anvil, so without this
+    a picture deleted on the site goes on showing here until somebody happens
+    to press the button.
+    """
+    import wa_images
+
+    module = _push_module()
+    import requests
+    rows, offset = [], 0
+    try:
+        while True:
+            answer = requests.post(
+                f"{module.BASE}/world/images", params={"id": WORLD},
+                json={"limit": 50, "offset": offset},
+                headers=module.HEADERS, timeout=30)
+            answer.raise_for_status()
+            batch = answer.json().get("entities") or []
+            if not batch:
+                break
+            rows += batch
+            offset += 50
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "checking the picture library") from exc
+
+    held = wa_images.catalogue_load()
+    known = held.get("images") or {}
+    now = {str(row["id"]) for row in rows}
+    gone = sorted(set(known) - now)
+    return {
+        "read": held.get("read"),
+        "live": len(now),
+        "held": len(known),
+        "gone": [{"id": i, "title": (known.get(i) or {}).get("title") or ""}
+                 for i in gone],
+        "added": sorted(now - set(known)),
+        "current": not gone and not (now - set(known)),
+    }
+
+
 def image_library() -> dict:
     """What the cached reading says the library holds."""
     import wa_images

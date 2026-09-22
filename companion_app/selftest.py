@@ -3167,6 +3167,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
     # also reports how much of each type a run actually reached. Naming them
     # here is what keeps a new endpoint from joining them silently.
     remote = {
+        "/api/images/current",
         "/api/entities/{}/live",
         "/api/entities/{}/publish",
         "/api/entities/{}/pull",
