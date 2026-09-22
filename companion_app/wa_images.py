@@ -235,15 +235,20 @@ def read_everything(entities, source, progress=None, should_stop=None) -> dict:
             "folder": str(row.get("folderId") or ROOT_FOLDER),
             "updated": stamp,
         }
-        if was and was.get("updated") == stamp and "size" in was:
+        # "created" joined the record after the first catalogues were written,
+        # so a row without it is read again once however fresh its date looks.
+        if was and was.get("updated") == stamp and "size" in was and "created" in was:
             record.update(size=was.get("size"), filename=was.get("filename"),
-                          pageUrl=was.get("pageUrl"))
+                          pageUrl=was.get("pageUrl"), created=was.get("created"))
         else:
             try:
                 full = source["image"](row["id"])
+                made = full.get("creationDate")
                 record.update(size=full.get("size"),
                               filename=full.get("filename") or "",
-                              pageUrl=full.get("pageUrl") or "")
+                              pageUrl=full.get("pageUrl") or "",
+                              created=made.get("date")
+                              if isinstance(made, dict) else made)
                 fetched["images"] += 1
             except Exception as exc:                       # noqa: BLE001
                 failed.append(f"image {image_id}: {type(exc).__name__}")
@@ -346,6 +351,8 @@ def survey(data: dict | None = None) -> dict:
         rows.append({
             "id": image_id,
             "folder": record.get("folder") or ROOT_FOLDER,
+            "created": record.get("created"),
+            "updated": record.get("updated"),
             "title": record.get("title") or "",
             "url": record.get("url") or "",
             "pageUrl": record.get("pageUrl") or "",
