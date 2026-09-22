@@ -109,6 +109,18 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     }
   }
 
+  // What the form cannot send, said before it is pressed rather than after.
+  const wrong =
+    fresh.to && !fresh.day
+      ? "A last day needs a first one."
+      : fresh.to && Number(fresh.to) < Number(fresh.day)
+        ? "The last day falls before the first."
+        : fresh.to && Number(fresh.to) > 28
+          ? "A month is 28 days."
+          : fresh.day && Number(fresh.day) > 28
+            ? "A month is 28 days."
+            : "";
+
   async function addEntry() {
     setBusy("new");
     setError(null);
@@ -133,6 +145,21 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
         setOpen(made.key);
         setDraft(made.title);
       }
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveSpan(entry: ChronologyEntry, to: number | null) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      // Sent on its own, and null on purpose: that is what clears a range.
+      await editChronology(entry.key, { day_end: to });
+      load();
+      setWriting(null);
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -237,6 +264,18 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               onChange={(ev) => setFresh({ ...fresh, day: ev.target.value })}
               className="w-14 rounded border border-slate-300 px-1 py-1"
             />
+            <span className="text-slate-500">to</span>
+            <input
+              aria-label="last day"
+              type="number"
+              min={1}
+              max={28}
+              value={fresh.to}
+              onChange={(ev) => setFresh({ ...fresh, to: ev.target.value })}
+              placeholder="—"
+              title="For an entry that spans days. Leave it empty for one day."
+              className="w-14 rounded border border-slate-300 px-1 py-1"
+            />
             <select
               aria-label="month"
               value={fresh.month}
@@ -254,18 +293,6 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               onChange={(ev) => setFresh({ ...fresh, year: ev.target.value })}
               placeholder="1016"
               className="w-20 rounded border border-slate-300 px-1 py-1"
-            />
-            <span className="text-slate-500">to</span>
-            <input
-              aria-label="last day"
-              type="number"
-              min={1}
-              max={28}
-              value={fresh.to}
-              onChange={(ev) => setFresh({ ...fresh, to: ev.target.value })}
-              placeholder="—"
-              title="For an entry that spans days. Leave it empty for one day."
-              className="w-14 rounded border border-slate-300 px-1 py-1"
             />
             <span className="text-slate-400">
               · written into {data.source}, where its date puts it
@@ -299,13 +326,18 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
             placeholder="What happened."
             className="w-full rounded border border-slate-300 px-2 py-1 text-sm outline-none focus:border-slate-500"
           />
-          <button
-            onClick={() => void addEntry()}
-            disabled={busy === "new" || !fresh.year || !fresh.body.trim()}
-            className="rounded bg-slate-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
-          >
-            {busy === "new" ? "Writing…" : "Add it"}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => void addEntry()}
+              disabled={
+                busy === "new" || !fresh.year || !fresh.body.trim() || Boolean(wrong)
+              }
+              className="rounded bg-slate-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+            >
+              {busy === "new" ? "Writing…" : "Add it"}
+            </button>
+            {wrong && <span className="text-xs text-red-700">{wrong}</span>}
+          </div>
         </div>
       )}
 
@@ -437,6 +469,21 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
                       onBlur={(ev) => {
                         const day = Number(ev.target.value);
                         if (day && day !== e.day_start) void saveDate(e, e.month, day);
+                      }}
+                      className="w-12 rounded border border-slate-300 px-1 py-0.5"
+                    />
+                    <span className="text-slate-500">to</span>
+                    <input
+                      aria-label="last day"
+                      type="number"
+                      min={1}
+                      max={28}
+                      defaultValue={e.day_end ?? ""}
+                      placeholder="—"
+                      title="For an entry that spans days. Empty it for one day."
+                      onBlur={(ev) => {
+                        const to = ev.target.value ? Number(ev.target.value) : null;
+                        if (to !== (e.day_end ?? null)) void saveSpan(e, to);
                       }}
                       className="w-12 rounded border border-slate-300 px-1 py-0.5"
                     />

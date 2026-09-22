@@ -242,16 +242,25 @@ def chronology_edit(key: str, body: ChronologyEdit) -> dict:
     try:
         if body.body is not None:
             chronology.set_text(key, body.body)
-        if body.month is not None or body.year is not None or body.day_start is not None:
+        # The last day counts as a date change on its own. Without it in this
+        # test, sending only a day_end was accepted and did nothing.
+        dated = {"month", "year", "day_start", "day_end"} & body.model_fields_set
+        if dated:
             held = next((e for e in chronology.entries() if e["key"] == key), None)
             if held is None:
                 raise KeyError(key)
+            # Absent and null are different here. A caller that says nothing
+            # about the last day keeps the one the entry has; one that sends
+            # null is clearing the range on purpose. Without the distinction,
+            # moving 8-10 Tertio by a day flattened it to 9 Tertio.
+            day_end = (body.day_end if "day_end" in body.model_fields_set
+                       else held["day_end"])
             moved = chronology.set_date(
                 key,
                 body.year if body.year is not None else held["year"],
                 body.month or held["month"],
                 body.day_start if body.day_start is not None else held["day_start"],
-                body.day_end,
+                day_end,
             )
             key = moved["key"]
         if body.title is not None or body.significance is not None:
