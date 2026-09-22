@@ -926,3 +926,26 @@ this tool. Uploading stays a thing to do in the editor.
   original — nearly two megabytes on average here. The page therefore draws 24
   at a time behind a "show more", and the browser fetches only what is on
   screen.
+- **Pictures browse by folder, and every one is drawn.** There is no listing of
+  image folders — `world/folders` answers 200 with nothing — but each image
+  carries a `folderId` and `GET /folder?id=` resolves its title, so the folders
+  are gathered from the ids the pictures themselves carry. Five here, plus 24
+  images at the root, which are gathered under "Not in a folder" rather than
+  shown as `-1`. The earlier cap of two dozen at a time is gone; `loading="lazy"`
+  already keeps the browser from fetching what is off screen.
+- **An image written into text is a picture the article shows.** The Species
+  template declares no image field at all, so a creature's portrait can only be
+  a `[img:id]` tag in Sidebar Top. `wa_images.shown` reads the image fields and
+  then the text ones, which is what the article panel now uses; `referenced`
+  stays fields-only, since the library survey counts the two apart.
+- **The chronology can be written from the app.** `chronology.blocks` splits
+  `World_Chronology.md` into its entries and `render` puts it back, and
+  the pair reproduce the file byte for byte when nothing changed — asserted
+  against the real file, with every write performed on a copy. On top of that
+  sit `set_text`, `set_date` and `add`, which keep the file in its own order:
+  by year, then by where the day falls in it.
+
+  A key is made of the date, so moving an entry renames it, and the title,
+  significance and article id are carried to the new key. Without that a moved
+  entry would lose the timeline article it already has and quietly offer to
+  create a second one.

@@ -482,6 +482,8 @@ export type IconStatus = {
 /** One picture in the world, and what is using it. */
 export type LibraryImage = {
   id: string;
+  /** The folder World Anvil files it in; "-1" is the root. */
+  folder: string;
   title: string;
   url: string;
   pageUrl: string;
@@ -504,6 +506,10 @@ export type LibraryImage = {
 export type ImageLibrary = {
   read: string | null;
   failed: string[];
+  /** The folders the pictures sit in. There is no listing of these — the world
+      endpoint answers with nothing — so each is resolved by the id an image
+      carries, and the loose ones are gathered under a name of their own. */
+  folders: { id: string; title: string; count: number }[];
   counts: {
     images: number;
     unused: number;
@@ -681,9 +687,41 @@ export function listChronology() {
   return json<ChronologySurvey>("/api/chronology");
 }
 
+/** What can be changed about an entry.
+ *
+ * `body` and the date parts live in the markdown and rewrite it; the title and
+ * significance are the timeline's own. Changing the date moves the entry, so
+ * the answer carries the key it ends up with, which may not be the one asked
+ * about.
+ */
+export type ChronologyPatch = {
+  title?: string;
+  significance?: number;
+  body?: string;
+  year?: number;
+  month?: string;
+  day_start?: number;
+  day_end?: number | null;
+};
+
+export function addChronology(entry: {
+  year: number;
+  month: string;
+  day_start: number;
+  day_end?: number | null;
+  body: string;
+  title?: string;
+}) {
+  return json<ChronologyEntry>("/api/chronology", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(entry),
+  });
+}
+
 export function editChronology(
   key: string,
-  patch: { title?: string; significance?: number },
+  patch: ChronologyPatch,
 ) {
   return json<ChronologyEntry>(`/api/chronology/${encodeURIComponent(key)}`, {
     method: "PATCH",

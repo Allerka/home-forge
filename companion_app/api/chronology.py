@@ -225,3 +225,144 @@ NOT_RESENT = ("type", "world", "timelines", "state")
 def update_payload(entry: dict) -> dict:
     """What an update sends, as against what a create sends."""
     return {k: v for k, v in payload_for(entry).items() if k not in NOT_RESENT}
+
+
+# ---------------------------------------------------------------------------
+# Writing back into the markdown that owns the dates
+# ---------------------------------------------------------------------------
+
+def blocks() -> tuple[str, list[dict]]:
+    """The text above the first entry, and every entry as its parts.
+
+    The file is the authority for dates and prose, so editing one means
+    rewriting it. Splitting and re-rendering has to reproduce it exactly when
+    nothing changed, which `selftest.py` asserts against the real file.
+    """
+    text = SOURCE.read_text(encoding="utf-8")
+    marks = list(HEADING.finditer(text))
+    if not marks:
+        return text, []
+    preamble = text[:marks[0].start()]
+    out = []
+    for i, m in enumerate(marks):
+        stop = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        out.append({
+            "day_start": int(m.group("start")),
+            "day_end": int(m.group("end")) if m.group("end") else None,
+            "month": m.group("month"),
+            "year": int(m.group("year")),
+            "body": text[m.end():stop].strip(),
+        })
+    return preamble, out
+
+
+def heading_for(block: dict) -> str:
+    """`**DD Month, CE YYY:**`, the one shape every entry opens with."""
+    days = (f"{block['day_start']}-{block['day_end']}" if block.get("day_end")
+            else str(block["day_start"]))
+    return f"**{days} {block['month']}, CE {block['year']}:**"
+
+
+def render(preamble: str, rows: list[dict]) -> str:
+    """The whole file, from its parts."""
+    return preamble + "\n\n".join(
+        f"{heading_for(b)} {b['body']}" for b in rows) + "\n"
+
+
+def _sorted(rows: list[dict]) -> list[dict]:
+    """File order: by year, then by where the day falls in it."""
+    return sorted(rows, key=lambda b: (b["year"],
+                                       _day_of_year(b["month"], b["day_start"])))
+
+
+def _key_of(rows: list[dict], index: int) -> str:
+    """The key an entry has once the file is in this order."""
+    row = rows[index]
+    date = f"{row['year']}-{row['month']}-{row['day_start']}"
+    nth = sum(1 for b in rows[:index + 1]
+              if (b["year"], b["month"], b["day_start"])
+              == (row["year"], row["month"], row["day_start"]))
+    return date if nth == 1 else f"{date}#{nth}"
+
+
+def _write(preamble: str, rows: list[dict]) -> None:
+    SOURCE.write_text(render(preamble, rows), encoding="utf-8", newline="\n")
+
+
+def _move_sidecars(was: str, now: str) -> None:
+    """Carry an entry's title, significance and article id to its new key.
+
+    A key is made of the date, so changing the date changes the key. Leaving
+    the sidecars behind would lose the timeline article the entry already has
+    and silently offer to create a second one.
+    """
+    if was == now:
+        return
+    for path, load in ((OVERLAY, _overlay), (STATE, _state)):
+        held = load()
+        if was in held:
+            held[now] = held.pop(was)
+            path.write_text(json.dumps(dict(sorted(held.items())), indent=2,
+                                       ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def set_text(key: str, body: str) -> dict:
+    """Rewrite one entry's prose. -> the entry as it now reads."""
+    body = " ".join(body.split()) if "\n" not in body.strip() else body.strip()
+    if not body:
+        raise ValueError("an entry with no text is not an entry")
+    preamble, rows = blocks()
+    rows = _sorted(rows)
+    for i in range(len(rows)):
+        if _key_of(rows, i) == key:
+            rows[i]["body"] = body
+            _write(preamble, rows)
+            return next(e for e in entries() if e["key"] == key)
+    raise KeyError(key)
+
+
+def set_date(key: str, year: int, month: str, day_start: int,
+             day_end: int | None = None) -> dict:
+    """Move an entry to another date, and the file's order with it."""
+    if month not in MONTH_NUMBER:
+        raise ValueError(f"no month named {month!r}")
+    if not 1 <= day_start <= 28:
+        raise ValueError("a month is 28 days")
+    if day_end is not None and not day_start <= day_end <= 28:
+        raise ValueError("the end of a range falls before its start")
+
+    preamble, rows = blocks()
+    rows = _sorted(rows)
+    for i in range(len(rows)):
+        if _key_of(rows, i) == key:
+            moved = dict(rows[i], year=year, month=month,
+                         day_start=day_start, day_end=day_end)
+            rest = rows[:i] + rows[i + 1:]
+            rest.append(moved)
+            rest = _sorted(rest)
+            now = next(_key_of(rest, j) for j in range(len(rest))
+                       if rest[j] is moved)
+            _write(preamble, rest)
+            _move_sidecars(key, now)
+            return next(e for e in entries() if e["key"] == now)
+    raise KeyError(key)
+
+
+def add(year: int, month: str, day_start: int, body: str,
+        day_end: int | None = None) -> dict:
+    """Write a new entry into the file, where its date puts it."""
+    if month not in MONTH_NUMBER:
+        raise ValueError(f"no month named {month!r}")
+    if not 1 <= day_start <= 28:
+        raise ValueError("a month is 28 days")
+    if not body.strip():
+        raise ValueError("an entry with no text is not an entry")
+
+    preamble, rows = blocks()
+    fresh = {"year": int(year), "month": month, "day_start": int(day_start),
+             "day_end": day_end, "body": " ".join(body.split())}
+    rows = _sorted(rows + [fresh])
+    index = next(i for i in range(len(rows)) if rows[i] is fresh)
+    key = _key_of(rows, index)
+    _write(preamble, rows)
+    return next(e for e in entries() if e["key"] == key)

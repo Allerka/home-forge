@@ -2670,6 +2670,97 @@ def the_lineage_is_derived_from_one_reading() -> None:
           wa_lineage.survey({"read": None, "people": {}})["counts"]["people"] == 0)
 
 
+def the_chronology_can_be_written_back() -> None:
+    """Editing the file that owns the dates, without disturbing the rest of it.
+
+    `World_Chronology.md` is authoritative for dates and prose, so
+    editing an entry means rewriting the file. The property that makes that
+    safe is that splitting and re-rendering reproduces it byte for byte when
+    nothing changed — asserted here against the real file, and then every
+    write is performed on a copy.
+
+    A key is made of the date, so moving an entry renames it, and the title,
+    significance and article id have to move with it. Leaving them behind
+    would lose the timeline article an entry already has and quietly offer to
+    create a second one.
+    """
+    print("\nwriting back into the chronology")
+    import shutil
+    from api import chronology
+
+    held = chronology.SOURCE.read_text(encoding="utf-8")
+    preamble, rows = chronology.blocks()
+    check(f"the file splits into its {len(rows)} entries", len(rows) > 100)
+    check("and renders back byte for byte",
+          chronology.render(preamble, rows) == held,
+          f"{len(chronology.render(preamble, rows))} against {len(held)}")
+
+    was_source, was_overlay, was_state = (
+        chronology.SOURCE, chronology.OVERLAY, chronology.STATE)
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        chronology.SOURCE = scratch / "chronology.md"
+        chronology.SOURCE.write_text(held, encoding="utf-8", newline="\n")
+        chronology.OVERLAY = scratch / "overlay.json"
+        chronology.STATE = scratch / "state.json"
+        chronology.STATE.write_text('{"1016-Decimo-14": "wa-id-here"}',
+                                    encoding="utf-8")
+        before = {e["key"]: e["body"] for e in chronology.parse()}
+
+        made = chronology.add(1016, "Decimo", 14, "A sentence the check wrote.")
+        check("a new entry lands under the date it was given",
+              made["key"] == "1016-Decimo-14" and made["heading"] == "14 Decimo, CE 1016",
+              str(made["heading"]))
+        rows = chronology.parse()
+        at = [i for i, e in enumerate(rows) if e["key"] == made["key"]][0]
+        check("and in the file's order, not at the end of it",
+              all(rows[i]["year"] <= rows[i + 1]["year"] for i in range(len(rows) - 1)),
+              f"placed at {at} of {len(rows)}")
+
+        chronology.set_text(made["key"], "Rewritten by the check.")
+        check("its prose can be rewritten",
+              next(e for e in chronology.parse()
+                   if e["key"] == made["key"])["body"] == "Rewritten by the check.")
+
+        moved = chronology.set_date(made["key"], 1016, "Primo", 3)
+        check("moving it to another date renames it",
+              moved["key"] == "1016-Primo-3", moved["key"])
+        check("and carries the article it already has to the new name",
+              chronology._state().get("1016-Primo-3") == "wa-id-here"
+              and "1016-Decimo-14" not in chronology._state(),
+              str(chronology._state()))
+
+        after = {e["key"]: e["body"] for e in chronology.parse()
+                 if e["key"] != moved["key"]}
+        check("and every other entry is exactly as it was", after == before,
+              f"{len(after)} against {len(before)}")
+
+        refused = 0
+        for bad in (lambda: chronology.add(1016, "Octember", 3, "x"),
+                    lambda: chronology.add(1016, "Tertio", 44, "x"),
+                    lambda: chronology.add(1016, "Tertio", 3, "   "),
+                    lambda: chronology.set_text(moved["key"], "")):
+            try:
+                bad()
+            except (ValueError, KeyError):
+                refused += 1
+        check("a date the calendar does not have is refused, and so is no text",
+              refused == 4, f"{refused} of 4")
+
+        try:
+            chronology.set_text("1016-Nonesuch-9", "x")
+            check("an entry that does not exist is refused", False, "it went through")
+        except KeyError:
+            check("an entry that does not exist is refused", True)
+    finally:
+        chronology.SOURCE, chronology.OVERLAY, chronology.STATE = (
+            was_source, was_overlay, was_state)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+    check("the real chronology was never opened for writing",
+          chronology.SOURCE.read_text(encoding="utf-8") == held)
+
+
 def the_picture_library_is_crossed_with_the_articles() -> None:
     """What nothing is using, worked out from both sides.
 
@@ -2687,15 +2778,16 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     made = {
         "read": "2026-09-22 09:01:17",
         "images": {
-            "1": {"title": "portrait.png", "url": "u1", "size": 2048},
-            "2": {"title": "unused.png", "url": "u2", "size": 4096},
-            "3": {"title": "untitled", "url": "u3.", "size": 0},
-            "4": {"title": "in-prose.png", "url": "u4", "size": 1024},
+            "1": {"title": "portrait.png", "url": "u1", "size": 2048, "folder": "f1"},
+            "2": {"title": "unused.png", "url": "u2", "size": 4096, "folder": "f1"},
+            "3": {"title": "untitled", "url": "u3.", "size": 0, "folder": "-1"},
+            "4": {"title": "in-prose.png", "url": "u4", "size": 1024, "folder": "-1"},
         },
         "usage": {
             "1": [{"slug": "norland", "title": "Norland", "label": "Cover"}],
             "4": [{"slug": "basilisk", "title": "Basilisk", "label": "in the text"}],
         },
+        "folders": {"f1": "Norland Lineage"},
         "articles": [{"slug": "norland", "title": "Norland"},
                      {"slug": "basilisk", "title": "Basilisk"},
                      {"slug": "eastmarch", "title": "Eastmarch"}],
@@ -2726,6 +2818,17 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
           found == {"4324786", "99"}, str(found))
     check("an article with no pictures in its text has none",
           wa_images.in_text({"content": "words only"}) == set())
+
+    # Folders have no listing of their own — the world endpoint answers with
+    # nothing — so they are gathered from the ids the images carry, and the
+    # loose ones get a name rather than an id nobody can read.
+    folders = {f["title"]: f["count"] for f in out["folders"]}
+    check("folders are gathered from what the pictures say they are in",
+          folders == {"Not in a folder": 2, "Norland Lineage": 2}, str(folders))
+    check("and the loose ones come first, where they are easiest to lose",
+          out["folders"][0]["title"] == "Not in a folder")
+    check("a folder nothing names is not invented",
+          all(f["count"] > 0 for f in out["folders"]))
 
     check("a library nobody has read is empty rather than broken",
           wa_images.survey({"read": None, "images": {}, "usage": {}})
@@ -3001,6 +3104,7 @@ def main() -> int:
     the_contract_reader_holds()
     the_parents_are_read_from_the_article()
     the_lineage_is_derived_from_one_reading()
+    the_chronology_can_be_written_back()
     the_picture_library_is_crossed_with_the_articles()
     the_local_writes_answer_as_declared()
     the_editor_and_the_backend_agree_on_shape()

@@ -247,3 +247,93 @@ describe("when the chronology cannot be read", () => {
     expect(screen.queryByText(/Nothing matches that filter/)).toBeNull();
   });
 });
+
+describe("the prose, which lives in the markdown", () => {
+  test("is shown on the row and opens for editing", async () => {
+    await mounted([entry()]);
+    expect(screen.getByText("The Joining.")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    expect(screen.getByRole("textbox")).toHaveProperty("value", "The Joining.");
+    expect(screen.getByText(/written into meridia\/_world/)).toBeDefined();
+  });
+
+  test("saving sends the text and nothing else", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.clear(screen.getByRole("textbox"));
+    await userEvent.type(screen.getByRole("textbox"), "Rewritten.");
+    await userEvent.click(screen.getByRole("button", { name: "Save the text" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PATCH");
+    expect(sent[0].body).toEqual({ body: "Rewritten." });
+  });
+
+  test("text that has not changed cannot be saved", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    expect(screen.getByRole("button", { name: "Save the text" }))
+      .toHaveProperty("disabled", true);
+  });
+
+  test("an entry emptied of text cannot be saved either", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.clear(screen.getByRole("textbox"));
+    expect(screen.getByRole("button", { name: "Save the text" }))
+      .toHaveProperty("disabled", true);
+  });
+
+  test("moving it to another month sends the whole date", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    await userEvent.selectOptions(screen.getByLabelText("month"), "Tertio");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ month: "Tertio", day_start: 23, year: 492 });
+  });
+});
+
+describe("writing a new entry", () => {
+  test("the form asks for a date and what happened", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    expect(screen.getByLabelText("day")).toBeDefined();
+    expect(screen.getByLabelText("month")).toBeDefined();
+    expect(screen.getByLabelText("year")).toBeDefined();
+    expect(screen.getByLabelText("what happened")).toBeDefined();
+  });
+
+  test("and will not write one without both", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    const go = () => screen.getByRole("button", { name: "Add it" });
+    expect(go()).toHaveProperty("disabled", true);
+    await userEvent.type(screen.getByLabelText("year"), "1016");
+    expect(go()).toHaveProperty("disabled", true);
+    await userEvent.type(screen.getByLabelText("what happened"), "Something.");
+    expect(go()).toHaveProperty("disabled", false);
+  });
+
+  test("sends the date and the prose", async () => {
+    const { sent } = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    await userEvent.type(screen.getByLabelText("year"), "1016");
+    await userEvent.selectOptions(screen.getByLabelText("month"), "Decimo");
+    await userEvent.clear(screen.getByLabelText("day"));
+    await userEvent.type(screen.getByLabelText("day"), "14");
+    await userEvent.type(screen.getByLabelText("what happened"), "Something happened.");
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent[0].method).toBe("POST");
+    expect(sent[0].url).toBe("/api/chronology");
+    expect(sent[0].body).toEqual({
+      year: 1016, month: "Decimo", day_start: 14, body: "Something happened.",
+    });
+  });
+
+  test("says where the entry is going to be written", async () => {
+    await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    expect(screen.getByText(/where its date puts it/)).toBeDefined();
+  });
+});
+

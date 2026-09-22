@@ -15,7 +15,7 @@ import type { ImageLibrary, LibraryImage } from "./api";
 
 function image(over: Partial<LibraryImage> = {}): LibraryImage {
   return {
-    id: "1", title: "portrait.png", url: "https://example.invalid/1.png",
+    id: "1", folder: "-1", title: "portrait.png", url: "https://example.invalid/1.png",
     pageUrl: "https://example.invalid/i/1", state: "public", size: 2048,
     empty: false, usedBy: [],
     ...over,
@@ -33,6 +33,10 @@ function library(over: Partial<ImageLibrary> = {}): ImageLibrary {
   return {
     read: "2026-09-22 09:01:17",
     failed: [],
+    folders: over.folders ?? [
+      { id: "-1", title: "Not in a folder", count: 2 },
+      { id: "f1", title: "Norland Lineage", count: 1 },
+    ],
     counts: {
       images: images.length,
       unused: images.filter((i) => !i.usedBy.length && !i.empty).length,
@@ -170,34 +174,58 @@ describe("a picture in the grid", () => {
   });
 });
 
-describe("a library too big to draw at once", () => {
-  const many = Array.from({ length: 30 }, (_, i) =>
-    image({ id: String(i), title: `spare-${i}.png` }));
+describe("folders", () => {
+  const filed = [
+    image({ id: "1", folder: "f1", title: "lineage.png" }),
+    image({ id: "2", folder: "-1", title: "loose.png" }),
+  ];
 
-  test("draws the first two dozen and offers the rest", async () => {
-    mounted(library({ images: many }));
-    await waitFor(() => expect(screen.getAllByRole("figure").length).toBe(24));
-    expect(screen.getByRole("button", { name: /Show 6 more · 6 left/ })).toBeDefined();
+  test("are offered with a count each, and an all", async () => {
+    await ready(library({ images: filed }));
+    expect(screen.getByRole("button", { name: /Norland Lineage \(1\)/ })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Not in a folder \(2\)/ })).toBeDefined();
+    expect(screen.getByRole("button", { name: /^all \(2\)/ })).toBeDefined();
   });
 
-  test("and shows them when asked", async () => {
-    mounted(library({ images: many }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Show 6 more/ })).toBeDefined(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: /Show 6 more/ }));
+  test("picking one narrows the pictures to it", async () => {
+    await ready(library({ images: filed }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    expect(screen.getByText("lineage.png")).toBeDefined();
+    expect(screen.getByText("loose.png")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: /Norland Lineage/ }));
+    expect(screen.getByText("lineage.png")).toBeDefined();
+    expect(screen.queryByText("loose.png")).toBeNull();
+  });
+
+  test("and all puts them back", async () => {
+    await ready(library({ images: filed }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Norland Lineage/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^all \(2\)/ }));
+    expect(screen.getByText("loose.png")).toBeDefined();
+  });
+
+  test("a folder with nothing to show in this tab says so", async () => {
+    await ready(library({ images: filed }));
+    await userEvent.click(screen.getByRole("button", { name: /Holding no file/ }));
+    expect(screen.getByText("Nothing here.")).toBeDefined();
+  });
+
+  test("the articles tab has no folders to choose between", async () => {
+    await ready(library({ images: filed }));
+    await userEvent.click(screen.getByRole("button", { name: /Articles with no picture/ }));
+    expect(screen.queryByRole("button", { name: /Norland Lineage/ })).toBeNull();
+  });
+});
+
+describe("every picture is drawn", () => {
+  test("all of them, however many there are", async () => {
+    const many = Array.from({ length: 30 }, (_, i) =>
+      image({ id: String(i), title: `spare-${i}.png` }));
+    await ready(library({ images: many }));
+    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
     expect(screen.getAllByRole("figure").length).toBe(30);
     expect(screen.queryByRole("button", { name: /Show \d+ more/ })).toBeNull();
-  });
-
-  test("changing tab starts the count again", async () => {
-    mounted(library({ images: many }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Show 6 more/ })).toBeDefined(),
-    );
-    await userEvent.click(screen.getByRole("button", { name: /Show 6 more/ }));
-    await userEvent.click(screen.getByRole("button", { name: /Everything/ }));
-    expect(screen.getAllByRole("figure").length).toBe(24);
   });
 });
 
