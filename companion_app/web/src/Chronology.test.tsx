@@ -326,7 +326,8 @@ describe("writing a new entry", () => {
     expect(sent[0].method).toBe("POST");
     expect(sent[0].url).toBe("/api/chronology");
     expect(sent[0].body).toEqual({
-      year: 1016, month: "Decimo", day_start: 14, body: "Something happened.",
+      year: 1016, month: "Decimo", day_start: 14, day_end: null,
+      body: "Something happened.", title: undefined, significance: 2,
     });
   });
 
@@ -334,6 +335,59 @@ describe("writing a new entry", () => {
     await mounted([entry()]);
     await userEvent.click(screen.getByRole("button", { name: "New entry" }));
     expect(screen.getByText(/where its date puts it/)).toBeDefined();
+  });
+});
+
+describe("the fields a new entry has", () => {
+  async function form() {
+    const state = await mounted([entry()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    await userEvent.type(screen.getByLabelText("year"), "1016");
+    await userEvent.type(screen.getByLabelText("what happened"), "It happened.");
+    return state;
+  }
+
+  test("significance, defaulting to the one an entry gets anyway", async () => {
+    await form();
+    expect(screen.getByLabelText("significance")).toHaveProperty("value", "2");
+  });
+
+  test("and it is sent as a number", async () => {
+    const { sent } = await form();
+    await userEvent.selectOptions(screen.getByLabelText("significance"), "0");
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent[0].body).toMatchObject({ significance: 0 });
+  });
+
+  test("a last day, for an entry that spans them", async () => {
+    const { sent } = await form();
+    await userEvent.type(screen.getByLabelText("last day"), "3");
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent[0].body).toMatchObject({ day_start: 1, day_end: 3 });
+  });
+
+  test("and one left empty means a single day, not a range of nothing", async () => {
+    const { sent } = await form();
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent[0].body).toMatchObject({ day_end: null });
+  });
+
+  test("a title, which the timeline needs and the markdown does not hold", async () => {
+    const { sent } = await form();
+    await userEvent.type(screen.getByLabelText("title"), "The Reckoning");
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBeGreaterThan(0));
+    expect(sent[0].body).toMatchObject({ title: "The Reckoning" });
+  });
+
+  test("left empty, it says where the title will come from instead", async () => {
+    await form();
+    expect(
+      screen.getByPlaceholderText(/cut from the first sentence if left empty/),
+    ).toBeDefined();
   });
 });
 

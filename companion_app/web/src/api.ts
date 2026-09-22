@@ -727,9 +727,11 @@ export function addChronology(entry: {
   year: number;
   month: string;
   day_start: number;
+  /** An entry can span days: "8-10 Tertio, CE 277". */
   day_end?: number | null;
   body: string;
   title?: string;
+  significance?: number;
 }) {
   return json<ChronologyEntry>("/api/chronology", {
     method: "POST",

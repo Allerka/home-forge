@@ -2736,17 +2736,27 @@ def the_chronology_can_be_written_back() -> None:
         check("and every other entry is exactly as it was", after == before,
               f"{len(after)} against {len(before)}")
 
+        # An entry can span days — three in the file do — and the range has to
+        # be written the right way round and inside the month.
+        spanning = chronology.add(1016, "Decimo", 14, "Over three days.", 16)
+        check("an entry can span days, and reads back as a range",
+              spanning["heading"] == "14-16 Decimo, CE 1016"
+              and spanning["day_end"] == 16, str(spanning["heading"]))
+
         refused = 0
         for bad in (lambda: chronology.add(1016, "Octember", 3, "x"),
                     lambda: chronology.add(1016, "Tertio", 44, "x"),
                     lambda: chronology.add(1016, "Tertio", 3, "   "),
+                    lambda: chronology.add(1016, "Tertio", 14, "x", 9),
+                    lambda: chronology.add(1016, "Tertio", 14, "x", 99),
                     lambda: chronology.set_text(moved["key"], "")):
             try:
                 bad()
             except (ValueError, KeyError):
                 refused += 1
-        check("a date the calendar does not have is refused, and so is no text",
-              refused == 4, f"{refused} of 4")
+        check("a date the calendar does not have is refused, and so is a range "
+              "written backwards or off the end of the month",
+              refused == 6, f"{refused} of 6")
 
         try:
             chronology.set_text("1016-Nonesuch-9", "x")
