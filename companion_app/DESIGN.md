@@ -851,3 +851,20 @@ this tool. Uploading stays a thing to do in the editor.
 
   So the app shows parents and says it cannot edit them. Spouses it cannot show
   at all, and the reason is not something this tool can fix.
+- **Parents can be written.** Established on an article created for the
+  question, so nothing real was written to. `PATCH /article` with
+  `{"parentBiological1": {"id": "<uuid>"}}` sets a parent where there was none,
+  replaces one that was there, and takes the second slot the same way. The
+  field is validated: a well-formed id that matches nothing is refused with
+  422 and `"No Person found for id: …"`, which is also what proves the write is
+  processed rather than ignored.
+
+  **Clearing takes `null`, and only `null`.** `{"parentBiological1": null}`
+  clears it. `{"parentBiological2": {"id": null}}` is accepted with a 200 and
+  changes nothing — the shape every other link field takes is the shape that
+  silently does nothing here, so a "remove this parent" written the obvious way
+  would report success and leave the parent in place.
+
+  An idempotent write proves none of this: writing back the value already there
+  is accepted whether the field is stored or ignored, and the article's
+  timestamp moves either way. That was tried first and had to be discarded.
