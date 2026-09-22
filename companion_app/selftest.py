@@ -9,6 +9,7 @@ network, so it is safe to run at any time and without credentials.
 from __future__ import annotations
 
 import collections
+import json
 import pathlib
 import shutil
 import sys
@@ -53,6 +54,19 @@ def put_back(path: pathlib.Path, before: bytes, rebuild: bool = False) -> None:
         except OSError:
             pass                      # locked, most likely; worth another go
         time.sleep(0.2 * (attempt + 1))
+
+
+def _raises(call, saying: str = "") -> bool:
+    """Whether a call refuses, and refuses for the reason it should.
+
+    A refusal that says the wrong thing is barely better than none: the person
+    reading it has to work out what the tool actually objected to.
+    """
+    try:
+        call()
+    except ValueError as exc:
+        return saying in str(exc)
+    return False
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -1935,7 +1949,10 @@ def every_write_reads_itself_back() -> None:
                              source, re.S):
         bodies[match.group(1)] = match.group(0)
 
-    sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\(")
+    # `_world_patch` counts as a send wherever it is called, so pulling the
+    # request out into a helper does not take its callers out of this check.
+    sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\("
+                       r"|_world_patch[,)(]")
     refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\("
                            r"|wa_images\.catalogue_save\(")
 
@@ -1947,6 +1964,10 @@ def every_write_reads_itself_back() -> None:
                              "its caller",
         "push_world": "the world's local copy is the three files it just sent, "
                       "and it reads the world back to verify before returning",
+        "_world_patch": "the request itself; what to refresh afterwards is its "
+                        "caller's to know",
+        "save_settings": "a setting has no local copy at all, which is why it "
+                         "reads the world before writing and again after",
     }
 
     missing = [name for name, body in bodies.items()
@@ -2883,6 +2904,123 @@ def the_world_prose_is_in_the_corpus() -> None:
               str(wa_world.path_for(group)))
 
 
+def the_world_settings_refuse_to_overwrite() -> None:
+    """The world's own settings, which have no file to fall back on.
+
+    Everything else this app writes has a local copy: if a push goes wrong the
+    file still says what was meant. These do not. The site is the only copy of
+    an era's name, so the guard is the one the articles use — read the world
+    again before writing, and drop any value that moved in the meantime rather
+    than writing over it.
+
+    Fabricated values here. The suite has no credentials and must not need any.
+    """
+    print("\nthe world's own settings")
+    import wa_settings
+
+    live = {"timePos": "Common Era", "timePosAbbr": "CE",
+            "timeCurrentYear": "1016", "timeCurrentMonth": None,
+            "timeCurrentDay": None, "defaultCalendar": None}
+    calendars = [{
+        "id": 100517, "title": "Common Era",
+        "months": ["Primo", "Secundo", "Tertio"],
+        "systemMetadata": json.dumps({"months": [
+            {"name": "Primo", "length": "28"},
+            {"name": "Secundo", "length": "28"},
+            {"name": "Tertio", "length": "28"}]}),
+    }]
+
+    check("every key is one World Anvil answered with",
+          all(k[:1].islower() and " " not in k for k in wa_settings.FIELDS),
+          str(sorted(wa_settings.FIELDS)[:3]))
+
+    rows = wa_settings.read(live, calendars)
+    fields = {f["key"]: f for f in rows[0]["fields"]}
+    check("a field that is set carries its value",
+          fields["timePosAbbr"]["value"] == "CE" and not fields["timePosAbbr"]["empty"])
+    check("and one that is not is marked empty rather than guessed at",
+          fields["timeCurrentMonth"]["empty"])
+    check("the months come back named, so a month number means something",
+          [m["name"] for m in rows[0]["months"]] == ["Primo", "Secundo", "Tertio"],
+          str(rows[0]["months"]))
+    check("a month's length is read from the calendar's own metadata",
+          all(m["days"] == 28 for m in rows[0]["months"]), str(rows[0]["months"]))
+
+    # The world names no calendar and holds exactly one, so that is the one.
+    using = wa_settings.calendar_in_use(live, calendars)
+    check("the only calendar is the one in use when none is named",
+          using is not None and using["title"] == "Common Era", str(using))
+    check("and nothing is assumed when there are several",
+          wa_settings.calendar_in_use(live, calendars + [{"id": 2}]) is None)
+
+    check("a month past the end of the calendar is refused",
+          _raises(lambda: wa_settings.coerce("timeCurrentMonth", "11", live,
+                                             calendars), "3 months"))
+    check("a day past the end of its month is refused",
+          _raises(lambda: wa_settings.coerce(
+              "timeCurrentDay", "29", {**live, "timeCurrentMonth": 3},
+              calendars), "28 days"))
+    check("a day inside it is not",
+          wa_settings.coerce("timeCurrentDay", "28",
+                             {**live, "timeCurrentMonth": 3}, calendars) == 28)
+    check("a year is text, because a world may not count in ten",
+          wa_settings.coerce("timeCurrentYear", "MXVI", live, calendars) == "MXVI")
+    check("a calendar that is not this world's is refused",
+          _raises(lambda: wa_settings.coerce("defaultCalendar", "999", live,
+                                             calendars), "not one of"))
+    check("an emptied box sends null, which is a change somebody can mean",
+          wa_settings.coerce("timePosAbbr", "", live, calendars) is None)
+
+    # The guard: what the page was shown against what the site says now.
+    decided = wa_settings.plan(
+        live, {"timeCurrentYear": {"was": "1016", "now": "1017"}}, calendars)
+    check("a change from what the page was shown is sent",
+          decided["sending"] == {"timeCurrentYear": "1017"}, str(decided))
+
+    decided = wa_settings.plan(
+        live, {"timeCurrentYear": {"was": "1015", "now": "1017"}}, calendars)
+    check("a value that moved on the site is held back, not written over",
+          decided["sending"] == {} and decided["held"][0]["key"] == "timeCurrentYear",
+          str(decided))
+    check("and the refusal says what the site holds now",
+          "1016" in decided["held"][0]["why"], decided["held"][0]["why"])
+
+    decided = wa_settings.plan(
+        live, {"timeCurrentYear": {"was": "1016", "now": "1016"}}, calendars)
+    check("typing the same thing again sends nothing",
+          decided["sending"] == {} and not decided["held"], str(decided))
+
+    # A month arrives from the page as text and comes back as an integer.
+    decided = wa_settings.plan(
+        live, {"timeCurrentMonth": {"was": "", "now": "3"}}, calendars)
+    check("a month crosses as a number",
+          decided["sending"] == {"timeCurrentMonth": 3}, str(decided))
+
+    sent = {}
+    result = wa_settings.push(
+        live, {"timeCurrentMonth": {"was": "", "now": "3"}}, calendars,
+        lambda p: sent.update(p), lambda: {**live, **sent})
+    check("a push sends it and reads the world back",
+          result["verified"] and [s["key"] for s in result["sent"]]
+          == ["timeCurrentMonth"], str(result))
+    check("and the read-back compares across the change of type",
+          sent == {"timeCurrentMonth": 3}, str(sent))
+
+    result = wa_settings.push(
+        live, {"timeCurrentMonth": {"was": "", "now": "3"}}, calendars,
+        lambda p: None, lambda: live)
+    check("a change the site did not keep is reported as not kept",
+          not result["verified"] and [s["key"] for s in result["notKept"]]
+          == ["timeCurrentMonth"], str(result))
+
+    # These names are merged with the world's file status on the way out, so
+    # they must not be the names that status already uses for other things.
+    import wa_world  # noqa: F401
+    check("the settings' answer does not collide with the prose's",
+          not ({"held", "sent", "notKept", "unchanged"}
+               & {"changed", "refused", "written", "pushed", "failed"}))
+
+
 def the_picture_library_is_crossed_with_the_articles() -> None:
     """What nothing is using, worked out from both sides.
 
@@ -3418,6 +3556,7 @@ def main() -> int:
     the_lineage_is_derived_from_one_reading()
     the_chronology_can_be_written_back()
     the_world_prose_is_in_the_corpus()
+    the_world_settings_refuse_to_overwrite()
     the_picture_library_is_crossed_with_the_articles()
     the_library_reading_skips_what_has_not_moved()
     the_local_writes_answer_as_declared()

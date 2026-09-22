@@ -579,9 +579,36 @@ export function setImageDetails(id: number, values: Record<string, string>) {
  * a file that names no field — nothing is sent for it, and saying so beats
  * losing it quietly.
  */
+/** One of the world's own settings, as World Anvil holds it.
+ *
+ * `value` is what the site says, as text; `shown` is that same value for a
+ * person, which for a month is its name and for a calendar its title. The
+ * key is World Anvil's; the label and the note are this tool's. */
+export type WorldSetting = {
+  key: string;
+  label: string;
+  /** line | number | month | calendar — how the page offers it. */
+  kind: string;
+  note: string;
+  value: string;
+  shown: string;
+  empty: boolean;
+};
+
+export type WorldSettingGroup = {
+  group: string;
+  title: string;
+  blurb: string;
+  fields: WorldSetting[];
+  months: { place: number; name: string; days: number | null }[];
+  calendars: { id: string; title: string | null }[];
+};
+
 export type WorldStatus = {
   title: string | null;
   url: string | null;
+  /** The settings pages behind World Anvil's own, with no file behind them. */
+  settings: WorldSettingGroup[];
   groups: {
     group: string;
     file: string;
@@ -606,7 +633,31 @@ export type WorldStatus = {
   pushed?: string[];
   failed?: string[];
   verified?: boolean;
+  /** What a settings change did. Absent on a plain read.
+   *
+   * Named apart from the file status's `refused` and `failed` above, which
+   * are the world's prose and mean something else. */
+  sent?: { key: string; label: string }[];
+  unchanged?: { key: string; label: string }[];
+  /** Not sent: a value that moved on the site, or one this tool would not
+   * accept. */
+  held?: { key: string; label: string; why: string }[];
+  /** Sent, and the site did not keep it. */
+  notKept?: { key: string; label: string }[];
 };
+
+/** Change the world's own settings. No file behind these; the site is the
+ * only copy, so each change carries what the page was shown and is refused
+ * if the site has moved on. */
+export function saveSettings(
+  changes: Record<string, { was: string; now: string }>,
+) {
+  return json<WorldStatus>("/api/world/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ changes }),
+  });
+}
 
 export function worldStatus() {
   return json<WorldStatus>("/api/world");
