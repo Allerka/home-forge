@@ -587,7 +587,14 @@ export type WorldStatus = {
     file: string;
     title: string;
     present: boolean;
-    fields: { label: string; key: string; words: number }[];
+    fields: {
+      label: string;
+      key: string;
+      /** How many words the site holds for it. */
+      words: number;
+      /** What the file holds, as markdown. This is what is edited. */
+      text: string;
+    }[];
   }[];
   changed: {
     group: string; key: string; label: string;
@@ -608,6 +615,15 @@ export function worldStatus() {
 /** Overwrite the world's files with what the site holds. */
 export function pullWorld() {
   return json<WorldStatus>("/api/world/pull", { method: "POST" });
+}
+
+/** Write the world's prose into its file. Local only; sending is separate. */
+export function saveWorld(group: string, values: Record<string, string>) {
+  return json<WorldStatus>(`/api/world/${group}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ values }),
+  });
 }
 
 /** Send what the world's files say. */
