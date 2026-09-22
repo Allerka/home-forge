@@ -166,6 +166,32 @@ def relatives(live: dict) -> list[dict]:
     return found
 
 
+def pull_lineage() -> dict:
+    """Read every person's parents from World Anvil, once, and cache them.
+
+    88 requests in a row, throttled. What it buys is the two relations the API
+    never returns: children, which are the parent links read from the other
+    end, and the co-parents who share a child, which is the spouse line for
+    every couple in the lineage that had one.
+    """
+    import wa_lineage
+
+    module = _push_module()
+    people = [e for e in entities.listing()
+              if e.wa_id and e.template.lower() == "person"]
+    data = wa_lineage.read_all(people, module.fetch)
+    return wa_lineage.survey(data)
+
+
+def lineage(slug: str | None = None) -> dict:
+    """What the cached reading says, for the whole corpus or for one person."""
+    import wa_lineage
+
+    if slug is None:
+        return wa_lineage.survey()
+    return wa_lineage.about(slug)
+
+
 def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
     """Set or clear this article's parent links. One PATCH, read back.
 
@@ -219,6 +245,14 @@ def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
         live = _cache(module, entity.wa_id)
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, "setting the parents") from exc
+
+    # The cache answers for children and co-parents across the corpus, and
+    # this write changed what it should say. One row, from the article that
+    # was just read back.
+    import wa_lineage
+    wa_lineage.remember(
+        slug, entity.title, entity.wa_id, live,
+        {e.wa_id: e.slug for e in entities.listing() if e.wa_id})
 
     landed = {k: (live.get(k) or {}).get("id") for k in payload}
     verified = all(

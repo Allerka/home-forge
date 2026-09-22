@@ -885,3 +885,22 @@ this tool. Uploading stays a thing to do in the editor.
   a request naming nothing at all. That last one is refused rather than
   answered because answering would mean reading the article to report what the
   caller already had, and `selftest.py` must not need credentials.
+- **The lineage is read once and the rest is worked out.** `wa_lineage.py`
+  reads every person's parents in one throttled pass and caches them in
+  `schemas/_lineage.json`, and children and co-parents are derived from that
+  cache rather than fetched — World Anvil returns neither at any granularity.
+  Children are the parent links read from the other end; a co-parent pair is
+  two people recorded as the parents of the same child.
+
+  For this corpus that reading is 88 requests and yields 49 people with
+  parents, 42 with children and 21 couples. The couples are the nearest thing
+  to the spouse line that can be derived, and they are not the same thing: a
+  married couple with no children recorded does not appear, which is exactly
+  the case — Malthus Galloway and Viana Brackley — that showed the spouse data
+  was unreachable in the first place. Only the two biological slots pair people
+  up, or every adopted child would invent a couple.
+
+  The cache is derived and disposable. Nothing pushes it, nothing reads it as
+  canon, and no canon file depends on it. Setting a parent in the app rewrites
+  that one person's row from the article it just read back, so the derived view
+  cannot drift behind an edit made here.

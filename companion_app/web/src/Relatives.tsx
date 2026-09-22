@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import type { Entity, Relative } from "./api";
-import { readable, setParents } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { Entity, LineageAbout, Relative } from "./api";
+import { lineageAbout, pullLineage, readable, setParents } from "./api";
 
 /**
  * The parents World Anvil holds for this article, and setting them.
@@ -44,6 +44,29 @@ export default function Relatives({
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [kin, setKin] = useState<LineageAbout | null>(null);
+  const [reading, setReading] = useState(false);
+
+  // Children and co-parents come from the cached reading of everybody's
+  // parents, because World Anvil returns neither and both are the parent
+  // links read from the other end.
+  const readKin = useCallback(() => {
+    lineageAbout(slug).then(setKin).catch(() => setKin(null));
+  }, [slug]);
+  useEffect(readKin, [readKin]);
+
+  async function refill() {
+    setReading(true);
+    setError(null);
+    try {
+      await pullLineage();
+      readKin();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setReading(false);
+    }
+  }
 
   const held = useMemo(
     () => new Map(relatives.map((r) => [r.key, r])),
@@ -72,6 +95,7 @@ export default function Relatives({
     try {
       const result = await setParents(slug, { [key]: target });
       onChanged(result.relatives);
+      readKin();
       if (!result.verified) {
         setError("World Anvil took the change but did not keep it.");
       }
@@ -147,6 +171,54 @@ export default function Relatives({
           written straight to World Anvil · not held in this file
         </span>
       </div>
+      {(kin?.children?.length || kin?.coParents?.length) ? (
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          {(kin.coParents ?? []).map((with_) => (
+            <span key={with_.slug} className="text-slate-600">
+              <span className="font-medium text-slate-500">With </span>
+              <button
+                onClick={() => onOpen(with_.slug)}
+                className="text-sky-700 hover:underline"
+              >
+                {with_.title}
+              </button>
+              <span className="text-slate-400">
+                {" "}· {with_.children.length}{" "}
+                {with_.children.length === 1 ? "child" : "children"}
+              </span>
+            </span>
+          ))}
+          {(kin.children?.length ?? 0) > 0 && (
+            <>
+              <span className="font-medium text-slate-500">
+                {kin.children!.length === 1 ? "Child" : "Children"}
+              </span>
+              {kin.children!.map((child) => (
+                <button
+                  key={child.slug}
+                  onClick={() => onOpen(child.slug)}
+                  className="text-sky-700 hover:underline"
+                >
+                  {child.title}
+                </button>
+              ))}
+            </>
+          )}
+          <span className="ml-auto text-slate-400" title={`Read ${kin.read}`}>
+            worked out from the lineage ·{" "}
+            <button onClick={() => void refill()} className="underline">
+              {reading ? "reading…" : "read it again"}
+            </button>
+          </span>
+        </div>
+      ) : kin && kin.read === null ? (
+        <p className="mt-1 text-slate-400">
+          Children and partners come from reading every person once.{" "}
+          <button onClick={() => void refill()} className="underline">
+            {reading ? "reading…" : "read the lineage"}
+          </button>
+        </p>
+      ) : null}
       {error && <p className="mt-1 text-red-700">{error}</p>}
     </div>
   );
