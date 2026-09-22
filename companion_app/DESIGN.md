@@ -868,3 +868,20 @@ this tool. Uploading stays a thing to do in the editor.
   An idempotent write proves none of this: writing back the value already there
   is accepted whether the field is stored or ignored, and the article's
   timestamp moves either way. That was tried first and had to be discarded.
+- **Parents are editable in the app, and are the one thing written live.**
+  Everything else here is authored in a file and pushed from it. Parents are
+  not in the canon file and never have been, so there is nothing local to save:
+  the panel writes to World Anvil directly, one slot per request, read back
+  before it is called done. `PUT /api/entities/{slug}/parents` takes a map of
+  parent field to the slug of an entity here, or to null to clear.
+
+  It is deliberately not a frontmatter property. Making it one would mean 48
+  people's genealogy depended on frontmatter that does not exist, and the first
+  bulk push with nothing local to send would clear all of it. Nothing but this
+  endpoint ever sends these fields.
+
+  The refusals happen before anything is sent: a field that is not a parent
+  field, an entity the corpus does not have, an article as its own parent, and
+  a request naming nothing at all. That last one is refused rather than
+  answered because answering would mean reading the article to report what the
+  caller already had, and `selftest.py` must not need credentials.

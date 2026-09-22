@@ -166,6 +166,72 @@ def relatives(live: dict) -> list[dict]:
     return found
 
 
+def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
+    """Set or clear this article's parent links. One PATCH, read back.
+
+    Live only, and deliberately. Parents are not in the canon file and never
+    have been — they are set on the site, in the relationships panel — so
+    making them a property the push sends would mean every person's genealogy
+    suddenly depended on frontmatter that does not exist. One bulk push with
+    nothing local to send would clear the lot. This writes what it is asked to
+    write, when it is asked, and nothing else ever sends these fields.
+
+    `wanted` maps a parent field to the slug of an entity here, or to None to
+    clear it. Clearing has to be null: `{"id": null}` is accepted with a 200
+    and changes nothing, which would report success and leave the parent in
+    place.
+    """
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        raise PublishError("this entity is not on World Anvil yet")
+
+    unknown = sorted(set(wanted) - set(PARENT_FIELDS))
+    if unknown:
+        raise PublishError(f"not a parent field: {', '.join(unknown)}")
+
+    by_slug = {e.slug: e for e in entities.listing()}
+    payload: dict[str, dict | None] = {}
+    for key, target in wanted.items():
+        if target is None:
+            payload[key] = None
+            continue
+        if target == slug:
+            raise PublishError("an article cannot be its own parent")
+        other = by_slug.get(target)
+        if other is None:
+            raise PublishError(f"no entity named {target!r}")
+        if not other.wa_id:
+            raise PublishError(f"{other.title} is not on World Anvil yet")
+        payload[key] = {"id": other.wa_id}
+
+    if not payload:
+        # Nothing named is a caller's mistake, not a no-op worth a request:
+        # answering it would mean reading the article to say what is already
+        # there, which is what the caller had before it asked.
+        raise PublishError("no parent was named")
+
+    module = _push_module()
+    try:
+        module.patch(entity.wa_id, payload)
+        # Through the cache rather than past it: a PATCH moves the article's
+        # timestamp, and the cached copy is what a check compares against.
+        live = _cache(module, entity.wa_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "setting the parents") from exc
+
+    landed = {k: (live.get(k) or {}).get("id") for k in payload}
+    verified = all(
+        landed[k] == (v or {}).get("id") if v else landed[k] is None
+        for k, v in payload.items()
+    )
+    return {"slug": slug, "moved": True, "verified": verified,
+            "relatives": relatives(live),
+            "failed": [k for k, v in payload.items()
+                       if (landed[k] == (v or {}).get("id") if v
+                           else landed[k] is None) is False]}
+
+
 def status(slug: str) -> dict:
     """What a push would do, without doing it."""
     push = _push_module()

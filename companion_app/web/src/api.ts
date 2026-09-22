@@ -479,6 +479,29 @@ export type IconStatus = {
   verified?: boolean;
 };
 
+/** What setting the parents did. `relatives` is the article's parents after. */
+export type ParentsResult = {
+  slug: string;
+  moved: boolean;
+  verified: boolean;
+  relatives: Relative[];
+  failed?: string[];
+};
+
+/**
+ * Set or clear an article's parents on World Anvil.
+ *
+ * Live only: parents are not in the canon file, so this writes to the site and
+ * there is nothing to save locally. A slug of null clears that slot.
+ */
+export function setParents(slug: string, parents: Record<string, string | null>) {
+  return json<ParentsResult>(`/api/entities/${slug}/parents`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ parents }),
+  });
+}
+
 export function pushIcon(slug: string) {
   return json<IconStatus>(`/api/entities/${slug}/icon`, { method: "POST" });
 }

@@ -465,6 +465,26 @@ def pull_apply(slug: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class ParentsRequest(BaseModel):
+    """Which parent slots to change, and to whom. None clears one."""
+    parents: dict[str, str | None]
+
+
+@app.put("/api/entities/{slug}/parents")
+def set_parents(slug: str, body: ParentsRequest) -> dict:
+    """Set or clear the article's parents on World Anvil.
+
+    Live only: these are not in the canon file, so there is nothing local to
+    save and nothing else ever sends them.
+    """
+    try:
+        return publish.set_parents(slug, body.parents)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/entities/{slug}/icon")
 def icon_push(slug: str) -> dict:
     """Send the icon the file names to World Anvil."""
