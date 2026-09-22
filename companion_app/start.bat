@@ -80,9 +80,10 @@ if defined QUIET (
   echo   The editor was already up, so no new tab.
 ) else (
   rem Long enough for Vite to bind the port before the browser asks for it.
-  rem Called by full path: a shell with Git's tools ahead on PATH finds a
-  rem different timeout that does not take these arguments.
-  "%SystemRoot%\System32\timeout.exe" /t 4 /nobreak >nul
+  rem ping rather than timeout.exe: timeout refuses to run at all when
+  rem stdin is redirected, which is how this is launched from a tool
+  rem rather than a console, and it skipped the wait instead of taking it.
+  ping -n 5 127.0.0.1 >nul 2>&1
   start "" "http://localhost:5173/"
 )
 
@@ -90,7 +91,7 @@ echo.
 echo   Open at http://localhost:5173/
 echo   Close either window, or press Ctrl+C in it, to stop that server.
 echo.
-"%SystemRoot%\System32\timeout.exe" /t 3 /nobreak >nul
+ping -n 4 127.0.0.1 >nul 2>&1
 endlocal
 exit /b 0
 
