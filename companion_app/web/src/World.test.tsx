@@ -6,11 +6,15 @@ import type { WorldStatus } from "./api";
 
 /**
  * The world's own prose, which lives in three files rather than on the site
- * alone. This page does not edit it — it says what each side holds and moves
- * it one way or the other.
+ * alone.
  *
- * Pulling overwrites the files, so it asks first when they differ. A field the
- * converter cannot send back unchanged is held rather than mangled.
+ * It is edited here because it cannot be edited anywhere else: these files are
+ * not entities, so they never appear in the article list and the text search
+ * marks them as files it cannot open.
+ *
+ * Saving writes the file; pushing sends it. Two presses, for the same reason an
+ * article has two. Pulling overwrites the files, so it asks first when there is
+ * anything to lose.
  */
 function world(over: Partial<WorldStatus> = {}): WorldStatus {
   return {
@@ -21,8 +25,10 @@ function world(over: Partial<WorldStatus> = {}): WorldStatus {
         group: "foundation", file: "meridia/_world/Meridia_world_foundation.md",
         title: "Meridia — World Foundation", present: true,
         fields: [
-          { label: "Goal", key: "foundationGoal", words: 36 },
-          { label: "Tone", key: "foundationThemeTone", words: 166 },
+          { label: "Goal", key: "foundationGoal", words: 36,
+            text: "A detailed world to play in." },
+          { label: "Tone", key: "foundationThemeTone", words: 166,
+            text: "Optimism at war with brutality." },
         ],
       },
     ],
@@ -34,10 +40,15 @@ function world(over: Partial<WorldStatus> = {}): WorldStatus {
 }
 
 function serving(body: WorldStatus, after?: WorldStatus) {
-  const sent: string[] = [];
+  const sent: { url: string; method: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
-    if (method !== "GET") sent.push(`${method} ${url}`);
+    if (method !== "GET") {
+      sent.push({
+        url, method,
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+    }
     return Promise.resolve(new Response(
       JSON.stringify(method === "GET" ? body : (after ?? body)), { status: 200 }));
   });
@@ -68,7 +79,13 @@ describe("what it shows", () => {
 
   test("a field both sides agree on says so", async () => {
     await ready();
-    expect(screen.getAllByText("matches").length).toBe(2);
+    expect(screen.getAllByText("matches the site").length).toBe(2);
+  });
+
+  test("and its text is there to edit, not just counted", async () => {
+    await ready();
+    expect(screen.getByLabelText("Goal"))
+      .toHaveProperty("value", "A detailed world to play in.");
   });
 
   test("a file not written yet is marked", async () => {
@@ -78,12 +95,12 @@ describe("what it shows", () => {
     expect(screen.getByText(/not written yet/)).toBeDefined();
   });
 
-  test("a field the file changed is named with its length", async () => {
+  test("a field saved but not sent says which it is", async () => {
     await ready(world({
       changed: [{ group: "foundation", key: "foundationGoal", label: "Goal",
                   local: 40, remote: 36, emptying: false }],
     }));
-    expect(screen.getByText("the file has 40 words")).toBeDefined();
+    expect(screen.getByText("saved, not sent yet")).toBeDefined();
   });
 
   test("a field the file empties is called that, not a change of length", async () => {
@@ -110,6 +127,94 @@ describe("what it shows", () => {
   });
 });
 
+describe("editing it", () => {
+  async function typed(into = "Goal", text = " More.") {
+    const state = await ready();
+    await userEvent.type(screen.getByLabelText(into), text);
+    return state;
+  }
+
+  test("a field is a box with the file's text in it", async () => {
+    await ready();
+    expect(screen.getByLabelText("Tone"))
+      .toHaveProperty("value", "Optimism at war with brutality.");
+  });
+
+  test("typing marks it unsaved and offers to write the file", async () => {
+    await typed();
+    expect(screen.getByText("unsaved")).toBeDefined();
+    expect(screen.getByRole("button", { name: /Save 1 to the file/ })).toBeDefined();
+  });
+
+  test("nothing typed means nothing to save", async () => {
+    await ready();
+    expect(screen.queryByRole("button", { name: /Save \d+ to the file/ })).toBeNull();
+  });
+
+  test("saving sends only the fields that changed", async () => {
+    const { sent } = await typed();
+    await userEvent.click(screen.getByRole("button", { name: /Save 1 to the file/ }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PUT");
+    expect(sent[0].url).toBe("/api/world/foundation");
+    expect(sent[0].body).toEqual({
+      values: { foundationGoal: "A detailed world to play in. More." },
+    });
+  });
+
+  test("and says so, then stops calling it unsaved", async () => {
+    await typed();
+    await userEvent.click(screen.getByRole("button", { name: /Save 1 to the file/ }));
+    await waitFor(() =>
+      expect(screen.getByText("Saved 1 field to the file.")).toBeDefined());
+    expect(screen.queryByText("unsaved")).toBeNull();
+  });
+
+  test("two fields edited save together, as one file", async () => {
+    const { sent } = await typed();
+    await userEvent.type(screen.getByLabelText("Tone"), " Also.");
+    await userEvent.click(screen.getByRole("button", { name: /Save 2 to the file/ }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(Object.keys((sent[0].body as { values: object }).values)).toEqual(
+      ["foundationGoal", "foundationThemeTone"]);
+  });
+
+  test("unsaved text is not thrown away by a pull without asking", async () => {
+    const asked = vi.fn((_m?: string) => false);
+    vi.stubGlobal("confirm", asked);
+    const { sent } = await typed();
+    await userEvent.click(screen.getByRole("button", { name: "Pull from World Anvil" }));
+    expect(String(asked.mock.calls[0][0])).toMatch(/unsaved text/);
+    expect(sent).toEqual([]);
+  });
+
+  test("nor by a push", async () => {
+    const asked = vi.fn((_m?: string) => false);
+    vi.stubGlobal("confirm", asked);
+    const { sent } = await typed();
+    await userEvent.click(screen.getByRole("button", { name: /Push 0 changes/ }))
+      .catch(() => {});
+    expect(sent).toEqual([]);
+  });
+
+  test("a refusal from the backend is shown and the text kept", async () => {
+    const state = await ready();
+    vi.stubGlobal("fetch", (_url: string, init?: RequestInit) =>
+      (init?.method ?? "GET") === "PUT"
+        ? Promise.resolve(new Response(
+            JSON.stringify({ detail: "not a world field: nonsense" }),
+            { status: 409 }))
+        : Promise.resolve(new Response(JSON.stringify(world()), { status: 200 })));
+    await userEvent.type(screen.getByLabelText("Goal"), " More.");
+    await userEvent.click(screen.getByRole("button", { name: /Save 1 to the file/ }));
+    await waitFor(() =>
+      expect(screen.getByText("not a world field: nonsense")).toBeDefined());
+    expect(screen.getByLabelText("Goal"))
+      .toHaveProperty("value", "A detailed world to play in. More.");
+    expect(state.sent).toBeDefined();
+  });
+});
+
 describe("moving it", () => {
   test("nothing to send means nothing to press", async () => {
     await ready();
@@ -123,7 +228,7 @@ describe("moving it", () => {
                   local: 40, remote: 36, emptying: false }],
     }), world({ pushed: ["foundationGoal"], failed: [], verified: true }));
     await userEvent.click(screen.getByRole("button", { name: /Push 1 change/ }));
-    await waitFor(() => expect(sent).toContain("POST /api/world/push"));
+    await waitFor(() => expect(sent.map((r) => r.method + " " + r.url)).toContain("POST /api/world/push"));
     await waitFor(() => expect(screen.getByText("Sent 1 field.")).toBeDefined());
   });
 
@@ -146,7 +251,7 @@ describe("moving it", () => {
     }), world({ written: ["foundation"] }));
     await userEvent.click(screen.getByRole("button", { name: "Pull from World Anvil" }));
     expect(String(asked.mock.calls[0][0])).toMatch(/local changes would go/);
-    await waitFor(() => expect(sent).toContain("POST /api/world/pull"));
+    await waitFor(() => expect(sent.map((r) => r.method + " " + r.url)).toContain("POST /api/world/pull"));
   });
 
   test("and answering no pulls nothing", async () => {
@@ -164,7 +269,7 @@ describe("moving it", () => {
     vi.stubGlobal("confirm", asked);
     const { sent } = await ready(world(), world({ written: [] }));
     await userEvent.click(screen.getByRole("button", { name: "Pull from World Anvil" }));
-    await waitFor(() => expect(sent).toContain("POST /api/world/pull"));
+    await waitFor(() => expect(sent.map((r) => r.method + " " + r.url)).toContain("POST /api/world/pull"));
     expect(asked).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(screen.getByText(/already said what the site says/)).toBeDefined());

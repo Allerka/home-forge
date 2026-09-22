@@ -459,7 +459,8 @@ def world_status() -> dict:
                                          .relative_to(REPO)).replace("\\", "/"),
              "title": title,
              "fields": [{"label": label, "key": key,
-                         "words": len((live.get(key) or "").split())}
+                         "words": len((live.get(key) or "").split()),
+                         "text": wa_world.local(group).get(key, "")}
                         for label, key in pairs],
              "present": wa_world.path_for(group).is_file()}
             for group, (_, title, pairs) in wa_world.GROUPS.items()
@@ -469,6 +470,18 @@ def world_status() -> dict:
         "unknown": {g: wa_world.unknown(g) for g in wa_world.GROUPS
                     if wa_world.unknown(g)},
     }
+
+
+def save_world(group: str, values: dict[str, str]) -> dict:
+    """Write the world's prose into its file. Local only."""
+    import wa_world
+    if group not in wa_world.GROUPS:
+        raise PublishError(f"no world group called {group!r}")
+    try:
+        wa_world.save(group, values)
+    except ValueError as exc:
+        raise PublishError(str(exc)) from exc
+    return world_status()
 
 
 def pull_world() -> dict:

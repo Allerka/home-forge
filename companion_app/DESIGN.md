@@ -1094,3 +1094,13 @@ this tool. Uploading stays a thing to do in the editor.
   loose tags. `bb_to_md` now joins those before converting. Every one of the
   148 articles still regenerates byte for byte, which is what made the change
   safe to make.
+
+- **The world's prose is edited on its own page**, not in the article editor.
+  Those three files are not entities: they have no canon.md, so they never
+  appear in the article list and the text search marks them as files it cannot
+  open. Pointing somebody at an editor with no way in was the first version of
+  this, and it was useless.
+
+  Saving writes the file. Pushing sends it. Two presses, for the same reason an
+  article has two — what is on disk and what is on the site are different
+  questions — and unsaved text is not thrown away by either without asking.

@@ -575,6 +575,19 @@ def world_status() -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class WorldSaveRequest(BaseModel):
+    values: dict[str, str]
+
+
+@app.put("/api/world/{group}")
+def save_world(group: str, body: WorldSaveRequest) -> dict:
+    """Write the world's prose into its file. Local only."""
+    try:
+        return publish.save_world(group, body.values)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/world/pull")
 def pull_world() -> dict:
     """Write the world's prose into the corpus from the site."""
