@@ -92,9 +92,12 @@ export default function ArticleImages({
                 <option value="">
                   {busy === slot.key ? "sending…" : "(none)"}
                 </option>
+                {/* Titles repeat — three pairs in this library share one, and
+                    twenty-odd are called "untitled" — so the id goes on every
+                    row. It is the only thing that tells two of them apart. */}
                 {library.map((one) => (
                   <option key={one.id} value={one.id}>
-                    {one.title || "untitled"}
+                    {(one.title || "untitled") + ` · ${one.id}`}
                   </option>
                 ))}
               </select>
