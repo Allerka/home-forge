@@ -54,7 +54,8 @@ for path in (str(HERE), str(REPO / "tools")):
 import api_contract  # noqa: E402
 import wa_env  # noqa: E402
 from api import chronology, entities  # noqa: E402
-from selftest import FAILURES, check, corpus_state, put_back  # noqa: E402
+from checks.aftermath import corpus_state  # noqa: E402
+from checks.report import FAILURES, check, put_back  # noqa: E402
 
 THROTTLE = 0.6                       # writes, so slower than the read suite
 

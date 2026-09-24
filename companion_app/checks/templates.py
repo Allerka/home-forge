@@ -1,0 +1,102 @@
+"""The template registry, which every other check reads through.
+
+`TEMPLATES.md` is both the reference a person reads and the file
+`wa_templates` parses, so an edit to it reaches the tooling and the
+documentation at once. These are the checks that it parsed into what it says
+it did.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_templates  # noqa: E402
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def registry_is_complete() -> None:
+    print("\ntemplate registry")
+    reg = wa_templates.registry()
+    check("every template parsed", len(reg) == 26, f"{len(reg)} templates")
+    missing_content = [n for n in reg if "content" not in {f.key for f in reg[n]}]
+    check("every template has Article Content", not missing_content, str(missing_content))
+    missing_footnotes = [n for n in reg if "footnotes" not in {f.key for f in reg[n]}]
+    check("every template has Footnotes", not missing_footnotes, str(missing_footnotes))
+    check("MilitaryConflict create value is camelCase",
+          wa_templates.create_type("militaryconflict") == "militaryConflict")
+    # Every template was probed with a create. Only this one is refused under
+    # its own name, and the world's Generic article reports "article".
+    check("Generic creates as an article",
+          wa_templates.create_type("generic") == "article",
+          wa_templates.create_type("generic"))
+
+
+def registry_is_consistent() -> None:
+    """Every field classifies, and the label/key mapping is reversible."""
+    print("\ntemplate field classification")
+    unclassified, both_ways = [], []
+    for template in wa_templates.registry():
+        for f in wa_templates.fields(template):
+            if f.kind not in ("text", "choice", "link", "multi", "other"):
+                unclassified.append(f"{template}.{f.key}")
+        forward = wa_templates.label_to_key(template, "body")
+        back = wa_templates.key_to_label(template, "body")
+        for label, key in forward.items():
+            if back.get(key) != label:
+                both_ways.append(f"{template}.{key}")
+    check("every field has a kind", not unclassified, ", ".join(unclassified[:4]))
+    check("a label round-trips through its key", not both_ways, ", ".join(both_ways[:4]))
+
+    # Text and links are what a push treats differently, so a field must not be
+    # in both sets or a value would be sent twice in two shapes.
+    overlap = []
+    for template in wa_templates.registry():
+        text = set(wa_templates.publishable_sidebar(template).values())
+        text |= set(wa_templates.publishable_header(template).values())
+        links = {f.key for f in wa_templates.sidebar_links(template).values()}
+        overlap += [f"{template}.{k}" for k in text & links]
+    check("no field counts as both text and a link", not overlap, ", ".join(overlap[:4]))
+
+    panelled = [t for t in wa_templates.registry() if wa_templates.panel_field(t)]
+    check("most templates have the open-ended panel", len(panelled) >= 20,
+          f"{len(panelled)} of {len(wa_templates.registry())}")
+
+
+def the_editor_prompts_are_carried() -> None:
+    """World Anvil's own prompt under each field, read off the editor page."""
+    print("\nfield prompts")
+    import json
+
+    hints = json.loads((HERE / "schemas" / "_hints.json").read_text(encoding="utf-8"))
+    total = sum(len(v) for v in hints.values())
+    check("the prompts are captured", total > 200, f"{total} across {len(hints)} templates")
+
+    stray = [(t, k) for t, per in hints.items() for k in per
+             if k not in {f.key for f in wa_templates.fields(t)}]
+    check("every prompt names a field the template has", not stray,
+          ", ".join(f"{t}.{k}" for t, k in stray[:4]))
+
+    check("a field reports its own prompt",
+          wa_templates.hint("organization", "currency").startswith("How do the members"),
+          wa_templates.hint("organization", "currency")[:40])
+    check("a field with none reports nothing",
+          wa_templates.hint("organization", "no-such-key") == "")
+
+    # The open-ended blocks describe themselves, since what they do is ours
+    # rather than World Anvil's, so their own wording is not overwritten.
+    shown = {f["label"]: f["hint"] for f in entities.detail("norland")["fields"]}
+    check("a block keeps the wording this tool gives it",
+          shown["Sidebar Panel Top"].startswith(("While this is empty", "Composed from")),
+          shown["Sidebar Panel Top"][:40])
+    check("and a template field takes World Anvil's",
+          shown["Culture"].startswith("An organization's culture"), shown["Culture"][:40])

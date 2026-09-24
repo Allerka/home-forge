@@ -1,0 +1,273 @@
+"""The HTTP layer, answering for every entity rather than for a sample.
+
+`api/` is meant to hold no logic of its own, so what is checked here is that
+every handler answers and that a failure arrives as words somebody can act on
+rather than as a stack trace.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_templates  # noqa: E402
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def the_http_surface_answers() -> None:
+    """Every read-only endpoint, called directly rather than over HTTP.
+
+    The handlers are plain functions, so this exercises their logic and their
+    error mapping without a server or a network.
+    """
+    print("\nHTTP handlers")
+    from fastapi import HTTPException
+    from api import main
+
+    check("health reports the registry",
+          main.health()["templates"] == len(wa_templates.registry()))
+
+    # The backend does not reload itself, and a process running code older than
+    # the files on disk was behind three separate bugs. It says so now.
+    import time as clock
+    check("a backend running the current code says so",
+          main.health()["stale"] is False)
+    probe = HERE / "wa_properties.py"
+    before = probe.read_bytes()
+    try:
+        probe.write_bytes(before + b"\n# selftest\n")
+        clock.sleep(2.1)  # the stamp is worked out at most every two seconds
+        check("and says so when a module has changed under it",
+              main.health()["stale"] is True)
+    finally:
+        probe.write_bytes(before)
+    clock.sleep(2.1)
+    check("and stops saying it once the file is back",
+          main.health()["stale"] is False)
+
+    listing = main.list_entities()
+    check("listing returns entities, folders and templates",
+          listing["entities"] and listing["folders"] and listing["templates"])
+
+    slug = listing["entities"][0]["slug"]
+    detail = main.get_entity(slug)
+    check("an entity comes back with fields and frontmatter",
+          "fields" in detail and "frontmatter" in detail)
+
+    for name, call in (
+        ("an unknown entity is a 404", lambda: main.get_entity("no-such-entity")),
+        ("an unknown entity cannot be renamed",
+         lambda: main.rename_entity("no-such-entity", main.RenameRequest(title="x"))),
+    ):
+        try:
+            call()
+            check(name, False, "no error raised")
+        except HTTPException as exc:
+            check(name, exc.status_code == 404, str(exc.status_code))
+
+    # Work git has no copy of. A push commits the entity it sent, so an edit
+    # changing nothing publishable — a row reordered, a status changed — is
+    # never committed by the app and would otherwise pile up unseen.
+    probe = entities.find("elias-i")
+    before = probe.read_bytes()
+    check("a clean corpus reports nothing uncommitted",
+          "elias-i" not in entities.uncommitted())
+    try:
+        probe.write_bytes(before + b"\n")
+        check("a file git has not seen is reported against its entity",
+              "elias-i" in entities.uncommitted())
+    finally:
+        probe.write_bytes(before)
+    check("and it stops being reported once the file is back",
+          "elias-i" not in entities.uncommitted())
+
+    # What a bulk check is about to read, worked out locally so the page can
+    # count the articles off as they arrive rather than waiting in silence.
+    from api import publish as publish_module
+    every = publish_module.candidates(only_changed=False)
+    tracked = [e for e in entities.listing() if e.wa_id]
+    check("a check says up front how many articles it will read",
+          every["slugs"] and len(every["slugs"]) == len(tracked) == every["tracked"],
+          f"{len(every['slugs'])} of {len(tracked)}")
+    check("and names each one, so progress can say which is in hand",
+          set(every["titles"]) == set(every["slugs"]))
+
+    # An entity with no article yet has nothing for a push to send, and used to
+    # be left out of this page entirely — a new article could sit unpublished
+    # while the page that publishes everything said nothing about it.
+    here_only = {e.slug for e in entities.listing() if not e.wa_id}
+    check("entities with no article are reported rather than skipped",
+          {u["slug"] for u in every["uncreated"]} == here_only,
+          ", ".join(sorted(here_only)))
+    check("and they are kept apart from what a push would send",
+          not (here_only & set(every["slugs"])))
+    from api import main as http_layer
+    check("creating them has a route of its own",
+          ("/api/publish/create", "POST") in
+          {(r.path, verb) for r in http_layer.app.routes
+           for verb in getattr(r, "methods", ())})
+    drifted = publish_module.candidates(only_changed=True)
+    # Tracked and drifted. An entity nobody has created on World Anvil yet
+    # reads as drifted, having no manifest row, and there is nothing to check
+    # it against.
+    on_the_site = {e.slug for e in entities.listing() if e.wa_id}
+    check("the default scope is what differs from the manifest",
+          set(drifted["slugs"])
+          == {s for s, moved in entities.dirty().items() if moved} & on_the_site,
+          ", ".join(sorted(drifted["slugs"])[:4]))
+
+    # Opening an article is one reading of it. The icon panel and the category
+    # panel each used to fetch the same article for themselves, and the images
+    # column a third — two requests per open, four in development, where
+    # effects run twice.
+    import wa_push
+    asked = {"n": 0}
+    was_fetch = wa_push.fetch
+    try:
+        wa_push.fetch = lambda wa_id: (asked.__setitem__("n", asked["n"] + 1),
+                                       was_fetch(wa_id))[1]
+        view = publish_module.live_view("rivermouth")
+    finally:
+        wa_push.fetch = was_fetch
+    check("opening an article reads it once", asked["n"] == 1, f"{asked['n']} reads")
+    check("and that one reading answers all three panels",
+          {"icon", "category", "images"} <= set(view)
+          and view["icon"]["tracked"] and "local" in view["category"],
+          ", ".join(sorted(view)))
+    from api import main as http
+    routes = {(r.path, verb) for r in http.app.routes
+              for verb in getattr(r, "methods", ())}
+    check("the routes it replaced are gone",
+          not {("/api/entities/{slug}/icon", "GET"),
+               ("/api/entities/{slug}/category", "GET"),
+               ("/api/entities/{slug}/images", "GET")} & routes
+          and ("/api/entities/{slug}/live", "GET") in routes)
+    check("and sending an icon or a category still has its own route",
+          {("/api/entities/{slug}/icon", "POST"),
+           ("/api/entities/{slug}/category", "POST")} <= routes)
+
+    check("categories come with the values the other fields take",
+          {"categories", "eras", "statuses"} <= set(main.list_categories()))
+    check("folders come back", "folders" in main.list_folders())
+    check("search answers", "results" in main.search_corpus("Norland"))
+
+    tasks = main.writing_tasks()
+    check("the to-do page counts every entity",
+          tasks["counts"]["entities"] == len(entities.listing()))
+    total = sum(len(tasks[k]) for k in ("empty", "thin", "uncompiled", "gaps"))
+    check("every entity falls into exactly one size bucket",
+          total == len(entities.listing()) - _entities_with_no_bucket(tasks),
+          f"{total} bucketed of {len(entities.listing())}")
+
+    chron = main.chronology_survey()
+    check("the chronology answers with its entries",
+          chron["counts"]["entries"] == len(chron["entries"]))
+
+    try:
+        main.chronology_edit("not-a-date", main.ChronologyEdit(title="x"))
+        check("an unknown chronology date is a 404", False, "no error raised")
+    except HTTPException as exc:
+        check("an unknown chronology date is a 404", exc.status_code == 404)
+
+
+def the_http_surface_answers_for_everything() -> None:
+    """Every local read, asked about every entity rather than about one.
+
+    The handlers that reach World Anvil are left out: this is about the ones
+    that answer from files, which is most of them, and about none of them
+    raising on an article somebody wrote differently.
+    """
+    print("\nthe local HTTP surface, across the corpus")
+    import json
+    from api import main
+
+    slugs = [e.slug for e in entities.listing()]
+    broke = []
+    for slug in slugs:
+        try:
+            json.dumps(main.get_entity(slug))   # it has to survive the wire too
+        except Exception as exc:                # noqa: BLE001 - that is the check
+            broke.append(f"detail({slug}): {type(exc).__name__}: {exc}"[:90])
+    check(f"every entity answers the editor, {len(slugs)} of them",
+          not broke, "; ".join(broke[:3]))
+
+    # Asking what deleting one would cost runs git against its folder, so this
+    # one is sampled across the corpus rather than asked of all 148.
+    sampled, broke = slugs[::12], []
+    for slug in sampled:
+        try:
+            json.dumps(main.removal_risk(slug))
+        except Exception as exc:  # noqa: BLE001
+            broke.append(f"removal({slug}): {type(exc).__name__}: {exc}"[:90])
+    check(f"and what deleting one would cost, {len(sampled)} sampled",
+          not broke, "; ".join(broke[:3]))
+
+    # The pages that read the whole corpus at once.
+    for name, call in (("the article list", main.list_entities),
+                       ("the to-do page", main.writing_tasks),
+                       ("the chronology", main.chronology_survey),
+                       ("the categories", main.list_categories),
+                       ("the folders", main.list_folders)):
+        try:
+            json.dumps(call())
+            check(f"{name} answers and survives the wire", True)
+        except Exception as exc:  # noqa: BLE001
+            check(f"{name} answers and survives the wire", False,
+                  f"{type(exc).__name__}: {exc}"[:80])
+
+
+def a_failed_call_is_said_in_words() -> None:
+    """What World Anvil not answering looks like to whoever is reading."""
+    print("\nwhen World Anvil does not answer")
+    import requests
+    from api import publish
+
+    offline = publish._failure(requests.exceptions.ConnectionError("pool stuff"),
+                               "reading the article")
+    check("an unreachable site says so plainly",
+          "could not be reached" in str(offline) and "pool" not in str(offline),
+          str(offline))
+    check("and is marked as the kind a loop should stop on",
+          offline.kind == "offline")
+
+    slow = publish._failure(requests.exceptions.Timeout("timed out"), "sending")
+    check("a timeout is told apart from a refusal",
+          "did not answer in time" in str(slow) and slow.kind == "offline")
+
+    answer = requests.Response()
+    answer.status_code = 401
+    refused = publish._failure(
+        requests.exceptions.HTTPError(response=answer), "reading the article")
+    check("a refused credential names the likely cause",
+          "credentials" in str(refused) and refused.kind == "refused", str(refused))
+
+    # The loop over the corpus stops at the first sign of it rather than
+    # waiting out a timeout for every article in the world.
+    import wa_push
+    was = wa_push.BASE
+    try:
+        wa_push.BASE = "https://not-a-real-host.invalid/api"
+        plan = publish.plan_all(only_changed=False)
+    finally:
+        wa_push.BASE = was
+    check("a bulk check stops when nothing is answering",
+          plan["considered"] == 1 and len(plan["unreadable"]) == 1,
+          f"{plan['considered']} considered")
+    check("and says why, in the same words",
+          "could not be reached" in plan["unreadable"][0]["reason"])
+
+
+def _entities_with_no_bucket(tasks: dict) -> int:
+    """Entities with prose and no empty fields, which need nothing doing."""
+    placed = {e["slug"] for k in ("empty", "thin", "uncompiled", "gaps")
+              for e in tasks[k]}
+    return len([e for e in entities.listing() if e.slug not in placed])

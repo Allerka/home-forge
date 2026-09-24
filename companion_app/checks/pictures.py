@@ -1,0 +1,427 @@
+"""Images and icons: what holds one, and what nothing holds.
+
+Neither side answers for the other — an image record does not say what uses
+it, and an article names only the images it holds — so what is unused is a
+crossing of the two, and the crossing is what these check.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import shutil
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def the_icon_sets_are_vendored() -> None:
+    """The icon an article carries, and the sets the picker draws from."""
+    print("\narticle icons")
+    import json
+
+    icons = REPO / "companion_app" / "web" / "public" / "icons"
+    listed = json.loads((icons / "icons.json").read_text(encoding="utf-8"))
+    check("both sets are listed", len(listed) > 2000,
+          "%d icons" % len(listed))
+    sets = {i["set"] for i in listed}
+    check("Font Awesome and RPG Awesome are both there",
+          sets == {"Font Awesome", "Font Awesome Brands", "RPG Awesome"},
+          ", ".join(sorted(sets)))
+    # A brand icon lives in its own font and renders as an empty square under
+    # fa-solid, which is how they all looked at first.
+    brands = [i for i in listed if i["set"].endswith("Brands")]
+    check("a brand icon asks for the brands font",
+          brands and all(i["cls"].startswith("fa-brands ") for i in brands),
+          "%d brands" % len(brands))
+
+    # Vendored rather than fetched: the editor has to work with nothing running
+    # but the two local processes.
+    for name in ("font-awesome.css", "rpg-awesome.css"):
+        css = (icons / name).read_text(encoding="utf-8")
+        check(f"{name} is here and points at local fonts",
+              (icons / name).exists() and "../" not in css)
+    fonts = list((icons / "webfonts").glob("*.woff2")) + list((icons / "fonts").glob("*.woff"))
+    check("the fonts came with them", len(fonts) >= 5, "%d files" % len(fonts))
+
+    # The list is built from the stylesheets that draw it, so the two cannot
+    # disagree. An earlier pass took one name per rule and dropped the rest:
+    # Font Awesome writes aliases as one rule with several selectors, and 604
+    # names went missing — including building-columns, which is the name World
+    # Anvil itself assigns, so an article's own icon looked like no icon.
+    import wa_icons
+    built = {i["name"] for i in wa_icons.build()}
+    listed = {i["name"] for i in json.loads(
+        (icons / "icons.json").read_text(encoding="utf-8"))}
+    check("the picker offers what the stylesheets can draw",
+          built == listed, ", ".join(sorted(built ^ listed)[:5]))
+    check("including every name of an icon that has several",
+          {"bank", "building-columns", "institution", "museum",
+           "university"} <= listed)
+    check("and the brand marks are told apart from the rest",
+          {i["set"] for i in wa_icons.build() if i["name"] == "github"}
+          == {"Font Awesome Brands"})
+
+    # Sending an icon or a category is a PATCH, which moves the article's
+    # timestamp on World Anvil. The cached copy is what a check compares that
+    # against, so a write that does not refresh it makes our own edit look like
+    # somebody else's: the next check reported the site as newer and refused.
+    # Both paths read back through the cache. Checked with the network stood in
+    # for, so nothing is sent.
+    from api import publish as publishing
+
+    class _Site:
+        THROTTLE = 0
+
+        def __init__(self, cache):
+            self.CACHE = cache
+            self.sent = []
+
+        def patch(self, wa_id, payload):
+            self.sent.append(payload)
+            return {}
+
+        def fetch(self, wa_id):
+            return {"id": wa_id, "icon": "ra ra-probe",
+                    "updateDate": {"date": "later than it was"}}
+
+    import tempfile
+    for label, call, plan in (
+        ("an icon", publishing.push_icon, {
+            "tracked": True, "wa_id": "probe-id", "local": "ra ra-probe",
+            "live": "", "differs": True}),
+    ):
+        with tempfile.TemporaryDirectory() as scratch:
+            site = _Site(pathlib.Path(scratch))
+            was = (publishing.icon_status, publishing._push_module,
+                   publishing.record)
+            try:
+                publishing.icon_status = lambda _slug: dict(plan)
+                publishing._push_module = lambda: site
+                publishing.record = lambda _slug: None
+                result = call("rivermouth")
+            finally:
+                (publishing.icon_status, publishing._push_module,
+                 publishing.record) = was
+            written = pathlib.Path(scratch) / "probe-id.json"
+            check(f"sending {label} refreshes the copy a check compares against",
+                  written.is_file(), "the cache was not written")
+            check(f"and {label} is verified against what came back",
+                  result["verified"] and not result["differs"])
+
+    # The icon is an ordinary string over the API, so the file holds it and a
+    # push sends it, the same as the category.
+    check("the icon is a frontmatter key a person can set",
+          "wa_icon" in entities.EDITABLE_FRONTMATTER
+          and "wa_icon" in entities.FRONTMATTER_KEYS)
+    # Which icon an article carries is the author's choice and changes freely,
+    # so what is checked is that every icon the corpus holds is one the picker
+    # can draw — a name outside the sets shows as a blank square here.
+    known = {i["cls"] for i in json.loads(
+        (icons / "icons.json").read_text(encoding="utf-8"))}
+    bare = {cls.split()[-1] for cls in known}
+    worn = {}
+    for entity in entities.listing():
+        value = (entities._frontmatter(
+            entities.find(entity.slug).read_text(encoding="utf-8")
+        ).get("wa_icon") or "").strip()
+        if value:
+            worn[entity.slug] = value
+    unknown = [f"{slug}: {value}" for slug, value in worn.items()
+               if value not in known and value.split()[-1] not in bare]
+    check(f"every icon the corpus wears is one the picker has, {len(worn)} of them",
+          not unknown, ", ".join(sorted(unknown)[:4]))
+
+
+def article_images_resolve() -> None:
+    """The pictures an article carries, without asking World Anvil for them."""
+    print("\narticle images")
+    import json
+    import wa_images
+    from api import entities
+
+    elias = entities.summarise(entities.find("elias-i"))
+    found = wa_images.referenced(elias.wa_id, elias.template)
+    check("a portrait is found on the article",
+          [f["key"] for f in found] == ["portrait"], str([f["key"] for f in found]))
+
+    norland = entities.summarise(entities.find("norland"))
+    check("and a flag on a nation",
+          "flag" in {f["key"] for f in wa_images.referenced(norland.wa_id, norland.template)})
+
+    # World Anvil gives every article a default cover with a negative id and no
+    # file behind it. Showing a frame for one is worse than showing nothing.
+    stub = entities.summarise(entities.find("rivermouther"))
+    check("the default cover is not counted as a picture",
+          not wa_images.referenced(stub.wa_id, stub.template),
+          str(wa_images.referenced(stub.wa_id, stub.template)))
+
+    # The cached article is only written by a push or a pull, so a picture
+    # added in the editor since then is not in it. A copy in hand is read
+    # instead where there is one — which is the difference between the app
+    # showing a portrait and showing nothing where the site has one.
+    fresh = {**json.loads((HERE / "schemas" / "articles" / f"{elias.wa_id}.json")
+                          .read_text(encoding="utf-8")),
+             "portrait": {"id": 999999, "title": "Added on the site.png",
+                          "entityClass": "Image"}}
+    from_live = wa_images.referenced(elias.wa_id, elias.template, fresh)
+    check("a picture the cache has not heard of is still found",
+          [f["id"] for f in from_live] == [999999], str(from_live))
+    check("and the cached copy is what answers without one",
+          [f["id"] for f in wa_images.referenced(elias.wa_id, elias.template)]
+          != [999999])
+
+    # Resolving reads the cache. Without a fetch it returns what it holds and
+    # asks for nothing, which is what keeps the editor working with no key set.
+    ids = [f["id"] for f in found]
+    known = wa_images.resolve(ids, None)
+    check("a cached image resolves to a url with no credentials",
+          all(known[str(i)]["url"].startswith("https://") for i in ids if str(i) in known),
+          str(list(known)))
+    check("an image nobody has fetched is simply absent",
+          wa_images.resolve([-99], None) == {})
+
+
+def the_picture_library_is_crossed_with_the_articles() -> None:
+    """What nothing is using, worked out from both sides.
+
+    Neither side answers for the other: an image record does not say what uses
+    it, and an article names only the images it holds. So both are read and
+    crossed, and the crossing is what this checks.
+
+    A picture placed in an article's prose counts as used. Counting only the
+    image fields called three of this world's pictures unused, and they were
+    the monsters' illustrations sitting in the text.
+    """
+    print("\nthe picture library")
+    import wa_images
+
+    made = {
+        "read": "2026-09-22 09:01:17",
+        "images": {
+            "1": {"title": "portrait.png", "url": "u1", "size": 2048, "folder": "f1"},
+            "2": {"title": "unused.png", "url": "u2", "size": 4096, "folder": "f1"},
+            "3": {"title": "untitled", "url": "u3.", "size": 0, "folder": "-1"},
+            "4": {"title": "in-prose.png", "url": "u4", "size": 1024, "folder": "-1"},
+        },
+        "folders": {"f1": "Norland Lineage"},
+        # A map holds a picture too, and is not an article.
+        "elsewhere": {"2": [{"slug": None, "title": "World Map",
+                             "label": "base image"}]},
+        "articles": {
+            "norland": {"title": "Norland",
+                        "holds": [{"id": "1", "label": "Cover"}]},
+            "basilisk": {"title": "Basilisk",
+                         "holds": [{"id": "4", "label": "in the text"}]},
+            "eastmarch": {"title": "Eastmarch", "holds": []},
+        },
+    }
+    out = wa_images.survey(made)
+
+    check("a picture nothing holds is unused", out["counts"]["unused"] == 0,
+          str(out["counts"]))
+    # An article is not the only thing that can hold one. Two maps and a
+    # manuscript in this world were holding pictures a scan of articles alone
+    # called unused.
+    held = next(r for r in out["images"] if r["id"] == "2")
+    check("a picture a map holds is not unused",
+          [u["title"] for u in held["usedBy"]] == ["World Map"], str(held["usedBy"]))
+    check("and what holds it carries no slug, since a map does not open here",
+          held["usedBy"][0]["slug"] is None)
+    check("a picture in an article's prose is not unused",
+          not any(r["id"] == "4" for r in out["images"] if not r["usedBy"]))
+    check("a record with no file is counted apart from an unused one",
+          out["counts"]["empty"] == 1 and out["counts"]["unused"] == 0)
+    check("an empty record is marked as empty rather than as a picture",
+          next(r for r in out["images"] if r["id"] == "3")["empty"] is True)
+    check("an article holding no picture at all is named",
+          [a["slug"] for a in out["articlesWithout"]] == ["eastmarch"],
+          str(out["articlesWithout"]))
+    check("what the library weighs is added up",
+          out["counts"]["bytes"] == 2048 + 4096 + 1024, str(out["counts"]["bytes"]))
+    check("the unused sort to the front, where they are the point",
+          out["images"][0]["usedBy"] == [])
+
+    # The markup a picture in prose is written with.
+    found = wa_images.in_text({"content": "before [img:4324786] after",
+                               "history": "and [IMG:99|left] too",
+                               "cover": {"id": 7}})
+    for body, wanted in (({"image": {"id": 7, "entityClass": "Image"}}, {"7"}),
+                         ({"cover": {"id": -1}}, set()),
+                         ({"cover": {"id": 9}}, {"9"}),
+                         ({"world": {"id": "abc", "entityClass": "World"}}, set())):
+        if wa_images.holds_image(body) != wanted:
+            check("a map or a manuscript gives up the picture it holds", False,
+                  f"{body} -> {wa_images.holds_image(body)}")
+            break
+    else:
+        check("a map or a manuscript gives up the picture it holds, and an id "
+              "of -1 is not one", True)
+
+    check("an image in the text is found however the tag is written",
+          found == {"4324786", "99"}, str(found))
+    check("an article with no pictures in its text has none",
+          wa_images.in_text({"content": "words only"}) == set())
+
+    # What an article can hold a picture in, and what it refuses.
+    from api import publish as pub
+    fields = set(pub.IMAGE_FIELDS)
+    check("the filename is not offered as something to change, because it is "
+          "the storage hash and World Anvil marks it read-only",
+          "filename" not in fields and "size" not in fields, str(sorted(fields)))
+    check("the title is, because it is the name that shows", "title" in fields)
+
+    slots = pub.image_slots("norland")
+    keys = [s["key"] for s in slots["slots"]]
+    check("an organization can hold a flag and a cover",
+          keys == ["flag", "cover"], str(keys))
+    bare = [s["key"] for s in pub.image_slots("basilisk")["slots"]]
+    check("a species has only a cover, since its template declares no image field",
+          bare == ["cover"], str(bare))
+
+    refused = []
+    for slug, key in (("basilisk", "portrait"), ("norland", "portrait"),
+                      ("norland", "filename")):
+        try:
+            pub.set_article_image(slug, key, None)
+            refused.append(f"{slug}.{key} went through")
+        except pub.PublishError:
+            pass
+    check("a field the template does not have is refused before anything is sent",
+          not refused, "; ".join(refused))
+
+    try:
+        pub.set_image_details(1, {"filename": "mine.png"})
+        check("renaming the file itself is refused, and says why", False,
+              "it went through")
+    except pub.PublishError as exc:
+        check("renaming the file itself is refused, and says why",
+              "read-only" in str(exc), str(exc)[:70])
+
+    # Folders have no listing of their own — the world endpoint answers with
+    # nothing — so they are gathered from the ids the images carry, and the
+    # loose ones get a name rather than an id nobody can read.
+    folders = {f["title"]: f["count"] for f in out["folders"]}
+    check("folders are gathered from what the pictures say they are in",
+          folders == {"Not in a folder": 2, "Norland Lineage": 2}, str(folders))
+    check("and the loose ones come first, where they are easiest to lose",
+          out["folders"][0]["title"] == "Not in a folder")
+    check("a folder nothing names is not invented",
+          all(f["count"] > 0 for f in out["folders"]))
+
+    check("a library nobody has read is empty rather than broken",
+          wa_images.survey({"read": None, "images": {}, "articles": {}})
+          ["counts"]["images"] == 0)
+
+
+def the_library_reading_skips_what_has_not_moved() -> None:
+    """A second reading costs only what has changed, and a stopped one costs nothing.
+
+    The first reading of this world is a few hundred requests and four and a
+    half minutes. Both listings say when each record last changed, so anything
+    whose date matches the last reading is taken from the cache: the second
+    reading is the two listings and nothing else.
+
+    Stopping has to write nothing at all. A part-read catalogue would be
+    missing most of the articles and would call almost every picture unused,
+    which is worse than the reading nobody took.
+    """
+    print("\nreading the library again")
+    import wa_images
+
+    class Row:
+        def __init__(self, slug, wa_id, template="person"):
+            self.slug, self.wa_id, self.template = slug, wa_id, template
+            self.title = slug.title()
+
+    people = [Row("norland", "wa-1"), Row("eastmarch", "wa-2")]
+    counted = {"image": 0, "article": 0, "folder": 0}
+
+    def source(image_stamp="mon", article_stamp="mon"):
+        def image(image_id):
+            counted["image"] += 1
+            return {"size": 100, "filename": "a.png", "pageUrl": "p"}
+
+        def article(wa_id):
+            counted["article"] += 1
+            return {"cover": {"id": 7}, "content": "words"}
+
+        def folder(folder_id):
+            counted["folder"] += 1
+            return {"title": "Portraits"}
+
+        return {
+            "images": lambda: [{"id": 7, "title": "a.png", "url": "u",
+                                "state": "public", "folderId": "f1",
+                                "updateDate": {"date": image_stamp}}],
+            "articles": lambda: [{"id": "wa-1", "updateDate": {"date": article_stamp}},
+                                 {"id": "wa-2", "updateDate": {"date": article_stamp}}],
+            "image": image, "article": article, "folder": folder,
+        }
+
+    was = wa_images.CATALOGUE
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        wa_images.CATALOGUE = scratch / "catalogue.json"
+
+        first = wa_images.read_everything(people, source())
+        check("the first reading fetches everything",
+              counted == {"image": 1, "article": 2, "folder": 1}, str(counted))
+        check("and records what it fetched",
+              first["fetched"] == {"images": 1, "articles": 2}, str(first["fetched"]))
+
+        counted.update(image=0, article=0, folder=0)
+        again = wa_images.read_everything(people, source())
+        check("a second reading with nothing changed fetches nothing",
+              counted == {"image": 0, "article": 0, "folder": 0}, str(counted))
+        check("and says so", again["fetched"] == {"images": 0, "articles": 0},
+              str(again["fetched"]))
+        check("while still answering the same",
+              wa_images.survey(again)["counts"] == wa_images.survey(first)["counts"])
+
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source(image_stamp="tue"))
+        check("a picture that changed is read again, and nothing else",
+              counted == {"image": 1, "article": 0, "folder": 0}, str(counted))
+
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source(image_stamp="tue",
+                                                 article_stamp="tue"))
+        check("an article that changed is read again, and nothing else",
+              counted == {"image": 0, "article": 2, "folder": 0}, str(counted))
+
+        # Stopping.
+        held = wa_images.CATALOGUE.read_bytes()
+        counted.update(image=0, article=0, folder=0)
+        try:
+            wa_images.read_everything(people, source(image_stamp="wed"),
+                                      should_stop=lambda: True)
+            check("a reading asked to stop raises", False, "it ran to the end")
+        except wa_images.Stopped:
+            check("a reading asked to stop raises", True)
+        check("and writes nothing, so the last good reading stands",
+              wa_images.CATALOGUE.read_bytes() == held)
+
+        # The shape an older cache had, which nothing can be skipped against.
+        wa_images.CATALOGUE.write_text(
+            '{"read": "old", "images": {}, "usage": {}, "articles": []}',
+            encoding="utf-8")
+        counted.update(image=0, article=0, folder=0)
+        wa_images.read_everything(people, source())
+        check("a cache in the older shape is read again rather than half-trusted",
+              counted["article"] == 2, str(counted))
+        check("and surveying one does not fall over",
+              wa_images.survey({"read": "old", "images": {}, "articles": []})
+              ["counts"]["images"] == 0)
+    finally:
+        wa_images.CATALOGUE = was
+        shutil.rmtree(scratch, ignore_errors=True)

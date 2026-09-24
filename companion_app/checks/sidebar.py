@@ -1,0 +1,395 @@
+"""The sidebar: label and value pairs, and the panel composed from them.
+
+This is where a template's short fields are filled, so it is where a row can
+reach the wrong field or a drop-down can carry a value the editor would never
+offer. A panel written by hand is never composed over, which is the check that
+keeps somebody's own markup safe.
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_templates  # noqa: E402
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def sidebar_kinds_hold() -> None:
+    """The classification a push relies on, checked against the live cache.
+
+    Sending a string to a field that carries a linked object would replace a
+    working link with text. The cache says which keys carry which, so the
+    registry's view of them is checkable rather than assumed.
+    """
+    print("\nsidebar field kinds")
+    import json
+
+    cache = HERE / "schemas" / "articles"
+    as_object, as_string = set(), set()
+    for path in cache.glob("*.json"):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        template = article.get("templateType") or ""
+        for field in (wa_templates.fields(template, "sidebar")
+                      + wa_templates.fields(template, "header")):
+            value = article.get(field.key)
+            if isinstance(value, dict):
+                as_object.add((template, field.key))
+            elif isinstance(value, str) and value.strip():
+                as_string.add((template, field.key))
+
+    sent_as_text = {
+        (template, key)
+        for template in wa_templates.registry()
+        for source in (wa_templates.publishable_sidebar,
+                       wa_templates.publishable_header)
+        for key in source(template).values()
+    }
+    would_flatten = sorted(f"{t}.{k}" for t, k in sent_as_text & as_object)
+    check("no field sent as text carries a link on the site", not would_flatten,
+          ", ".join(would_flatten[:5]))
+
+    linked = {
+        (template, f.key)
+        for template in wa_templates.registry()
+        for f in wa_templates.fields(template, "sidebar") if f.kind in ("link", "multi")
+    }
+    would_object = sorted(f"{t}.{k}" for t, k in linked & as_string)
+    check("no field sent as a link holds plain text on the site", not would_object,
+          ", ".join(would_object[:5]))
+
+
+def sidebar_choices_offered() -> None:
+    """What the row editor offers for a label, and whether it is the whole list."""
+    print("\nsidebar row choices")
+    import wa_sidebar
+
+    rows = {r["label"]: r for r in wa_sidebar.field_choices("organization")}
+    check("a template offers its sidebar labels", len(rows) > 20, f"{len(rows)}")
+
+    government = rows.get("Government System")
+    check("a drop-down field offers its own options",
+          government and government["closed"] and len(government["options"]) > 20,
+          str(government and len(government["options"])))
+
+    capital = rows.get("Capital")
+    check("a link field offers the articles it could name",
+          capital and capital["options"] and not capital["closed"],
+          str(capital and len(capital["options"])))
+
+    # A closed list is every value the field can hold, so the editor makes it a
+    # select. An open one is a suggestion and has to stay typable, or an article
+    # written since the last fetch could not be named at all.
+    open_lists = [r["label"] for r in rows.values()
+                  if r["kind"] in ("link", "multi") and r["closed"]
+                  and not r["key"].endswith("type")]
+    check("only a type field closes a link list", not open_lists,
+          ", ".join(open_lists[:4]))
+
+    panels = [r["label"] for r in rows.values()
+              if r["key"].startswith(("sidepanel", "sidebar")) and not r["composed"]]
+    check("the open-ended blocks are not offered as rows", not panels,
+          ", ".join(panels))
+
+    # The labels with no field of their own that are published anyway. The
+    # editor reads this flag to tell them from a label going nowhere, which is
+    # the difference between a row that is handled and a row that is not.
+    composed = {r["label"] for r in rows.values() if r["composed"]}
+    check("a composed label is offered and marked", composed == set(wa_sidebar.PANEL_LABELS),
+          ", ".join(sorted(composed)))
+    check("a composed label names the block it is written into",
+          all(r["key"] == wa_templates.panel_key("organization") and not r["options"]
+              for r in rows.values() if r["composed"]))
+    # A character's incidental rows go under the fields and inside the panel.
+    # Sidebar Bottom is below the whole panel, which is somewhere else.
+    check("a character's composed rows go to Sidebar Panel Bottom",
+          wa_templates.panel_key("person") == "sidepanelcontent"
+          and all(r["key"] == "sidepanelcontent"
+                  for r in wa_sidebar.field_choices("person") if r["composed"]))
+    check("every template knows all four open blocks",
+          all(len(wa_templates.open_blocks(t)) == 4 for t in wa_templates.registry()))
+    check("a composed label is not one the template has a field for",
+          "Population" not in {r["label"] for r in wa_sidebar.field_choices("settlement")
+                               if r["composed"]})
+
+    # Nothing is composed where there is no panel to compose it into.
+    homeless = [t for t in wa_templates.registry()
+                if wa_sidebar.composed_labels(t) and not wa_templates.panel_field(t)]
+    check("a template with no panel composes nothing", not homeless,
+          ", ".join(homeless[:4]))
+
+    # A composed label belongs to a kind of article, and which kind is read from
+    # what the corpus already carries. A Person is not offered Population; it is
+    # offered Personality Type, because a Person article has one.
+    person = {r["label"]: r for r in wa_sidebar.field_choices("person")}
+    nations_only = [r["label"] for r in person.values()
+                    if r["composed"] and r["offered"]
+                    and r["label"] in ("Population", "Symbol", "Religious makeup",
+                                       "Local currency")]
+    check("a person is not offered a nation's rows", not nations_only,
+          ", ".join(nations_only))
+    check("but a row already using one is still recognised",
+          person["Population"]["composed"] and not person["Population"]["offered"])
+    check("a person is offered the rows a person carries",
+          person["Personality Type"]["offered"] and person["Favorite Color(s)"]["offered"])
+    check("an organization is offered the rows its articles carry",
+          all(rows[label]["offered"] for label in
+              ("Population", "Symbol", "Religious makeup")),
+          ", ".join(label for label in ("Population", "Symbol", "Religious makeup")
+                    if not rows[label]["offered"]))
+
+    # The editor sorts rows by where the value lands on the published article,
+    # reading down: the header's naming fields, then the composed panel, then
+    # the template's own short fields in editor order.
+    ordered = sorted((r for r in wa_sidebar.field_choices("person") if r["offered"]),
+                     key=lambda r: r["order"])
+    labels = [r["label"] for r in ordered]
+    check("the naming fields lead the order", labels[0] == "Honorific / Title", labels[0])
+    check("the composed rows follow them",
+          labels[labels.index("Personality Type") - 1] == "Nickname / Alias",
+          ", ".join(labels[:9]))
+    check("then the template's own fields, in editor order",
+          labels.index("Species") < labels.index("Age")
+          and labels.index("Age") < labels.index("Height"),
+          ", ".join(labels[9:14]))
+    check("every offered label has a place in it",
+          all(isinstance(r["order"], int) for r in ordered))
+
+    # A field the editor does not show and the API has never returned. Nothing
+    # can reach it, so the drop-down must not suggest it: `pastRanks`, whose
+    # label in the reference reads "Past Rabks", is the clearest of the 68.
+    absent = [(t, f.label) for t in wa_templates.registry()
+              for f in wa_templates.fields(t)
+              if not f.offered
+              and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
+    check("a field neither the editor nor the API has is not offered", not absent,
+          ", ".join(f"{t}.{label}" for t, label in absent[:4]))
+    # 82 fields the editor does not show and the API never returns. They stay in
+    # the reference for the record and cannot be offered. Nothing is held back
+    # for want of a widget any more: every kind was read from the editor's DOM.
+    held = [f.note for t in wa_templates.registry()
+            for f in wa_templates.fields(t) if not f.offered]
+    check("the reference still records what it cannot offer",
+          len(held) == 82 and held.count(wa_templates.ABSENT) == 82,
+          "%d total, %d absent, %d without a kind"
+          % (len(held), held.count(wa_templates.ABSENT),
+             held.count(wa_templates.UNKNOWN_KIND)))
+
+    # Every drop-down the world can reach, with its whole option list.
+    import json
+    lists = json.loads((HERE / "schemas" / "_choices.json").read_text(encoding="utf-8"))
+    partial = [k for k, v in lists.items() if not v.get("complete")]
+    check("every drop-down list is captured in full", not partial,
+          ", ".join(partial))
+
+    # A label that can hold nothing a row could give it: an image, or the far
+    # side of a relationship. sidebar_plan reports one as naming nothing, so
+    # offering it would contradict what a push then says.
+    unfillable = [(t, f.label) for t in wa_templates.registry()
+                  for f in wa_templates.fields(t, "sidebar")
+                  if f.kind == "other"
+                  and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
+    check("a label nothing can fill is not offered at all", not unfillable,
+          ", ".join(f"{t}.{label}" for t, label in unfillable[:4]))
+
+    # Every label an existing row uses should either be offered or be one the
+    # panel composes; anything else is a label nothing will ever do anything
+    # with, which is what the to-do page reports.
+    settlement = {r["label"] for r in wa_sidebar.field_choices("settlement")
+                  if not r["composed"]}
+    check("a template's own labels differ from another's",
+          settlement != set(rows), "organization and settlement offer the same")
+
+
+def panel_and_plan_hold() -> None:
+    """What the planner puts in each bucket, and what it composes."""
+    print("\nsidebar planning")
+    import wa_sidebar
+
+    for slug, template in (("eastmarch", "organization"), ("rivermouth", "settlement")):
+        path = entities.find(slug)
+        plan = wa_sidebar.sidebar_plan(path, template)
+        check(f"{slug}: a row lands in exactly one bucket",
+              not (set(plan["text"]) & {r["key"] for r in plan["links"]}))
+        rows = {label for label, _ in wa_sidebar.sidebar_rows(path)}
+        composed = set(plan["panel"]["rows"]) if plan["panel"] else set()
+        placed = composed | set(plan["unknown"])
+        placed |= {r["label"] for r in plan["links"]}
+        # Everything else went to `text` under a key rather than a label.
+        check(f"{slug}: no row is silently dropped",
+              len(rows) == len(placed) + len(plan["text"]),
+              f"{len(rows)} rows against {len(placed) + len(plan['text'])} placed")
+
+    # A row whose label names a real field is never diverted into the panel.
+    text, used = wa_sidebar.compose_panel(
+        [("Symbol", "A tree"), ("Population", "Nine"), ("Currency", "Ducat")],
+        "organization")
+    check("a row with a home is left out of the panel",
+          "Currency" not in used and set(used) == {"Symbol", "Population"}, str(used))
+    check("the panel is written in the shape the site already uses",
+          text.startswith("[b]Symbol:[/b] A tree"), text[:40])
+
+    # Settlement has a Population field of its own, so that row publishes.
+    _, settlement_used = wa_sidebar.compose_panel(
+        [("Population", "Over a million"), ("Local currency", "Sovren")], "settlement")
+    check("a row the template can hold is not composed",
+          settlement_used == ["Local currency"], str(settlement_used))
+
+
+def open_blocks_are_editable() -> None:
+    """The sidebar's free-text blocks, which were invisible to the editor."""
+    print("\nopen-ended sidebar blocks")
+    import json
+
+    missing = [t for t in wa_templates.registry()
+               if wa_templates.panel_field(t)
+               and "Sidebar Panel Top" not in wa_templates.publishable(t)]
+    check("a template's blocks are publishable", not missing, ", ".join(missing[:4]))
+
+    # The registry is the capture; the site is the truth. A block an article
+    # actually carries but the registry does not list cannot be edited at all,
+    # which is how Species articles hid an image apiece.
+    gaps = set()
+    for path in (HERE / "schemas" / "articles").glob("*.json"):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        template = (article.get("templateType") or "").lower()
+        if template not in wa_templates.registry():
+            continue
+        known = {f.key for f in wa_templates.fields(template)}
+        for key in wa_templates.OPEN_BLOCK_KEYS:
+            value = article.get(key)
+            if isinstance(value, str) and value.strip() and key not in known:
+                gaps.add(f"{template}.{key}")
+    check("no article carries a block the registry does not list", not gaps,
+          ", ".join(sorted(gaps)))
+
+    # Writing one for the first time has to reach the file. The inserter used
+    # to order by body and footer alone and silently left a block unwritten.
+    slug = "eastmarch"
+    path = entities.find(slug)
+    copy = path.parent / "wa-article.bbcode"
+    # A field save carries the derived copy along, so the probe has to put both
+    # files back, not just the one it named.
+    before, derived = path.read_bytes(), copy.read_bytes()
+    try:
+        entities.rewrite(slug, {"Sidebar Top": "Selftest probe."})
+        got = next(f["value"] for f in entities.detail(slug)["fields"]
+                   if f["label"] == "Sidebar Top")
+        check("a block written for the first time lands", got == "Selftest probe.",
+              repr(got))
+        check("and it reaches the publishing copy",
+              b"Selftest probe." in copy.read_bytes())
+    finally:
+        path.write_bytes(before)
+        entities.rebuild(path.parent)
+    check("and the files are left as they were",
+          path.read_bytes() == before and copy.read_bytes() == derived)
+
+
+def a_new_property_wires_itself() -> None:
+    """Declare one at runtime; every path that deals in changes has to find it.
+
+    An article property is not a template field, so nothing about a template
+    carries it. Twice it was added to its own endpoint and left out of the
+    places anybody looks — the check, the push, the count on the bulk page, the
+    manifest hash — and both times a change to it read as nothing to publish.
+    They all read one table now, and this adds a third entry to that table to
+    prove none of them holds a list of its own.
+    """
+    print("\na property added in one place")
+    import wa_manifest
+    import wa_properties
+    from api import entities as ents
+    from api import publish
+
+    invented = wa_properties.Property(front="wa_selftest", key="selftest",
+                                      label="a made-up property", kind="text")
+    path = ents.find("rivermouth")
+    before = path.read_bytes()
+    was = wa_properties.PROPERTIES
+    try:
+        wa_properties.PROPERTIES = was + (invented,)
+
+        check("it is offered in frontmatter without being listed there",
+              "wa_selftest" in wa_properties.front_keys()
+              and set(wa_properties.front_keys()) <= set(ents.FRONTMATTER_KEYS + ("wa_selftest",)))
+
+        # The hash decides whether Publish All considers the entity at all.
+        quiet = wa_manifest.describe(path)["hash"]
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("\nwa_template:", "\nwa_selftest: probe\nwa_template:", 1),
+                        encoding="utf-8", newline="\n")
+        moved = wa_manifest.describe(path)["hash"]
+        check("a change to it moves the manifest hash", quiet != moved)
+
+        # The check reports it, and the push sends what the check reported.
+        # The live article stands in for itself: what the file holds for every
+        # other property, so this one is the only difference left.
+        live = {prop.key: (ents._frontmatter(path.read_text(encoding="utf-8"))
+                           .get(prop.front) or "")
+                for prop in wa_properties.PROPERTIES if prop.kind == "text"}
+        live["selftest"] = "something else"
+        plan = [item for item in publish._metadata_plan(path, live)
+                if item["key"] != "category"]
+        check("the check reports it against the live article",
+              [item["key"] for item in plan] == ["selftest"], str(plan))
+
+        sending = publish._payload({"changed": [], "sidebarLinks": [],
+                                    "sidebarPanel": None, "metadata": plan})
+        check("the push carries it", sending == {"selftest": "probe"}, str(sending))
+        check("and the bulk page counts it",
+              publish._pending({"tracked": True, "conflict": None, "changed": [],
+                                "sidebarLinks": [], "sidebarPanel": None,
+                                "metadata": plan}) == 1)
+    finally:
+        wa_properties.PROPERTIES = was
+        path.write_bytes(before)
+    check("the corpus is as it was found", path.read_bytes() == before)
+
+
+def a_refused_property_speaks_up() -> None:
+    """A property World Anvil cannot take is named, never quietly dropped."""
+    print("\na property that cannot be sent")
+    from api import entities as ents
+    from api import publish
+
+    path = ents.find("rivermouth")
+    before = path.read_bytes()
+    try:
+        ents.set_frontmatter("rivermouth", {"wa_category": "No Such Category Here"})
+        # The site agrees about everything else, so the category is the only
+        # thing left for the plan to have an opinion about.
+        front = ents._frontmatter(path.read_text(encoding="utf-8"))
+        live = {"icon": front.get("wa_icon") or "", "category": None}
+        plan = publish._metadata_plan(path, live)
+        refused = [item for item in plan if item.get("problem")]
+        check("a category the world does not have is reported",
+              len(refused) == 1 and "no category" in refused[0]["problem"],
+              str(plan))
+        check("and it is not in what a push would send",
+              "category" not in publish._payload({
+                  "changed": [], "sidebarLinks": [], "sidebarPanel": None,
+                  "metadata": plan}),
+              str(plan))
+        check("so the count does not promise to send it",
+              publish._pending({"tracked": True, "conflict": None, "changed": [],
+                                "sidebarLinks": [], "sidebarPanel": None,
+                                "metadata": plan}) == 0)
+    finally:
+        path.write_bytes(before)
+    check("the file is as it was found", path.read_bytes() == before)
