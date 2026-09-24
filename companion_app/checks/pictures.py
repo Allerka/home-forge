@@ -58,7 +58,7 @@ def the_icon_sets_are_vendored() -> None:
     # Font Awesome writes aliases as one rule with several selectors, and 604
     # names went missing — including building-columns, which is the name World
     # Anvil itself assigns, so an article's own icon looked like no icon.
-    import wa_icons
+    from wa import icons as wa_icons
     built = {i["name"] for i in wa_icons.build()}
     listed = {i["name"] for i in json.loads(
         (icons / "icons.json").read_text(encoding="utf-8"))}
@@ -146,7 +146,7 @@ def article_images_resolve() -> None:
     """The pictures an article carries, without asking World Anvil for them."""
     print("\narticle images")
     import json
-    import wa_images
+    from wa import images as wa_images
     from api import entities
 
     elias = entities.summarise(entities.find("elias-i"))
@@ -203,7 +203,7 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     the monsters' illustrations sitting in the text.
     """
     print("\nthe picture library")
-    import wa_images
+    from wa import images as wa_images
 
     made = {
         "read": "2026-09-22 09:01:17",
@@ -336,7 +336,7 @@ def the_library_reading_skips_what_has_not_moved() -> None:
     which is worse than the reading nobody took.
     """
     print("\nreading the library again")
-    import wa_images
+    from wa import images as wa_images
 
     class Row:
         def __init__(self, slug, wa_id, template="person"):

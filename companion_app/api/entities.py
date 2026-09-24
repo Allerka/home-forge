@@ -19,9 +19,9 @@ for path in (str(APP), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 import wa_bbcode as W  # noqa: E402
-import wa_manifest  # noqa: E402
-import wa_properties  # noqa: E402
-import wa_templates  # noqa: E402
+from wa import manifest as wa_manifest  # noqa: E402
+from wa import properties as wa_properties  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 
 # Fed to the sidebar rather than a template field, so it is edited as key/value
 # pairs instead of a prose box.
@@ -229,7 +229,7 @@ def _block_hint(spec, value: str, template: str, path: pathlib.Path) -> str:
     field are composed into it while it is empty. Saying which rows, by name,
     beats describing the mechanism.
     """
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     if spec.key != wa_templates.panel_key(template):
         where = ("above" if spec.key in ("sidebarcontent", "sidepanelcontenttop")
@@ -392,7 +392,7 @@ def _wrote(path: pathlib.Path) -> None:
     an article changed nothing about what the sidebar offered until the backend
     was restarted, or until a push happened to clear it.
     """
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     wa_sidebar.forget_corpus()
 
 

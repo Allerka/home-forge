@@ -41,7 +41,7 @@ for path in (str(HERE), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 import wa_bbcode as W  # noqa: E402
-from wa_env import credentials  # noqa: E402
+from wa.env import credentials  # noqa: E402
 
 SOURCE = HERE / "state" / "chronology.json"
 OVERLAY = HERE / "state" / "chronology-overlay.json"

@@ -32,8 +32,8 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import api_contract  # noqa: E402
-import wa_env  # noqa: E402
+from checks import api_contract  # noqa: E402
+from wa import env as wa_env  # noqa: E402
 from api import entities  # noqa: E402
 from checks.aftermath import corpus_state  # noqa: E402
 from checks.report import FAILURES, check, put_back  # noqa: E402

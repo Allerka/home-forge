@@ -21,11 +21,11 @@ import pathlib
 import re
 import unicodedata
 
-import wa_templates
+from wa import templates as wa_templates
 
-REPO = pathlib.Path(__file__).resolve().parent.parent
+REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-CACHE = pathlib.Path(__file__).resolve().parent / "schemas" / "articles"
+CACHE = pathlib.Path(__file__).resolve().parent.parent / "schemas" / "articles"
 
 # Where each template's articles land. Settled with the author: one folder per
 # entity type, matching the rule that top-level folders are entity-type.

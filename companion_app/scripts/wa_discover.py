@@ -33,7 +33,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from wa_env import credentials  # noqa: E402
+from wa.env import credentials  # noqa: E402
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
 # Beside the app rather than beside the working directory: these used to be

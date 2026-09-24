@@ -20,16 +20,16 @@ import time
 
 import requests
 
-from wa_env import credentials
+from wa.env import credentials
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
 
@@ -100,7 +100,7 @@ def main() -> None:
         sys.exit(f"no canon.md for entity {args.entity!r}")
     canon = canon_path.read_text(encoding="utf-8")
     if frontmatter_value(canon, "wa_id"):
-        sys.exit(f"{args.entity} already has a wa_id; use wa_push.py to update it")
+        sys.exit(f"{args.entity} already has a wa_id; use wa/push.py to update it")
 
     payload = build_payload(canon_path, args.world)
     if args.title:

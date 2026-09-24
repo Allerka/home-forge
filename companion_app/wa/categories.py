@@ -21,7 +21,7 @@ import pathlib
 import sys
 import time
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 CATEGORIES = HERE / "schemas" / "_timelines.json"
@@ -41,7 +41,7 @@ UNSORTED = "Staging Area"
 
 def _wire() -> tuple[dict, dict, str]:
     """-> (read headers, write headers, base url)."""
-    from wa_env import credentials
+    from wa.env import credentials
 
     key, token = credentials()
     headers = {"x-application-key": key, "x-auth-token": token,

@@ -18,9 +18,9 @@ import json
 import pathlib
 import re
 
-import wa_templates
+from wa import templates as wa_templates
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 ARTICLES = HERE / "schemas" / "articles"
 IMAGES = HERE / "schemas" / "_images.json"
 

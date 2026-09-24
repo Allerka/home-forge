@@ -29,14 +29,14 @@ import pathlib
 import re
 import sys
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
-from wa_mentions import LABEL_TO_KEY, MENTION  # noqa: E402
+from wa.mentions import LABEL_TO_KEY, MENTION  # noqa: E402
 
 # MENTION keeps its kind group lower-case; templateType can be camelCase.
 MENTION_FULL = re.compile(r"@\[([^\]]*)\]\(([A-Za-z]+):([0-9a-f-]{36})\)")

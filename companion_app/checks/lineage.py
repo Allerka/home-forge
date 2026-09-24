@@ -119,7 +119,7 @@ def the_lineage_is_derived_from_one_reading() -> None:
     figures, and this suite has no credentials to read the real ones with.
     """
     print("\nthe lineage, worked out from the parents")
-    import wa_lineage
+    from wa import lineage as wa_lineage
 
     made = {
         "read": "2026-09-21 21:42:55",

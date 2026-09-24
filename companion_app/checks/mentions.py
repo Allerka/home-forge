@@ -12,7 +12,7 @@ for path in (str(HERE), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 import wa_bbcode as W  # noqa: E402
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check  # noqa: E402
@@ -51,8 +51,8 @@ def autolink_rules_hold() -> None:
 def mention_handling_holds() -> None:
     """Generating, folding and stripping cross-links, which rewrite canon."""
     print("\nmentions")
-    import wa_autolink
-    import wa_mentions
+    from wa import autolink as wa_autolink
+    from wa import mentions as wa_mentions
 
     index, counts = wa_autolink.build_index()
     check("the index knows the corpus", len(index) > 50, f"{len(index)} titles")

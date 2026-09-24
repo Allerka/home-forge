@@ -17,7 +17,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check  # noqa: E402
@@ -41,7 +41,7 @@ def the_http_surface_answers() -> None:
     import time as clock
     check("a backend running the current code says so",
           main.health()["stale"] is False)
-    probe = HERE / "wa_properties.py"
+    probe = HERE / "wa" / "properties.py"
     before = probe.read_bytes()
     try:
         probe.write_bytes(before + b"\n# selftest\n")
@@ -129,7 +129,7 @@ def the_http_surface_answers() -> None:
     # panel each used to fetch the same article for themselves, and the images
     # column a third — two requests per open, four in development, where
     # effects run twice.
-    import wa_push
+    from wa import push as wa_push
     asked = {"n": 0}
     was_fetch = wa_push.fetch
     try:
@@ -252,7 +252,7 @@ def a_failed_call_is_said_in_words() -> None:
 
     # The loop over the corpus stops at the first sign of it rather than
     # waiting out a timeout for every article in the world.
-    import wa_push
+    from wa import push as wa_push
     was = wa_push.BASE
     try:
         wa_push.BASE = "https://not-a-real-host.invalid/api"

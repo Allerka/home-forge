@@ -26,7 +26,7 @@ import json
 import pathlib
 import re
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 ICONS = HERE / "web" / "public" / "icons"
 OUT = ICONS / "icons.json"
 
