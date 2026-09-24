@@ -22,7 +22,7 @@ import pathlib
 import time
 from typing import Callable
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 CACHE = HERE / "schemas" / "_lineage.json"
 THROTTLE = 0.35
 

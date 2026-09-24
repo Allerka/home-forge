@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import pathlib
 
-ENV_PATH = pathlib.Path(__file__).resolve().parent / ".env"
+ENV_PATH = pathlib.Path(__file__).resolve().parent.parent / ".env"
 REQUIRED = ("WA_APP_KEY", "WA_AUTH_TOKEN")
 
 

@@ -21,7 +21,7 @@ for path in (str(APP), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_properties  # noqa: E402
+from wa import properties as wa_properties  # noqa: E402
 from api import entities  # noqa: E402
 
 WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
@@ -46,7 +46,7 @@ def _push_module():
     missing credential becomes an error on the publish path alone.
     """
     try:
-        import wa_push
+        from wa import push as wa_push
     except SystemExit as exc:
         raise PublishError(str(exc) or "World Anvil credentials are not set") from exc
     return wa_push
@@ -176,7 +176,7 @@ def pull_lineage() -> dict:
     end, and the co-parents who share a child, which is the spouse line for
     every couple in the lineage that had one.
     """
-    import wa_lineage
+    from wa import lineage as wa_lineage
 
     module = _push_module()
     people = [e for e in entities.listing()
@@ -187,7 +187,7 @@ def pull_lineage() -> dict:
 
 def lineage(slug: str | None = None) -> dict:
     """What the cached reading says, for the whole corpus or for one person."""
-    import wa_lineage
+    from wa import lineage as wa_lineage
 
     if slug is None:
         return wa_lineage.survey()
@@ -223,7 +223,7 @@ IMAGE_FIELDS: dict[str, str] = {
 
 def set_image_details(image_id: int, values: dict[str, str]) -> dict:
     """Change an image's own record. Not its file, which cannot be changed."""
-    import wa_images
+    from wa import images as wa_images
 
     unknown = sorted(set(values) - set(IMAGE_FIELDS))
     if unknown:
@@ -277,8 +277,8 @@ def image_slots(slug: str, live: dict | None = None) -> dict:
     that opening an article costs one request, and putting this back would
     undo that.
     """
-    import wa_images
-    import wa_templates
+    from wa import images as wa_images
+    from wa import templates as wa_templates
 
     path = entities.find(slug)
     entity = entities.summarise(path)
@@ -306,8 +306,8 @@ def set_article_image(slug: str, key: str, image_id: int | None) -> dict:
     documentation says the image endpoint cannot take a binary. This attaches
     one that is already on the site.
     """
-    import wa_images
-    import wa_templates
+    from wa import images as wa_images
+    from wa import templates as wa_templates
 
     path = entities.find(slug)
     entity = entities.summarise(path)
@@ -366,7 +366,7 @@ def pull_images() -> dict:
     two listings plus only the records whose date has changed, because both
     listings say when each last did.
     """
-    import wa_images
+    from wa import images as wa_images
 
     module = _push_module()
 
@@ -468,8 +468,8 @@ def _calendars() -> list[dict]:
 
 def world_status() -> dict:
     """What the world's files say against what the site holds."""
-    import wa_settings
-    import wa_world
+    from wa import settings as wa_settings
+    from wa import world as wa_world
     try:
         live = _world_live()
         calendars = _calendars()
@@ -500,7 +500,7 @@ def world_status() -> dict:
 
 def save_world(group: str, values: dict[str, str]) -> dict:
     """Write the world's prose into its file. Local only."""
-    import wa_world
+    from wa import world as wa_world
     if group not in wa_world.GROUPS:
         raise PublishError(f"no world group called {group!r}")
     try:
@@ -512,7 +512,7 @@ def save_world(group: str, values: dict[str, str]) -> dict:
 
 def pull_world() -> dict:
     """Write the world's prose into the corpus, overwriting what is there."""
-    import wa_world
+    from wa import world as wa_world
     try:
         live = _world_live()
     except Exception as exc:  # noqa: BLE001
@@ -535,7 +535,7 @@ def _world_patch(payload: dict) -> None:
 
 def push_world() -> dict:
     """Send what the world's files say, and read the world back to confirm."""
-    import wa_world
+    from wa import world as wa_world
     try:
         live = _world_live()
         result = wa_world.push(live, _world_patch, _world_live)
@@ -553,7 +553,7 @@ def save_settings(changes: dict[str, dict]) -> dict:
     somebody moved on the site in the meantime is refused instead of being
     written over. What survives that is sent and read back.
     """
-    import wa_settings
+    from wa import settings as wa_settings
     if not changes:
         raise PublishError("nothing to change")
     unknown = sorted(set(changes) - set(wa_settings.FIELDS))
@@ -580,7 +580,7 @@ def images_are_current() -> dict:
     a picture deleted on the site goes on showing here until somebody happens
     to press the button.
     """
-    import wa_images
+    from wa import images as wa_images
 
     module = _push_module()
     import requests
@@ -617,7 +617,7 @@ def images_are_current() -> dict:
 
 def image_library() -> dict:
     """What the cached reading says the library holds."""
-    import wa_images
+    from wa import images as wa_images
     return wa_images.survey()
 
 
@@ -678,7 +678,7 @@ def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
     # The cache answers for children and co-parents across the corpus, and
     # this write changed what it should say. One row, from the article that
     # was just read back.
-    import wa_lineage
+    from wa import lineage as wa_lineage
     wa_lineage.remember(
         slug, entity.title, entity.wa_id, live,
         {e.wa_id: e.slug for e in entities.listing() if e.wa_id})
@@ -744,7 +744,7 @@ def status(slug: str) -> dict:
         # Where the rows used to go. A character's moved from the panel at the
         # top to the block at the bottom, and the copy left behind would read
         # as a second set of the same rows.
-        import wa_templates
+        from wa import templates as wa_templates
         panel["clear"] = [
             key for key in wa_templates.OPEN_BLOCK_KEYS
             if key != panel["key"] and (live.get(key) or "").strip()
@@ -800,7 +800,7 @@ def status(slug: str) -> dict:
     # file.
     plan["recorded"] = False
     if not conflict and not _payload(plan):
-        import wa_manifest
+        from wa import manifest as wa_manifest
         known = wa_manifest.load().get(slug) or {}
         if known.get("hash") != wa_manifest.describe(path)["hash"]:
             record(slug)
@@ -905,7 +905,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
                 failed.append(key)
         elif module.normalise(landed or "") != module.normalise(value):
             failed.append(key)
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
 
     record(slug)
@@ -1033,7 +1033,7 @@ def pull_status(slug: str) -> dict:
         raise _failure(exc, "reading the article") from exc
 
     import wa_bbcode as W
-    import wa_templates
+    from wa import templates as wa_templates
 
     template = entities.summarise(path).template
     mine = push_module.local_fields(path)
@@ -1046,7 +1046,7 @@ def pull_status(slug: str) -> dict:
         **wa_templates.publishable_sidebar(template),
     }.items()}
 
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     sections, rows, blank, composed = [], [], [], []
     for key, label in list(body.items()) + list(short.items()):
@@ -1158,7 +1158,7 @@ def pull(slug: str, commit: bool = True) -> dict:
     failed += [item["key"] for item in plan["metadata"]
                if (front.get(item["key"]) or "").strip() != item["value"]]
 
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
     record(slug)
     pulled = sorted(item["key"] for item in coming)
@@ -1195,7 +1195,7 @@ def images(slug: str, live_article: dict | None = None) -> dict:
     Turning an id into a url is a second credentialed call, cached after the
     first time, so an article opened twice asks World Anvil once for it.
     """
-    import wa_images
+    from wa import images as wa_images
 
     path = entities.find(slug)
     entity = entities.summarise(path)
@@ -1234,7 +1234,7 @@ def images(slug: str, live_article: dict | None = None) -> dict:
 
 def record(slug: str) -> None:
     """Fold this entity's current state into the manifest."""
-    import wa_manifest
+    from wa import manifest as wa_manifest
     rows = wa_manifest.load()
     path = entities.find(slug)
     described = wa_manifest.describe(path)
@@ -1252,7 +1252,7 @@ def create(slug: str, title: str | None = None) -> dict:
     deliberate act by its author rather than a side effect of pressing a button
     in a tool.
     """
-    import wa_create
+    from wa import create as wa_create
     path = entities.find(slug)
     text = path.read_text(encoding="utf-8")
     if wa_create.frontmatter_value(text, "wa_id"):
@@ -1301,7 +1301,7 @@ def create(slug: str, title: str | None = None) -> dict:
     # manifest had no row for it.
     module = _push_module()
     _cache(module, article_id)
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
     record(slug)
     return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}
@@ -1337,7 +1337,7 @@ def _category_settles(cat_id: str, title: str, tries: int = 6) -> bool:
     write is confirmed by reading it, the way a pushed field is.
     """
     import requests
-    import wa_categories
+    from wa import categories as wa_categories
 
     headers, _, base = wa_categories._wire()
     for attempt in range(tries):
@@ -1420,7 +1420,7 @@ def create_category(title: str, parent: str = "") -> dict:
     a live world should be the author's doing rather than a side effect.
     """
     import requests
-    import wa_categories
+    from wa import categories as wa_categories
 
     title = title.strip()
     if not title:
@@ -1472,7 +1472,7 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
     somewhere that no longer exists, and the next push has nowhere to send them.
     """
     import requests
-    import wa_categories
+    from wa import categories as wa_categories
 
     plan = category_plan(path, title, parent)
     if not plan["moves"]:

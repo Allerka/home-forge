@@ -35,7 +35,7 @@ def the_world_prose_is_in_the_corpus() -> None:
     Fabricated values here. The suite has no credentials and must not need any.
     """
     print("\nthe world's own prose")
-    import wa_world
+    from wa import world as wa_world
 
     CRLF = "\r\n"                 # how World Anvil writes a line break
 
@@ -120,7 +120,7 @@ def the_world_settings_refuse_to_overwrite() -> None:
     Fabricated values here. The suite has no credentials and must not need any.
     """
     print("\nthe world's own settings")
-    import wa_settings
+    from wa import settings as wa_settings
 
     live = {"timePos": "Common Era", "timePosAbbr": "CE",
             "timeCurrentYear": "1016", "timeCurrentMonth": None,
@@ -294,7 +294,7 @@ def the_world_settings_refuse_to_overwrite() -> None:
 
     # These names are merged with the world's file status on the way out, so
     # they must not be the names that status already uses for other things.
-    import wa_world  # noqa: F401
+    from wa import world as wa_world  # noqa: F401
     check("the settings' answer does not collide with the prose's",
           not ({"held", "sent", "notKept", "unchanged"}
                & {"changed", "refused", "written", "pushed", "failed"}))

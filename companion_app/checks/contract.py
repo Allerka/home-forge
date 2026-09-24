@@ -17,7 +17,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check  # noqa: E402
@@ -32,7 +32,7 @@ def the_contract_reader_holds() -> None:
     response broken one way at a time.
     """
     print("\nthe contract reader")
-    import api_contract
+    from . import api_contract
 
     source = """
 export type Row = {
@@ -141,7 +141,7 @@ def the_local_writes_answer_as_declared() -> None:
     behind a flag, because their cleanup is somebody's afternoon.
     """
     print("\nthe shapes the editor's local writes answer in")
-    import api_contract
+    from . import api_contract
     from api import main
 
     types, bindings = api_contract.read(HERE / "web" / "src" / "api.ts")
@@ -235,7 +235,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
     the editor ignores what it does not read.
     """
     print("\nthe shapes the editor expects")
-    import api_contract
+    from . import api_contract
     from api import main
 
     source = HERE / "web" / "src" / "api.ts"

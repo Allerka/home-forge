@@ -20,7 +20,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check  # noqa: E402
@@ -28,7 +28,7 @@ from .report import check  # noqa: E402
 
 def manifest_round_trips() -> None:
     print("\nmanifest")
-    import wa_manifest
+    from wa import manifest as wa_manifest
 
     rows = wa_manifest.load()
     check("the manifest loads", isinstance(rows, dict) and rows, f"{len(rows)} entries")
@@ -66,8 +66,8 @@ def the_hash_covers_what_a_push_sends() -> None:
     it never ran.
     """
     print("\nthe manifest hash")
-    import wa_manifest
-    import wa_sidebar
+    from wa import manifest as wa_manifest
+    from wa import sidebar as wa_sidebar
 
     path = entities.find("ali-belcourt")
     before = path.read_bytes()
@@ -117,7 +117,7 @@ def the_hash_covers_what_a_push_sends() -> None:
 def bootstrap_guards_hold() -> None:
     """The rules that stop the seeder writing a second copy of an article."""
     print("\nbootstrap")
-    import wa_bootstrap as B
+    from wa import bootstrap as B
 
     check("a title becomes a folder name",
           B.slugify("Shen'Da-o’s Temple!") == "shenda-os-temple",
@@ -162,8 +162,8 @@ def bootstrap_guards_hold() -> None:
 def what_a_push_would_send() -> None:
     """The payload assembled locally, without asking World Anvil anything."""
     print("\npush payloads")
-    import wa_sidebar
-    import wa_push
+    from wa import sidebar as wa_sidebar
+    from wa import push as wa_push
 
     fields = wa_push.local_fields(entities.find("eastmarch"))
     check("a push carries the body fields", "history" in fields and "culture" in fields,
@@ -411,7 +411,7 @@ def reading_back_holds() -> None:
     """Taking World Anvil's copy into the files, without asking it for one."""
     print("\npulling from World Anvil")
     from api import main, publish
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     paths = {(route.path, verb) for route in main.app.routes
              for verb in getattr(route, "methods", ())}
@@ -485,7 +485,7 @@ def the_two_directions_agree() -> None:
     template and the file, and it is that pairing which has to hold.
     """
     print("\nthe two directions agree")
-    import wa_push
+    from wa import push as wa_push
 
     crooked, unwritable = [], []
     for template in sorted(wa_templates.registry()):

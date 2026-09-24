@@ -26,10 +26,10 @@ import time
 
 import requests
 
-from wa_env import credentials
-import wa_templates
+from wa.env import credentials
+from wa import templates as wa_templates
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
@@ -38,7 +38,7 @@ import wa_bbcode as W  # noqa: E402
 
 # Planning a push needs no credentials, so it lives beside the resolver and
 # this module re-exports it for callers that already reach for it here.
-from wa_sidebar import (  # noqa: E402,F401
+from wa.sidebar import (  # noqa: E402,F401
     PANEL_BREAK, PANEL_LABELS, compose_panel, panel_is_composed,
     sidebar_plan, sidebar_rows, sidebar_values, _match_key,
 )
@@ -126,7 +126,7 @@ def resolve(entity: str) -> tuple[pathlib.Path, str]:
     for line in canon_path.read_text(encoding="utf-8").split("\n"):
         if line.startswith("wa_id:"):
             return canon_path, line.split(":", 1)[1].strip()
-    import wa_bootstrap as B
+    from wa import bootstrap as B
     for wa_id, path in B.ADOPTED.items():
         if path.endswith("/" + entity):
             return canon_path, wa_id

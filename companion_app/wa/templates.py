@@ -21,9 +21,9 @@ import pathlib
 import re
 from dataclasses import dataclass
 
-TEMPLATES_MD = (pathlib.Path(__file__).resolve().parent
+TEMPLATES_MD = (pathlib.Path(__file__).resolve().parent.parent
                 / "docs" / "TEMPLATES.md")
-HINTS_JSON = pathlib.Path(__file__).resolve().parent / "schemas" / "_hints.json"
+HINTS_JSON = pathlib.Path(__file__).resolve().parent.parent / "schemas" / "_hints.json"
 
 
 @functools.lru_cache(maxsize=1)

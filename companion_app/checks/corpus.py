@@ -18,7 +18,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check, put_back  # noqa: E402
@@ -59,7 +59,7 @@ def every_entity_resolves() -> None:
 def resolution_rules_hold() -> None:
     """The rules that decide what a sidebar row links to."""
     print("\nsidebar resolution")
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     def field(template, label):
         return next(f for f in wa_templates.fields(template, "sidebar")
@@ -125,8 +125,8 @@ def every_entity_not_one_of_them() -> None:
     them in a second.
     """
     print("\nevery entity, not one of them")
-    import wa_push
-    import wa_sidebar
+    from wa import push as wa_push
+    from wa import sidebar as wa_sidebar
 
     opened, no_template, stray_label, invented, unsafe_panel = 0, [], [], [], []
     for entity in entities.listing():
@@ -271,7 +271,7 @@ def saving_is_lossless() -> None:
     # was the one edit the tool threw away: the save returned as though it had
     # worked, the box refilled itself, and a push went on reporting that every
     # field matched while the site kept the text.
-    import wa_push
+    from wa import push as wa_push
     slug = "rivermouth"
     path = entities.find(slug)
     before = path.read_bytes()
@@ -307,7 +307,7 @@ def saving_is_lossless() -> None:
     # Which labels a template composes is read from the corpus and cached, and
     # the cache was only dropped by a push. Saving the first row of a kind
     # changed nothing about what the sidebar offered until a restart.
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     slug = "elias-i"
     path = entities.find(slug)
     before = path.read_bytes()
@@ -329,7 +329,7 @@ def saving_is_lossless() -> None:
     # The plan and the manifest row are both worked out once per version of a
     # file. A save has to be seen through both, or the article list would go on
     # reporting what the file held before.
-    import wa_manifest
+    from wa import manifest as wa_manifest
     path = entities.find("elias-i")
     before = path.read_bytes()
     quiet = wa_manifest.describe(path)["hash"]
@@ -481,7 +481,7 @@ def entity_lifecycle_holds() -> None:
 
 def creating_and_filing_hold() -> None:
     print("\ncreate payload and filing")
-    import wa_create
+    from wa import create as wa_create
     from api import publish
 
     path = entities.find("eastmarch")
@@ -549,7 +549,7 @@ def creating_and_filing_hold() -> None:
         except publish.PublishError:
             check(f"{why} is refused", True)
 
-    import wa_categories
+    from wa import categories as wa_categories
     tracked = next(e for e in entities.listing() if e.wa_id)
     check("an article's category reads back as a path",
           isinstance(wa_categories.live_category(tracked.wa_id), (str, type(None))))
@@ -565,7 +565,7 @@ def every_row_names_something() -> None:
     reported as the author's problem to solve.
     """
     print("\nevery row reaches a field")
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     stranded = []
     for entity in entities.listing():

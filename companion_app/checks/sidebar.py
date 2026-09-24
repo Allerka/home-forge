@@ -18,7 +18,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
 from .report import check  # noqa: E402
@@ -74,7 +74,7 @@ def sidebar_kinds_hold() -> None:
 def sidebar_choices_offered() -> None:
     """What the row editor offers for a label, and whether it is the whole list."""
     print("\nsidebar row choices")
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     rows = {r["label"]: r for r in wa_sidebar.field_choices("organization")}
     check("a template offers its sidebar labels", len(rows) > 20, f"{len(rows)}")
@@ -216,7 +216,7 @@ def sidebar_choices_offered() -> None:
 def panel_and_plan_hold() -> None:
     """What the planner puts in each bucket, and what it composes."""
     print("\nsidebar planning")
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
 
     for slug, template in (("eastmarch", "organization"), ("rivermouth", "settlement")):
         path = entities.find(slug)
@@ -312,8 +312,8 @@ def a_new_property_wires_itself() -> None:
     prove none of them holds a list of its own.
     """
     print("\na property added in one place")
-    import wa_manifest
-    import wa_properties
+    from wa import manifest as wa_manifest
+    from wa import properties as wa_properties
     from api import entities as ents
     from api import publish
 

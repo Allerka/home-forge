@@ -22,18 +22,18 @@ import pathlib
 import re
 import sys
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
-from wa_bootstrap import bb_to_md  # noqa: E402  handles [li] written inline
+from wa.bootstrap import bb_to_md  # noqa: E402  handles [li] written inline
 
 MENTION = re.compile(r"@\[([^\]]*)\]\(([a-z]+):([0-9a-f-]{36})\)")
 
-import wa_templates
+from wa import templates as wa_templates
 
 # Canon heading -> API payload key. The registry is the source; this name is kept
 # because callers use it, and Organization is the default for the five nations.
@@ -193,7 +193,7 @@ def main() -> None:
             break
     if not wa_id:
         # The five nations and Rivermouth predate wa_id in frontmatter.
-        import wa_bootstrap as B
+        from wa import bootstrap as B
         wa_id = next((k for k, v in B.ADOPTED.items() if v.endswith("/" + args.entity)), None)
     if not wa_id:
         sys.exit("no wa_id in frontmatter and no adopted mapping for %r" % args.entity)

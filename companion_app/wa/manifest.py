@@ -28,13 +28,13 @@ import json
 import pathlib
 import sys
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 MANIFEST = HERE / "state" / "manifest.json"
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
 
-import wa_push as P  # noqa: E402  reuses local_fields and resolve
+from wa import push as P  # noqa: E402  reuses local_fields and resolve
 
 
 def load() -> dict[str, dict]:
@@ -101,7 +101,7 @@ def _describe(canon: pathlib.Path) -> dict | None:
     template = next((l.split(":", 1)[1].strip() for l in text.split("\n")
                      if l.startswith("wa_template:")), "organization")
     if not wa_id:
-        import wa_bootstrap as B
+        from wa import bootstrap as B
         wa_id = next((k for k, v in B.ADOPTED.items()
                       if v.endswith("/" + canon.parent.name)), None)
     if not wa_id:
@@ -123,8 +123,8 @@ def _publishable(canon: pathlib.Path, template: str) -> dict[str, str]:
     at all: rows that compose into the sidebar panel, and rows naming another
     article, which are sent as ids.
     """
-    import wa_properties
-    import wa_sidebar
+    from wa import properties as wa_properties
+    from wa import sidebar as wa_sidebar
 
     fields = dict(P.local_fields(canon))
     # The article's own properties travel with a push, so a change to one has

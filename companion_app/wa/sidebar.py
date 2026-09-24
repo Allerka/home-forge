@@ -24,9 +24,9 @@ import pathlib
 import re
 import sys
 
-import wa_templates
+from wa import templates as wa_templates
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(HERE.parent / "tools"))
 
@@ -134,7 +134,7 @@ def forget_corpus() -> None:
     _plan_at.cache_clear()
     # The manifest hashes what a push would send, so it goes stale for exactly
     # the same reasons. Imported here: it reads this module in turn.
-    import wa_manifest
+    from wa import manifest as wa_manifest
     wa_manifest.forget()
 
 

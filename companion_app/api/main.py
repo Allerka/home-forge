@@ -25,7 +25,7 @@ for path in (str(APP), str(APP.parent / "tools")):
         sys.path.insert(0, path)
 
 from api import chronology, entities, publish, todo  # noqa: E402
-import wa_templates  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
 
@@ -724,7 +724,7 @@ def publish_create(slug: str, body: CreateRequest) -> dict:
 @app.get("/api/templates/{template}/sidebar")
 def sidebar_choices(template: str) -> dict:
     """Which labels a Vital Statistics row can take, and what each accepts."""
-    import wa_sidebar
+    from wa import sidebar as wa_sidebar
     if template.lower() not in wa_templates.registry():
         raise HTTPException(status_code=404, detail=f"no template named {template!r}")
     return {"template": template, "labels": wa_sidebar.field_choices(template)}

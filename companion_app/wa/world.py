@@ -25,7 +25,7 @@ import re
 import sys
 from typing import Callable
 
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
 for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
@@ -161,7 +161,7 @@ def survives(bbcode: str) -> bool:
     like that is rendered into the file for reading but must never be sent
     back, or a numbered list returns as loose tags with no list around them.
     """
-    import wa_push
+    from wa import push as wa_push
     if not (bbcode or "").strip():
         return True
     return wa_push.normalise(W.md_to_bb(W.bb_to_md(bbcode))) ==         wa_push.normalise(bbcode)
@@ -173,7 +173,7 @@ def plan(live: dict) -> list[dict]:
     A field the file leaves empty and the site also leaves empty is not a
     change. A field the file empties deliberately is, and says so.
     """
-    import wa_push
+    from wa import push as wa_push
 
     out = []
     for group, (_, _, pairs) in GROUPS.items():
