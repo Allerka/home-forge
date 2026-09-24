@@ -558,7 +558,7 @@ def creating_and_filing_hold() -> None:
 def every_row_names_something() -> None:
     """No Vital Statistics row in the corpus names a field that does not exist.
 
-    The labels in TEMPLATES.md were transcribed rather than read off the
+    The labels in docs/TEMPLATES.md were transcribed rather than read off the
     editor, and 52 of them were wrong: `currency` is Official Currency on the
     site, not Currency, and a settlement's `person` is Ruler / Owner, not
     Owner/Ruler. Every row carrying the old wording resolved to nothing and was

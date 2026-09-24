@@ -1,6 +1,6 @@
 """The template registry, which every other check reads through.
 
-`TEMPLATES.md` is both the reference a person reads and the file
+`docs/TEMPLATES.md` is both the reference a person reads and the file
 `wa_templates` parses, so an edit to it reaches the tooling and the
 documentation at once. These are the checks that it parsed into what it says
 it did.

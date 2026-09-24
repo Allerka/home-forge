@@ -1,6 +1,6 @@
 """The one place that says which fields a World Anvil template has.
 
-Parsed from `TEMPLATES.md`, which was captured from the article editor and has
+Parsed from `docs/TEMPLATES.md`, which was captured from the article editor and has
 been confirmed against live granularity-2 responses.
 
 `TEMPLATES.md` lists most fields in tables, but describes the wrapper fields in
@@ -21,7 +21,8 @@ import pathlib
 import re
 from dataclasses import dataclass
 
-TEMPLATES_MD = pathlib.Path(__file__).resolve().parent / "TEMPLATES.md"
+TEMPLATES_MD = (pathlib.Path(__file__).resolve().parent
+                / "docs" / "TEMPLATES.md")
 HINTS_JSON = pathlib.Path(__file__).resolve().parent / "schemas" / "_hints.json"
 
 
