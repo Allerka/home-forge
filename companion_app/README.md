@@ -75,39 +75,67 @@ Everything the editor does is also a script, and some things only exist there.
 | Script | What it does |
 |---|---|
 | `selftest.py` | Every invariant below. Local only, no network, no credentials needed. |
-| `wa_fetch.py` | Caches every article in a world at granularity 2. |
-| `wa_bootstrap.py` | Seeds local files from the cache. `--refresh` rewrites seeded files. |
-| `wa_push.py` | Pushes one entity. Dry run without `--write`. |
-| `wa_create.py` | Creates an article from a local file, as a private draft. |
-| `wa_autolink.py` | Generates mentions. `--dedupe` reports or removes repeats. |
-| `wa_mentions.py` | Folds mentions made on the site back into canon. |
-| `wa_manifest.py` | `status` shows what has changed; `update` records it. |
-| `wa_chronology.py` | Imports the chronology. Resumable by source index. |
-| `wa_categories.py` | Lists the world's categories and where each article is filed. |
-| `wa_discover.py` | Read-only schema capture. |
-| `wa_icons.py` | Builds the icon picker's list from the vendored stylesheets. |
+| `scripts/wa_fetch.py` | Caches every article in a world at granularity 2. |
+| `wa/bootstrap.py` | Seeds local files from the cache. `--refresh` rewrites seeded files. |
+| `wa/push.py` | Pushes one entity. Dry run without `--write`. |
+| `wa/create.py` | Creates an article from a local file, as a private draft. |
+| `wa/autolink.py` | Generates mentions. `--dedupe` reports or removes repeats. |
+| `wa/mentions.py` | Folds mentions made on the site back into canon. |
+| `wa/manifest.py` | `status` shows what has changed; `update` records it. |
+| `wa/categories.py` | Lists the world's categories and where each article is filed. |
+| `wa/icons.py` | Builds the icon picker's list from the vendored stylesheets. |
 
 `../tools/wa_bbcode.py` holds the converter and is shared by all of them.
+`scripts/` holds three more that nothing imports; `scripts/README.md` says
+which of those are still worth running.
+
+## Layout
+
+```
+companion_app/
+  api/        the HTTP layer, thin, holding no logic of its own
+  wa/         the World Anvil side: no web framework, imported by everything
+  checks/     the suite, one module per subject
+  scripts/    run by hand, imported by nothing
+  state/      what the tool records; nothing here is hand-edited
+  docs/       DESIGN.md and the two template references
+  schemas/    the article cache and the captured drop-down lists
+  web/        the editor
+  selftest.py selftest_live.py selftest_writes.py start.bat
+```
+
+`wa/` is bound as `from wa import images as wa_images` rather than `import
+wa.images`, because a function that imports a submodule lazily makes `wa`
+local to the whole function — and two of these modules read credentials as
+they load, so lazy importing is not optional.
 
 ## Tests
 
-Two suites, neither touching the network.
+Three Python suites and one for the editor. Only one of the four touches the
+network without being asked to.
 
 ```
 companion_app/.venv/Scripts/python.exe companion_app/selftest.py
+companion_app/.venv/Scripts/python.exe companion_app/selftest_live.py
+companion_app/.venv/Scripts/python.exe companion_app/selftest_writes.py
 npm test --prefix companion_app/web
 ```
 
-The Python one asks the corpus questions: 310 checks over every entity, every
-template and the converter. The frontend one covers the parts that only exist
-in the browser — how the article list groups and folds, what a failed call says
-to a person, which stored settings are trusted, and what each screen's address
-means. Four bugs in one day lived in exactly that gap and none of them were
-reachable from Python.
+`selftest.py` is local and needs no credentials: 464 checks over every entity,
+every template and the converter. `selftest_live.py` performs the reads that
+cannot be checked without World Anvil, and writes nothing.
+`selftest_writes.py` is the only file here that changes anything on the site,
+and it is a dry run until `--write`.
+
+The editor's own suite — 340 tests across 19 files — covers the parts that
+only exist in the browser: how the article list groups and folds, what a
+failed call says to a person, which stored settings are trusted, and what each
+screen's address means. Four bugs in one day lived in exactly that gap and none
+of them were reachable from Python.
 
 ## What selftest guarantees
 
-260 checks, none of which touch the network. Among them:
+464 checks, none of which touch the network. Among them:
 
 - Every template in the registry has its full field set.
 - Every markup case round-trips through markdown and back unchanged.
