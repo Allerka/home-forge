@@ -27,12 +27,18 @@ import time
 
 import requests
 
-from wa_env import credentials
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from wa_env import credentials  # noqa: E402
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
-# Beside the app rather than beside the working directory: this used to write
-# wherever it was run from, which is only ever right by accident.
-HERE = pathlib.Path(__file__).resolve().parent
+# Beside the app rather than beside the working directory: these used to be
+# written wherever the script was run from, which is only ever right by
+# accident.
 OUT = HERE / "schemas"
 REFERENCE = HERE / "docs" / "TEMPLATES_API.md"
 THROTTLE = 0.5

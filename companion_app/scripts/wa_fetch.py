@@ -16,10 +16,16 @@ import time
 
 import requests
 
-from wa_env import credentials
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from wa_env import credentials  # noqa: E402
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
-OUT = pathlib.Path("schemas/articles")
+OUT = HERE / "schemas" / "articles"
 THROTTLE = 0.4
 
 APP_KEY, AUTH_TOKEN = credentials()
