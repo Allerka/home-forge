@@ -231,14 +231,32 @@ resolution, sync decisions. `api/` is a thin HTTP layer over it — `entities`,
 what `selftest.py` exercises, so nothing the app does is reachable only through
 a browser.
 
-- **State:** no database. The corpus files are authoritative. `manifest.json`
-  holds one row per entity with the `wa_id`, a hash of the last pushed content,
-  and the remote `updateDate` seen at that time. `schemas/articles/` caches
-  every article at granularity 2; `_choices.json` and `_types.json` hold the
-  drop-down options and type taxonomies captured from the editor.
-- **CLI:** `wa_fetch`, `wa_discover`, `wa_bootstrap`, `wa_push`, `wa_create`,
-  `wa_chronology`, `wa_autolink`, `wa_categories`, and `tools/wa_bbcode.py` for
+- **State:** no database. The corpus files are authoritative.
+  `state/manifest.json` holds one row per entity with the `wa_id`, a hash of
+  the last pushed content, and the remote `updateDate` seen at that time.
+  `schemas/articles/` caches every article at granularity 2; `_choices.json`
+  and `_types.json` hold the drop-down options and type taxonomies captured
+  from the editor.
+- **CLI:** `scripts/wa_fetch.py`, `scripts/wa_discover.py`,
+  `scripts/wa_chronology.py`, and `wa/bootstrap.py`, `wa/push.py`,
+  `wa/create.py`, `wa/autolink.py`, `wa/categories.py`, with
+  `tools/wa_bbcode.py` for
   the derivation.
+- **Where things sit.** `api/` is the HTTP layer, `wa/` the core, `checks/`
+  the suite, `scripts/` what is run by hand and imported by nothing, `state/`
+  what the tool records, `docs/` this and the template references. Everything
+  but those and `schemas/`, `web/`, two markdown files, three suite entry
+  points and `start.bat` used to be loose at the app root — 34 files, with the
+  core indistinguishable at a glance from the tests.
+
+  **`wa/` is bound as `from wa import images as wa_images`.** `import
+  wa.images` reads better and does not work: a function that imports a
+  submodule lazily makes `wa` local to that whole function, so an earlier
+  `wa.templates.x` in it raises `UnboundLocalError`. Fifty-five functions
+  import lazily, because `wa/push.py` and `wa/create.py` read credentials as
+  they load and the editor has to keep working for somebody who has set none —
+  which is what `_push_module()` in `api/publish.py` is for. Binding the
+  submodule leaves no `wa` to shadow.
 - **Credentials** are read from the environment by the backend and never reach
   the browser, which is one of the reasons the backend exists at all.
 
@@ -511,7 +529,7 @@ content hash and the remote updateDate per entity. README.md covers running it.
 
 The five gaps this section previously listed are closed:
 
-1. One template registry, `wa_templates.py`, used by every tool.
+1. One template registry, `wa/templates.py`, used by every tool.
 2. Field maps for all thirteen templates in local use, not just Organization.
 3. Round-trip coverage: 47 entities have a derived copy and every one
    regenerates byte for byte.
@@ -781,7 +799,7 @@ this tool. Uploading stays a thing to do in the editor.
 - **The editor and the backend are held to the same shapes.** Every route is
   annotated `-> dict`, so FastAPI's own schema describes nothing and cannot be
   generated from. The agreement is instead read out of `web/src/api.ts`, which
-  is where it already lives: `api_contract.py` parses the exported types and
+  is where it already lives: `checks/api_contract.py` parses the exported types and
   the URL each `json<T>(…)` call site binds to a type, and `selftest.py` makes
   the local handlers answer in that shape across the corpus rather than for one
   article. Extra keys are not a failure, since the editor reads what it
@@ -890,7 +908,7 @@ this tool. Uploading stays a thing to do in the editor.
   a request naming nothing at all. That last one is refused rather than
   answered because answering would mean reading the article to report what the
   caller already had, and `selftest.py` must not need credentials.
-- **The lineage is read once and the rest is worked out.** `wa_lineage.py`
+- **The lineage is read once and the rest is worked out.** `wa/lineage.py`
   reads every person's parents in one throttled pass and caches them in
   `schemas/_lineage.json`, and children and co-parents are derived from that
   cache rather than fetched — World Anvil returns neither at any granularity.
@@ -1076,7 +1094,7 @@ this tool. Uploading stays a thing to do in the editor.
 - **The world's own prose is in the corpus now.** World Anvil's World Meta page
   held about fifteen hundred words — what the world is for, what it is like,
   what it came from — that were not an article and so were nowhere here: one
-  copy, on the site, with no history. `wa_world.py` pulls them into three files
+  copy, on the site, with no history. `wa/world.py` pulls them into three files
   under `meridia/_world/`, split the way World Anvil splits that page, because
   one file would be a wall:
 
@@ -1131,7 +1149,7 @@ this tool. Uploading stays a thing to do in the editor.
   reads, creates and updates — and this world has none.
 
 - **A world setting has no local copy, so the guard is a per-field one.**
-  `wa_settings.py` holds them. Everything else this app writes has a file
+  `wa/settings.py` holds them. Everything else this app writes has a file
   behind it: if a push goes wrong the corpus still says what was meant. An
   era's name exists only on the site.
 
