@@ -918,7 +918,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
             if commit and not failed else None}
 
 
-MANIFEST = "companion_app/manifest.json"
+MANIFEST = "companion_app/state/manifest.json"
 
 
 def _git(repo: pathlib.Path, *args: str) -> subprocess.CompletedProcess:

@@ -43,7 +43,8 @@ from checks.report import FAILURES, check, put_back  # noqa: E402
 THROTTLE = 0.4
 
 # What each read costs locally, and has to be handed back.
-CACHES = (HERE / "manifest.json", HERE / "schemas" / "_images.json")
+CACHES = (HERE / "state" / "manifest.json",
+          HERE / "schemas" / "_images.json")
 
 # Members a read of a live article cannot carry, and where each one comes from
 # instead. Without this the coverage report names the same seven every run and

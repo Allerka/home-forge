@@ -1,6 +1,6 @@
 """What is tracked, what has changed, and what the site last looked like.
 
-One row per entity, in manifest.json beside this module:
+One row per entity, in `state/manifest.json`:
 
     path        repository-relative path of canon.md
     wa_id       the World Anvil article id
@@ -30,7 +30,7 @@ import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
-MANIFEST = HERE / "manifest.json"
+MANIFEST = HERE / "state" / "manifest.json"
 CACHE = HERE / "schemas" / "articles"
 sys.path.insert(0, str(REPO / "tools"))
 

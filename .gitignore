@@ -41,6 +41,6 @@ companion_app/schemas/*
 !companion_app/schemas/overwritten/**
 __pycache__/
 *.pyc
-companion_app/chronology-state.json
+companion_app/state/chronology-state.json
 companion_app/web/node_modules/
 companion_app/web/dist/
