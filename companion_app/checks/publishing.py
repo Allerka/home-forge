@@ -1,0 +1,593 @@
+"""What a push sends, what it commits, and what it refuses to do.
+
+The manifest hash has to cover everything a push can send, which is more than
+the text in the file: the composed sidebar and the rows naming other articles
+go too. Both were once left out, and the effect was an entity that read as
+unchanged and was never sent.
+"""
+
+from __future__ import annotations
+
+import collections
+import pathlib
+import shutil
+import sys
+import tempfile
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_templates  # noqa: E402
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def manifest_round_trips() -> None:
+    print("\nmanifest")
+    import wa_manifest
+
+    rows = wa_manifest.load()
+    check("the manifest loads", isinstance(rows, dict) and rows, f"{len(rows)} entries")
+
+    tracked = [e for e in entities.listing() if e.wa_id]
+    missing = [e.slug for e in tracked if e.slug not in rows]
+    check("every tracked entity is recorded", not missing,
+          f"{len(missing)} missing: {', '.join(missing[:4])}")
+
+    path = entities.find(tracked[0].slug)
+    first = wa_manifest.describe(path)
+    again = wa_manifest.describe(path)
+    check("describing an entity twice gives the same hash",
+          first["hash"] == again["hash"])
+    check("the hash changes when a field does",
+          wa_manifest.content_hash({"history": "alpha"})
+          != wa_manifest.content_hash({"history": "beta"}))
+    check("the hash ignores the order keys come in",
+          wa_manifest.content_hash({"a": "one", "b": "two"})
+          == wa_manifest.content_hash({"b": "two", "a": "one"}))
+    # Whitespace around a list tag renders identically, so it must not read as
+    # a change and send a field nothing actually edited.
+    check("the hash ignores whitespace a list tag cannot hold",
+          wa_manifest.content_hash({"a": "[ul] [li]x[/li] [/ul]"})
+          == wa_manifest.content_hash({"a": "[ul][li]x[/li][/ul]"}))
+
+
+def the_hash_covers_what_a_push_sends() -> None:
+    """A change a push would send has to move the manifest hash.
+
+    It did not, for two kinds of change: a row that composes into the sidebar
+    panel, and a row naming another article. Both are worked out rather than
+    read from the file, and both were left out. The entity then read as
+    unchanged, so Publish All skipped it and the push that would have committed
+    it never ran.
+    """
+    print("\nthe manifest hash")
+    import wa_manifest
+    import wa_sidebar
+
+    path = entities.find("ali-belcourt")
+    before = path.read_bytes()
+    rows = wa_sidebar.sidebar_rows(path)
+    was = wa_manifest.describe(path)["hash"]
+
+    # An article property is not a template field and is just as publishable,
+    # so the hash has to move for it too. The icon did not, so changing one
+    # left the entity reading as unchanged and Publish All skipped it.
+    icon_path = entities.find("rivermouth")
+    icon_was = wa_manifest.describe(icon_path)["hash"]
+    icon_front = icon_path.read_bytes()
+    # Whatever the icon is, the probe differs from it, so a run that was killed
+    # before its restore cannot leave a value that makes this pass by accident.
+    held = entities.detail("rivermouth")["frontmatter"].get("wa_icon", "")
+    try:
+        entities.set_frontmatter("rivermouth", {"wa_icon": held + " ra-probe"})
+        check("changing the icon moves the hash",
+              wa_manifest.describe(icon_path)["hash"] != icon_was)
+    finally:
+        icon_path.write_bytes(icon_front)
+        entities.rebuild(icon_path.parent)
+    check("and putting it back settles it",
+          wa_manifest.describe(icon_path)["hash"] == icon_was
+          and icon_path.read_bytes() == icon_front)
+
+    try:
+        entities.rewrite_sidebar("ali-belcourt", [
+            {"label": label, "value": value} for label, value in rows
+        ] + [{"label": "Symbol", "value": "A selftest probe"}])
+        check("a row composed into the panel moves the hash",
+              wa_manifest.describe(path)["hash"] != was)
+
+        entities.rewrite_sidebar("ali-belcourt", [
+            {"label": ("Species" if label == "Ethnicity" else label), "value": value}
+            for label, value in rows
+        ])
+        check("and so does a row naming another article",
+              wa_manifest.describe(path)["hash"] != was)
+    finally:
+        path.write_bytes(before)
+    check("and the file is left as it was", path.read_bytes() == before)
+    check("the hash is back where it started",
+          wa_manifest.describe(path)["hash"] == was)
+
+
+def bootstrap_guards_hold() -> None:
+    """The rules that stop the seeder writing a second copy of an article."""
+    print("\nbootstrap")
+    import wa_bootstrap as B
+
+    check("a title becomes a folder name",
+          B.slugify("Shen'Da-o’s Temple!") == "shenda-os-temple",
+          B.slugify("Shen'Da-o’s Temple!"))
+
+    unmapped = [t for t in B.FOLDERS.values() if not (REPO / t).is_dir()]
+    check("every mapped folder exists", not unmapped, ", ".join(unmapped))
+
+    check("a species the author placed goes where they put it",
+          B.destination({"templateType": "species", "title": "Basilisk"})
+          == "starverse/dark-host")
+    check("a faith goes to religions, not organizations",
+          B.destination({"templateType": "organization", "title": "Upliftism"})
+          == "meridia/religions")
+
+    plan, skipped = B.build_plan()
+    reasons = dict(skipped)
+    claimed = [why for why in reasons.values() if why.startswith("already held by")]
+    check("articles a canon.md already claims are skipped", claimed,
+          f"{len(claimed)} skipped as already held")
+
+    # The guard that matters: nothing planned may land on an entity that exists.
+    existing = {p.parent.name for p in entities.canon_paths()}
+    collisions = [i["slug"] for i in plan if i["slug"] in existing]
+    check("nothing planned would overwrite an entity", not collisions,
+          ", ".join(collisions[:4]))
+
+    tracked = {e.wa_id for e in entities.listing() if e.wa_id}
+    duplicates = [i["title"] for i in plan if i["id"] in tracked]
+    check("nothing planned re-seeds a tracked article", not duplicates,
+          ", ".join(duplicates[:4]))
+
+    check("World Anvil's own onboarding articles are left alone",
+          any(why == "World Anvil onboarding article" for why in reasons.values()))
+
+    known = set(B.KNOWN_TAGS)
+    check("the converter's tags are all known to the seeder",
+          {"h1", "/h1", "ol", "/ol"} <= known,
+          str(sorted({"h1", "/h1", "ol", "/ol"} - known)))
+
+
+def what_a_push_would_send() -> None:
+    """The payload assembled locally, without asking World Anvil anything."""
+    print("\npush payloads")
+    import wa_sidebar
+    import wa_push
+
+    fields = wa_push.local_fields(entities.find("eastmarch"))
+    check("a push carries the body fields", "history" in fields and "culture" in fields,
+          ", ".join(sorted(fields)[:6]))
+    check("and the short sidebar values", "currency" in fields, str("currency" in fields))
+    linked = {f.key for f in wa_templates.sidebar_links("organization").values()}
+    check("and never a link field as text", not (set(fields) & linked),
+          ", ".join(sorted(set(fields) & linked)))
+
+    # A value the drop-down does not offer must not reach the payload at all.
+    text = wa_sidebar.sidebar_plan(entities.find("nightshades"), "formation")["text"]
+    severity, _, _ = wa_sidebar.choice_problem("formation", "veterancy", "Not On The List")
+    check("a refused drop-down value never reaches a payload",
+          severity == "refuse" and text.get("veterancy") == "Veteran",
+          str(text.get("veterancy")))
+
+    check("normalise collapses only what renders the same",
+          wa_push.normalise("a  b") == "a b"
+          and wa_push.normalise("[ul] [li]x[/li] [/ul]") == "[ul][li]x[/li][/ul]")
+
+    # Counting and sending are one function. They were two lists, and the count
+    # fell behind twice: an icon change, then a category change, each reported
+    # as nothing to publish by the page that publishes several at once.
+    from api import publish as publish_module
+    everything = {
+        "tracked": True, "conflict": None,
+        "changed": [{"key": "history", "local": 9, "remote": 4}],
+        "sidebarLinks": [{"key": "leader", "differs": True,
+                          "target": {"id": "abc", "title": "A Ruler"}}],
+        "sidebarPanel": {"key": "sidepanelcontenttop", "text": "[b]Symbol:[/b] x",
+                         "differs": True, "safe": True, "clear": ["sidebarcontent"]},
+        "metadata": [{"key": "icon", "label": "icon", "payload": "fa-solid fa-city"},
+                     {"key": "category", "label": "category",
+                      "payload": {"id": "def"}}],
+    }
+    sending = publish_module._payload(everything)
+    check("every kind of change reaches the payload",
+          set(sending) == {"history", "leader", "sidepanelcontenttop",
+                           "sidebarcontent", "icon", "category"},
+          ", ".join(sorted(sending)))
+    check("and the count is that payload, not a list beside it",
+          publish_module._pending(everything) == len(sending),
+          f"{publish_module._pending(everything)} counted, {len(sending)} sent")
+
+    # `all` of nothing is true, and a bulk run where every entity failed
+    # headed itself "all verified on the site" because of it.
+    was_push = publish_module.push
+    try:
+        publish_module.push = lambda slug, **kw: (_ for _ in ()).throw(
+            publish_module.PublishError("no"))
+        ruined = publish_module.push_all(["eastmarch", "southmere"])
+    finally:
+        publish_module.push = was_push
+    check("a bulk run that pushed nothing is not reported as verified",
+          ruined["verified"] is False and len(ruined["failed"]) == 2,
+          str(ruined["verified"]))
+    check("a conflict is counted as nothing to send, since a push refuses it",
+          publish_module._pending({**everything, "conflict": {"cached": "a", "live": "b"}}) == 0)
+
+    # A conflict refuses by default and goes through only when asked. Both
+    # calls are replaced, so this asks World Anvil nothing.
+    from api import publish as publish_module
+    conflicted = {"tracked": True, "wa_id": "none", "changed": [], "sidebarLinks": [],
+                  "sidebarPanel": None,
+                  "conflict": {"cached": "then", "live": "now"}}
+    was = publish_module.status, publish_module.record, publish_module._keep_a_copy
+    try:
+        publish_module.status = lambda slug: conflicted
+        publish_module.record = lambda slug: None
+        publish_module._keep_a_copy = lambda wa_id: "schemas/overwritten/probe.json"
+        try:
+            publish_module.push("eastmarch")
+            check("a conflict refuses a push", False, "it went through")
+        except publish_module.PublishError:
+            check("a conflict refuses a push", True)
+        sent = publish_module.push("eastmarch", commit=False, force=True)
+        check("forcing goes through and keeps a copy",
+              sent["forced"] and sent["keptCopy"].startswith("schemas/overwritten/"),
+              str(sent.get("keptCopy")))
+    finally:
+        publish_module.status, publish_module.record, publish_module._keep_a_copy = was
+
+    # A check that finds everything matching settles the manifest itself. An
+    # entity whose hash drifted while its text stayed the same as the site's
+    # had no way out of the changed mark: the check reported nothing to send,
+    # so no button appeared, so nothing ever recorded it. Konrad Kettering sat
+    # that way, his manifest row hashed from a file that was empty when it was
+    # written.
+    settled = {"tracked": True, "conflict": None, "changed": [],
+               "sidebarLinks": [], "sidebarPanel": None, "metadata": []}
+    check("a plan with nothing pending sends nothing",
+          publish_module._payload(settled) == {})
+
+    # A push with nothing to send still folds the file into the manifest. An
+    # edit landing on something the site already holds sends nothing, and
+    # without this the entity reads as locally changed for good: the push has
+    # no work to do, so it never clears the mark. Both calls are replaced, so
+    # this asks World Anvil nothing.
+    from api import publish
+    recorded: list[str] = []
+    was = publish.status, publish.record
+    try:
+        publish.status = lambda slug: {"tracked": True, "wa_id": "none",
+                                       "changed": [], "conflict": None,
+                                       "sidebarLinks": [], "sidebarPanel": None}
+        publish.record = recorded.append
+        sent = publish.push("eastmarch")
+    finally:
+        publish.status, publish.record = was
+    check("a push with nothing to send still records the entity",
+          recorded == ["eastmarch"] and sent["pushed"] == [], str(recorded))
+
+    from api import chronology
+    ranged = {"key": "1-Primo-1", "year": 277, "month": "Tertio", "day_start": 8,
+              "day_end": 10, "title": "T", "body": "text", "significance": 2}
+    payload = chronology.payload_for(ranged)
+    check("a dated range carries its own ending date",
+          payload.get("endingDay") == 10 and payload.get("displayRange") is True,
+          str({k: payload.get(k) for k in ("endingDay", "displayRange")}))
+    single = chronology.payload_for({**ranged, "day_end": None})
+    check("a single day carries no range", "endingDay" not in single)
+
+
+def publishing_commits_its_own_files() -> None:
+    """The commit a push makes, exercised on a scratch repository.
+
+    Real git, in a temporary directory: the corpus is never touched, and the
+    thing being checked is that the commit takes the paths it was given and
+    leaves everything else exactly where it was.
+    """
+    print("\ncommitting a push")
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    from api import publish
+
+    root = pathlib.Path(tempfile.mkdtemp(prefix="selftest-git-"))
+    try:
+        def git(*args):
+            return subprocess.run(("git", *args), cwd=str(root),
+                                  capture_output=True, text=True)
+
+        git("init", "-q")
+        git("config", "user.email", "selftest@example.invalid")
+        git("config", "user.name", "Selftest")
+        (root / "entity").mkdir()
+        (root / "entity" / "canon.md").write_text("first\n", encoding="utf-8")
+        (root / "elsewhere.md").write_text("untouched\n", encoding="utf-8")
+        git("add", "-A")
+        git("commit", "-q", "-m", "seed")
+
+        out = publish.commit_paths(root, ["entity"], "Publish Thing", "Fields sent: none")
+        check("a push with no file change commits nothing",
+              not out["committed"] and out["reason"] == "nothing to commit", str(out))
+
+        # The push writes the entity's files; something unrelated is in flight
+        # beside it, staged, which the commit must not carry off.
+        (root / "entity" / "canon.md").write_text("second\n", encoding="utf-8")
+        (root / "entity" / "wa-article.bbcode").write_text("[b]x[/b]\n", encoding="utf-8")
+        (root / "elsewhere.md").write_text("half-written\n", encoding="utf-8")
+        git("add", "elsewhere.md")
+
+        out = publish.commit_paths(root, ["entity"], "Publish Thing", "Fields sent: content")
+        check("a push commits the entity's files", out["committed"] and out["sha"], str(out))
+
+        held = git("show", "--name-only", "--format=%s%n%b", "HEAD").stdout
+        check("the commit names what was sent",
+              "Publish Thing" in held and "Fields sent: content" in held, held[:60])
+        check("it carries the file written beside canon",
+              "entity/canon.md" in held and "entity/wa-article.bbcode" in held, held)
+        check("and nothing that was in flight elsewhere",
+              "elsewhere.md" not in held, held)
+        still = git("status", "--porcelain").stdout
+        check("work staged elsewhere is left staged",
+              still.strip().startswith("M "), repr(still))
+
+        # An untracked file is what a newly created entity looks like.
+        (root / "fresh").mkdir()
+        (root / "fresh" / "canon.md").write_text("new\n", encoding="utf-8")
+        out = publish.commit_paths(root, ["fresh"], "Publish Fresh", "Fields sent: content")
+        check("a new entity's folder is committed too",
+              out["committed"] and "fresh/canon.md" in
+              git("show", "--name-only", "--format=", "HEAD").stdout, str(out))
+    finally:
+        # Windows holds the pack files read-only; git's own objects need it.
+        shutil.rmtree(root, onerror=lambda f, p, _: (os.chmod(p, 0o700), f(p)))
+
+
+def every_write_reads_itself_back() -> None:
+    """Anything sent to World Anvil is read back into what this tool holds.
+
+    The cached article is what a check compares timestamps against, so a write
+    that does not refresh it makes the tool's own edit look like somebody
+    editing on the site: sending an icon did that, and the next check reported
+    the site as newer and refused to push over it. The manifest is the other
+    half — an entity whose row is not updated goes on reading as changed.
+
+    Read off the source rather than run, because running means writing to the
+    live world. Crude, and it catches the thing it is for: a write path added
+    later that forgets.
+    """
+    print("\nevery write reads itself back")
+    import re
+
+    source = (HERE / "api" / "publish.py").read_text(encoding="utf-8")
+    bodies = {}
+    for match in re.finditer(r"\ndef ([a-z_]+)\(.*?(?=\ndef |\Z)",
+                             source, re.S):
+        bodies[match.group(1)] = match.group(0)
+
+    # `_world_patch` counts as a send wherever it is called, so pulling the
+    # request out into a helper does not take its callers out of this check.
+    sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\("
+                       r"|_world_patch[,)(]")
+    refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\("
+                           r"|wa_images\.catalogue_save\(")
+
+    # Writes with nothing local to refresh, each for a stated reason.
+    excused = {
+        "update_history": "a chronology entry has no local copy but the "
+                          "markdown that owns it, which the author wrote",
+        "_category_settles": "reads only; the write it confirms belongs to "
+                             "its caller",
+        "push_world": "the world's local copy is the three files it just sent, "
+                      "and it reads the world back to verify before returning",
+        "_world_patch": "the request itself; what to refresh afterwards is its "
+                        "caller's to know",
+        "save_settings": "a setting has no local copy at all, which is why it "
+                         "reads the world before writing and again after",
+    }
+
+    missing = [name for name, body in bodies.items()
+               if sends.search(body) and not refreshes.search(body)
+               and name not in excused]
+    check("every write to World Anvil refreshes what this tool holds",
+          not missing, ", ".join(sorted(missing)))
+
+    wrote = sorted(name for name, body in bodies.items() if sends.search(body))
+    check(f"and there are {len(wrote)} of them, each accounted for",
+          len(wrote) >= 6, ", ".join(wrote))
+
+
+def reading_back_holds() -> None:
+    """Taking World Anvil's copy into the files, without asking it for one."""
+    print("\npulling from World Anvil")
+    from api import main, publish
+    import wa_sidebar
+
+    paths = {(route.path, verb) for route in main.app.routes
+             for verb in getattr(route, "methods", ())}
+    check("the pull is reachable both ways",
+          {("/api/entities/{slug}/pull", "GET"),
+           ("/api/entities/{slug}/pull", "POST")} <= paths)
+
+    # A pull writes a field by the label its template gives it. Two labels
+    # sharing a key would write the same World Anvil field into two places in
+    # the file, and the next push would send whichever the reader met first.
+    doubled = []
+    for template in wa_templates.registry():
+        for group in (wa_templates.publishable(template),
+                      {**wa_templates.publishable_header(template),
+                       **wa_templates.publishable_sidebar(template)}):
+            seen = collections.Counter(group.values())
+            doubled += [f"{template}.{k}" for k, n in seen.items() if n > 1]
+    check("no template gives one field two labels", not doubled,
+          ", ".join(doubled[:4]))
+
+    # The round trip that matters: a row written under the template's own label
+    # has to resolve back to the field it came from, or the pull writes rows the
+    # next push cannot send.
+    lost = []
+    for template in wa_templates.registry():
+        available = wa_templates.publishable_sidebar(template)
+        for label, key in available.items():
+            if wa_sidebar._match_key(label, available) != key:
+                lost.append(f"{template}.{key}")
+    check("every row a pull writes resolves back to its own field", not lost,
+          ", ".join(lost[:4]))
+
+    check("a label spelt another way still finds its row",
+          publish._loose("Location under") == publish._loose("Location Under"))
+
+    # The open blocks hold rows this tool composed. Reading one back would put a
+    # second copy of the Vital Statistics into the file as prose.
+    composed, _ = wa_sidebar.compose_panel(
+        [("Population", "8 million"), ("Symbol", "A tree")], "organization")
+    check("a composed sidebar block is recognised as ours",
+          wa_sidebar.panel_is_composed(composed), composed[:40])
+
+    # A field World Anvil holds empty is never written over local text. Checked
+    # against the code that would do the writing, with the network stood in for.
+    slug = "rivermouth"
+    path = entities.find(slug)
+    before = path.read_bytes()
+    plan = {"slug": slug, "tracked": True, "wa_id": "x", "sections": [], "rows": [],
+            "metadata": [], "blank": [{"key": "content", "label": "Article Content",
+                                       "kind": "section", "local": 900}],
+            "composed": [], "uncommitted": []}
+    was_status, was_record, was_module = (
+        publish.pull_status, publish.record, publish._push_module)
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            publish.pull_status = lambda _slug: plan
+            publish.record = lambda _slug: None
+            publish._push_module = lambda: _StandIn(pathlib.Path(scratch))
+            result = publish.pull(slug, commit=False)
+        finally:
+            publish.pull_status, publish.record, publish._push_module = (
+                was_status, was_record, was_module)
+    check("a field the site holds empty is left alone",
+          result["pulled"] == [] and path.read_bytes() == before)
+
+
+def the_two_directions_agree() -> None:
+    """A pull is a push read backwards, so they have to mean the same fields.
+
+    Nothing here asks World Anvil anything: both directions are built from the
+    template and the file, and it is that pairing which has to hold.
+    """
+    print("\nthe two directions agree")
+    import wa_push
+
+    crooked, unwritable = [], []
+    for template in sorted(wa_templates.registry()):
+        body = wa_templates.publishable(template)
+        short = {**wa_templates.publishable_header(template),
+                 **wa_templates.publishable_sidebar(template)}
+
+        # The same key must not be reachable as both prose and a short value,
+        # or the two directions would write it to two different places.
+        both = set(body.values()) & set(short.values())
+        crooked += [f"{template}.{key}" for key in both]
+
+        # Everything a pull can write back as prose is a section the writer can
+        # find or make; the label is the only handle it has.
+        order = list(wa_templates.publishable(template))
+        unwritable += [f"{template}.{label}" for label in body
+                       if label not in order]
+
+    check("no field is both prose and a short value", not crooked,
+          ", ".join(crooked[:4]))
+    check("every section a pull would write is one the writer can place",
+          not unwritable, ", ".join(unwritable[:4]))
+
+    # Per entity: what the file offers a push is what a pull would compare
+    # against, key for key. They read the same two maps, and this is what says
+    # so for every article rather than for the one that prompted the question.
+    adrift = []
+    for entity in entities.listing():
+        path = entities.find(entity.slug)
+        mine = set(wa_push.local_fields(path))
+        known = set(wa_templates.publishable(entity.template).values())
+        known |= set(wa_templates.publishable_header(entity.template).values())
+        known |= set(wa_templates.publishable_sidebar(entity.template).values())
+        if not mine <= known:
+            adrift.append(f"{entity.slug}: {sorted(mine - known)[:2]}")
+    check(f"every entity's fields are ones both directions know, {len(entities.listing())} of them",
+          not adrift, "; ".join(adrift[:3]))
+
+
+def renaming_a_category_carries_its_articles() -> None:
+    """A path is how frontmatter names a category, so the two move together."""
+    print("\nrenaming a category")
+    from api import publish
+
+    check("a path holds itself and what is filed inside it",
+          publish._under("People", "People")
+          and publish._under("People", "People / Notable Persons")
+          and not publish._under("People", "Peoples")
+          and not publish._under("People / Notable Persons", "People"))
+
+    # Renaming the top of a tree has to rewrite every file below it, at every
+    # depth, and leave the rest of each path alone.
+    plan = publish.category_plan("People", "Folk")
+    becomes = {row["was"]: row["becomes"] for row in plan["rewrites"]}
+    check("renaming carries every file under it",
+          becomes.get("People") == "Folk"
+          and becomes.get("People / Notable Persons / Norland (People)")
+          == "Folk / Notable Persons / Norland (People)",
+          str(list(becomes.items())[:2]))
+    check("and says which categories move with it",
+          "People / Notable Persons" in plan["descendants"])
+
+    # Moving one is the same arithmetic with a different prefix.
+    moved = publish.category_plan("People / Notable Persons", "", "Locations")
+    check("moving one rewrites the same way",
+          moved["becomes"] == "Locations / Notable Persons"
+          and all(row["becomes"].startswith("Locations / Notable Persons")
+                  for row in moved["rewrites"]),
+          moved["becomes"])
+
+    for why, args in (
+        ("a category nobody has", ("Nowhere At All", "x", None)),
+        ("a title holding a path separator", ("People", "A / B", None)),
+        ("a parent inside itself", ("People", "", "People / Notable Persons")),
+    ):
+        try:
+            publish.category_plan(*args)
+            check(f"refuses {why}", False, "it was allowed")
+        except publish.PublishError:
+            check(f"refuses {why}", True)
+
+    # Planning is a read. Asserting a clean tree would be asserting something
+    # about whoever is using the editor at the time, so this asks whether
+    # planning added anything of its own.
+    was = entities.uncommitted()
+    publish.category_plan("People", "Folk")
+    publish.category_plan("People / Notable Persons", "", "Locations")
+    check("planning writes nothing", entities.uncommitted() == was,
+          ", ".join(sorted(entities.uncommitted() - was)))
+
+
+class _StandIn:
+    """The push module with the network taken out, for the check above."""
+
+    def __init__(self, cache: pathlib.Path) -> None:
+        self.CACHE = cache
+
+    def fetch(self, _wa_id: str) -> dict:
+        return {}
+
+    def local_fields(self, _path) -> dict:
+        return {}
+
+    def normalise(self, text: str) -> str:
+        return (text or "").strip()

@@ -1,0 +1,97 @@
+"""Cross-links: the ones this tool writes, and the ones made on the site."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_bbcode as W  # noqa: E402
+import wa_templates  # noqa: E402
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def autolink_rules_hold() -> None:
+    """One link per target per article, and the first occurrence is the one."""
+    print("\ncross-links")
+    import re as _re
+
+    pattern = _re.compile(r"@\[([^\]]+)\]\((\w+):([0-9a-f-]{36})\)")
+    offenders, linked = [], 0
+    for path in entities.canon_paths():
+        text = path.read_text(encoding="utf-8")
+        body = text.split("\n---\n\n# Footer Fields\n")[0]
+        # The sidebar is excluded from the rule: World Anvil fills those itself.
+        body = W.split_sections(body)
+        prose = "\n".join(v for k, v in body.items() if k != "Vital Statistics")
+        seen = [m.group(3) for m in pattern.finditer(prose)]
+        linked += len(seen)
+        for target in set(seen):
+            if seen.count(target) > 1:
+                offenders.append(f"{path.parent.name} links {target[:8]} {seen.count(target)}x")
+    check(f"one link per target per article, {linked} links", not offenders,
+          "; ".join(offenders[:4]))
+
+    bad_type = []
+    for path in entities.canon_paths():
+        for m in pattern.finditer(path.read_text(encoding="utf-8")):
+            if m.group(2).lower() not in wa_templates.registry():
+                bad_type.append(f"{path.parent.name}: {m.group(2)}")
+    check("every link names a template that exists", not bad_type,
+          ", ".join(sorted(set(bad_type))[:4]))
+
+
+def mention_handling_holds() -> None:
+    """Generating, folding and stripping cross-links, which rewrite canon."""
+    print("\nmentions")
+    import wa_autolink
+    import wa_mentions
+
+    index, counts = wa_autolink.build_index()
+    check("the index knows the corpus", len(index) > 50, f"{len(index)} titles")
+    ambiguous = [t for t, n in counts.items() if n > 1]
+    check("a title two articles share is counted as such",
+          all(counts[t] > 1 for t in ambiguous), str(ambiguous[:3]))
+
+    check("a lower-case match is not a title",
+          wa_autolink.capitalised("Norland") and not wa_autolink.capitalised("norland"))
+
+    # A mention already in the text must never be linked again from inside.
+    text = "See @[Norland](organization:69b90ae9-8c19-4ba3-b664-87ddde110090) there."
+    spans = wa_autolink.protected_spans(text)
+    inside = text.index("Norland", 3)
+    check("text already inside a mention is protected",
+          any(a <= inside < b for a, b in spans), str(spans))
+
+    # Folding a mention back in only ever touches publishable fields, so the
+    # labels it walks are exactly the ones a push would send.
+    check("folding walks the publishable fields and no others",
+          wa_mentions.labels_for("person") == wa_templates.publishable("person"))
+
+    check("a possessive stays outside the link",
+          wa_mentions.core("Aldwin's") == "Aldwin"
+          and wa_mentions.core("Norland") == "Norland",
+          wa_mentions.core("Aldwin's"))
+
+    for word, expect in (("Norland's", ("", "Norland", "'s")),
+                         ("(Eastmarch)", ("(", "Eastmarch", ")")),
+                         ("Westerra", ("", "Westerra", ""))):
+        check(f"punctuation splits off {word}",
+              wa_mentions.split_edges(word) == expect,
+              str(wa_mentions.split_edges(word)))
+
+    linked = "A @[Norland](organization:69b90ae9-8c19-4ba3-b664-87ddde110090) here."
+    check("stripping a mention leaves its words",
+          wa_mentions.strip_mentions(linked) == "A Norland here.",
+          wa_mentions.strip_mentions(linked))
+    check("a mention is found with its id and type",
+          [m[2:] for m in wa_mentions.site_mentions(linked)]
+          == [("Norland", "organization", "69b90ae9-8c19-4ba3-b664-87ddde110090")],
+          str(wa_mentions.site_mentions(linked)))

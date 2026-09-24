@@ -1,0 +1,196 @@
+"""Parents, and the children and co-parents worked out from them.
+
+World Anvil stores exactly one relation, the parent link on the child.
+Everything else the family panel shows is derived from one reading of the
+whole corpus, so these check the derivation rather than the reading.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+from api import entities  # noqa: E402
+
+from .report import check  # noqa: E402
+
+
+def the_parents_are_read_from_the_article() -> None:
+    """The parent links World Anvil returns, turned into something to show.
+
+    These are not template fields and are not on the editor's field list, so
+    nothing here knew they existed until an article showed a spouse the app
+    could not account for. They are set in the character relationships panel,
+    which also holds spouses, siblings and children — and none of those three
+    is in the API response at any granularity, so parents are the whole of what
+    can be read.
+
+    Fabricated articles rather than live ones: this suite has no credentials.
+    """
+    print("\nthe parents an article carries")
+    from api import publish
+
+    known = [e for e in entities.listing() if e.wa_id][:2]
+    link = lambda wid, title: {"id": wid, "title": title, "slug": None}  # noqa: E731
+
+    found = publish.relatives({
+        "parentBiological1": link(known[0].wa_id, known[0].title),
+        "parentBiological2": link("not-an-entity-here", "Someone Else"),
+    })
+    check("both parents are read", len(found) == 2, str(found)[:90])
+    check("one that is an entity here is given its slug",
+          found[0]["slug"] == known[0].slug, str(found[0]))
+    check("and one that is not has none, rather than a wrong one",
+          found[1]["slug"] is None and found[1]["title"] == "Someone Else",
+          str(found[1]))
+
+    check("an article with no parents carries none", publish.relatives({}) == [])
+    check("every kind of parent the article can hold is read",
+          len(publish.relatives({k: link(known[0].wa_id, "X")
+                                 for k in publish.PARENT_FIELDS})) == 5)
+
+    # World Anvil sends null for a parent that is not set, and has sent an
+    # empty object where a link was cleared. Neither is a parent.
+    for empty in ({"parentBiological1": None}, {"parentBiological1": {}},
+                  {"parentBiological1": {"title": "No id"}},
+                  {"parentBiological1": "a string"}):
+        if publish.relatives(empty):
+            check(f"an unset parent is not a parent: {empty}", False, "it was read")
+            break
+    else:
+        check("an unset parent is not a parent, in any of its four shapes", True)
+
+    # The adoptive and surrogate fields are labelled apart, because a reader
+    # seeing four names under one word would take them all for the same thing.
+    labels = {v for v in publish.PARENT_FIELDS.values()}
+    check("adoptive and surrogate parents are labelled apart",
+          labels == {"Parent", "Adoptive parent", "Surrogate parent"}, str(labels))
+
+    # Setting one is refused on every count that can be settled without asking
+    # World Anvil, so a bad request never becomes a write.
+    person = next(e for e in entities.listing() if e.wa_id)
+    refusals = {
+        "a field that is not a parent":
+            {"parentOfSomething": person.slug},
+        "an entity that does not exist":
+            {"parentBiological1": "no-such-entity-here"},
+        "an article as its own parent":
+            {"parentBiological1": person.slug},
+    }
+    missed = []
+    for what, wanted in refusals.items():
+        try:
+            publish.set_parents(person.slug, wanted)
+            missed.append(what)
+        except publish.PublishError:
+            pass
+        except Exception as exc:                           # noqa: BLE001
+            missed.append(f"{what} ({type(exc).__name__})")
+    check("a parent that cannot be set is refused before anything is sent",
+          not missed, "went through: " + ", ".join(missed))
+
+    # Naming nothing is refused too, and refused without a request: answering
+    # it would mean reading the article to report what the caller already had.
+    # This suite has no credentials and must not need any.
+    try:
+        publish.set_parents(person.slug, {})
+        check("naming no parent at all is refused", False, "it went through")
+    except publish.PublishError as exc:
+        check("naming no parent at all is refused", "no parent was named" in str(exc),
+              str(exc)[:60])
+
+
+def the_lineage_is_derived_from_one_reading() -> None:
+    """Children and co-parents, worked out rather than fetched.
+
+    World Anvil stores one relation: the parent link, on the child's article.
+    Children are that same fact from the other end and co-parents are the pair
+    who share one, and the API returns neither at any granularity. Both fall
+    out of a reading of everybody's parents, which is what makes the cache
+    worth keeping.
+
+    Fabricated people here, not the corpus: the shapes matter more than the
+    figures, and this suite has no credentials to read the real ones with.
+    """
+    print("\nthe lineage, worked out from the parents")
+    import wa_lineage
+
+    made = {
+        "read": "2026-09-21 21:42:55",
+        "people": {
+            "mother": {"title": "Mother", "wa_id": "m", "parents": {}},
+            "father": {"title": "Father", "wa_id": "f", "parents": {}},
+            "other": {"title": "Other", "wa_id": "o", "parents": {}},
+            "eldest": {"title": "Eldest", "wa_id": "1", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "f", "title": "Father", "slug": "father"},
+            }},
+            "second": {"title": "Second", "wa_id": "2", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "f", "title": "Father", "slug": "father"},
+            }},
+            "half": {"title": "Half", "wa_id": "3", "parents": {
+                "parentBiological1": {"wa_id": "m", "title": "Mother", "slug": "mother"},
+                "parentBiological2": {"wa_id": "o", "title": "Other", "slug": "other"},
+            }},
+            "adopted": {"title": "Adopted", "wa_id": "4", "parents": {
+                "parentAdopting1": {"wa_id": "o", "title": "Other", "slug": "other"},
+            }},
+            "stranger": {"title": "Stranger", "wa_id": "5", "parents": {
+                "parentBiological1": {"wa_id": "zz", "title": "Not Here", "slug": None},
+            }},
+        },
+    }
+    out = wa_lineage.survey(made)
+
+    check("children are the parent links read backwards",
+          out["children"]["mother"] == ["Eldest", "Half", "Second"]
+          or sorted(out["children"]["mother"]) == ["eldest", "half", "second"],
+          str(out["children"].get("mother")))
+    check("an adoptive parent counts as a parent for children",
+          out["children"].get("other") == ["adopted", "half"],
+          str(out["children"].get("other")))
+
+    couples = {tuple(sorted((slug, p["slug"]))) for slug, ps in out["coParents"].items()
+               for p in ps}
+    check("two people who share a child are a couple",
+          couples == {("father", "mother"), ("mother", "other")}, str(sorted(couples)))
+    shared = next(p for p in out["coParents"]["mother"] if p["slug"] == "father")
+    check("and the children they share are counted",
+          shared["children"] == ["eldest", "second"], str(shared))
+
+    # Somebody with children by two people gets two partnerships, each holding
+    # only its own children. Miranda II is the corpus's case: two husbands and
+    # three children between them.
+    both = {p["slug"]: p["children"] for p in out["coParents"]["mother"]}
+    check("children by two people make two partnerships, not one",
+          both == {"father": ["eldest", "second"], "other": ["half"]}, str(both))
+
+    # An adoption alone is not a marriage. Only the two biological slots pair
+    # people up, or every adopted child would invent a couple.
+    adoptive = {p["slug"] for p in out["coParents"].get("other", [])}
+    check("an adoptive parent is not made somebody's partner by it",
+          "father" not in adoptive, str(adoptive))
+
+    check("a parent outside the corpus is left out rather than guessed at",
+          "stranger" not in out["children"] and
+          not any("Not Here" in str(p) for p in out["coParents"].values()))
+    check("the counts describe the reading",
+          out["counts"] == {"people": 8, "withParents": 5,
+                            "withChildren": 3, "couples": 2},
+          str(out["counts"]))
+
+    one = wa_lineage.about("mother", made)
+    check("one person's view carries titles, not just slugs",
+          [c["title"] for c in one["children"]] == ["Eldest", "Half", "Second"],
+          str(one["children"]))
+    check("and says when the reading was taken", one["read"] == made["read"])
+
+    check("a corpus nobody has read yet is empty rather than broken",
+          wa_lineage.survey({"read": None, "people": {}})["counts"]["people"] == 0)

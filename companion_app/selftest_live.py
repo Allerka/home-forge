@@ -35,7 +35,8 @@ for path in (str(HERE), str(REPO / "tools")):
 import api_contract  # noqa: E402
 import wa_env  # noqa: E402
 from api import entities  # noqa: E402
-from selftest import FAILURES, check, corpus_state, put_back  # noqa: E402
+from checks.aftermath import corpus_state  # noqa: E402
+from checks.report import FAILURES, check, put_back  # noqa: E402
 
 # Reads are cheaper than writes and this is not a loop that changes anything,
 # but it is still somebody else's server.
