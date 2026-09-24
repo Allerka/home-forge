@@ -29,8 +29,8 @@ for path in (str(APP), str(REPO / "tools")):
 import wa_bbcode as W  # noqa: E402
 
 SOURCE = REPO / "meridia" / "_world" / "World_Chronology.md"
-OVERLAY = APP / "chronology-overlay.json"
-STATE = APP / "chronology-state.json"
+OVERLAY = APP / "state" / "chronology-overlay.json"
+STATE = APP / "state" / "chronology-state.json"
 
 MONTHS = ["Primo", "Secundo", "Tertio", "Quarto", "Quinto",
           "Sexto", "Septimo", "Octavo", "Nono", "Decimo"]

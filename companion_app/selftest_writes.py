@@ -65,8 +65,10 @@ CATEGORY = "Selftest Write Check"
 ENTRY_TITLE = "Selftest Write Check Entry"
 
 # The local files a run disturbs, all of them restored at the end.
-SIDECARS = (HERE / "manifest.json", HERE / "schemas" / "_images.json",
-            HERE / "chronology-overlay.json", HERE / "chronology-state.json",
+SIDECARS = (HERE / "state" / "manifest.json",
+            HERE / "schemas" / "_images.json",
+            HERE / "state" / "chronology-overlay.json",
+            HERE / "state" / "chronology-state.json",
             chronology.SOURCE)
 
 PLAN = """This run will, on World Anvil:

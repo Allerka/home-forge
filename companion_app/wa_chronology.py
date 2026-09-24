@@ -1,7 +1,7 @@
 """Import the chronology into World Anvil as historical entries.
 
 Dry run by default. Resumable: every created entry is recorded in
-chronology-state.json by its source index, so a re-run after a failure picks up
+state/chronology-state.json by its source index, so a re-run after a failure picks up
 where it stopped instead of duplicating what already landed.
 
 Usage:
@@ -24,9 +24,9 @@ from wa_env import credentials
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parent
-SOURCE = HERE / "chronology.json"
-OVERLAY = HERE / "chronology-overlay.json"
-STATE = HERE / "chronology-state.json"
+SOURCE = HERE / "state" / "chronology.json"
+OVERLAY = HERE / "state" / "chronology-overlay.json"
+STATE = HERE / "state" / "chronology-state.json"
 sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
