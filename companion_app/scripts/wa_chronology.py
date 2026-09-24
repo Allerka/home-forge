@@ -1,8 +1,22 @@
 """Import the chronology into World Anvil as historical entries.
 
+**Superseded, and it does not run.** This was the one-off import that first
+put the chronology on the site. Everything it did is now the editor's
+chronology page and `api/chronology.py`, which parse
+`meridia/_world/World_Chronology.md` — the file that is authoritative
+for dates — rather than the `state/chronology.json` this reads, which nothing
+regenerated and which drifted to 104 entries against the markdown's 106.
+
+It raises on the first call. `load_entries` looks the overlay up by position,
+and the overlay has been keyed by date since inserting two entries put every
+later one out by one. Fixing that would mean pointing it at the markdown, at
+which point it is `api/chronology.py` written twice.
+
+Kept as the record of what the original import sent. Read it; do not run it.
+
 Dry run by default. Resumable: every created entry is recorded in
-state/chronology-state.json by its source index, so a re-run after a failure picks up
-where it stopped instead of duplicating what already landed.
+state/chronology-state.json by its source index, so a re-run after a failure
+picks up where it stopped instead of duplicating what already landed.
 
 Usage:
     python wa_chronology.py                 show the plan
@@ -20,16 +34,18 @@ import time
 
 import requests
 
-from wa_env import credentials
-
-HERE = pathlib.Path(__file__).resolve().parent
+HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
+for path in (str(HERE), str(REPO / "tools")):
+    if path not in sys.path:
+        sys.path.insert(0, path)
+
+import wa_bbcode as W  # noqa: E402
+from wa_env import credentials  # noqa: E402
+
 SOURCE = HERE / "state" / "chronology.json"
 OVERLAY = HERE / "state" / "chronology-overlay.json"
 STATE = HERE / "state" / "chronology-state.json"
-sys.path.insert(0, str(REPO / "tools"))
-
-import wa_bbcode as W  # noqa: E402
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
 THROTTLE = 0.6
