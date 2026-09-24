@@ -16,7 +16,7 @@ Outputs:
     schemas/<template>.json    raw granularity-2 response, one per template
     schemas/_timelines.json    timelines, eras, categories
     schemas/_history.json      raw granularity-2 response for one history entry
-    TEMPLATES_API.md           field reference built from the API responses
+    docs/TEMPLATES_API.md      field reference built from the API responses
 """
 
 import json
@@ -30,7 +30,11 @@ import requests
 from wa_env import credentials
 
 BASE = "https://www.worldanvil.com/api/external/boromir"
-OUT = pathlib.Path("schemas")
+# Beside the app rather than beside the working directory: this used to write
+# wherever it was run from, which is only ever right by accident.
+HERE = pathlib.Path(__file__).resolve().parent
+OUT = HERE / "schemas"
+REFERENCE = HERE / "docs" / "TEMPLATES_API.md"
 THROTTLE = 0.5
 
 APP_KEY, AUTH_TOKEN = credentials()
@@ -122,7 +126,8 @@ def write_reference(samples, history_sample):
         for key in sorted(history_sample):
             lines.append(f"- `{key}` — {describe(history_sample[key])}")
         lines.append("")
-    pathlib.Path("TEMPLATES_API.md").write_text("\n".join(lines), encoding="utf-8")
+    REFERENCE.parent.mkdir(exist_ok=True)
+    REFERENCE.write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
@@ -210,7 +215,8 @@ def main():
     print(f"Captured {len(timelines)} timelines and {len(meta['categories'])} categories.")
 
     write_reference(samples, history_sample)
-    print(f"\nWrote TEMPLATES_API.md and {len(list(OUT.glob('*.json')))} files in schemas/.")
+    print(f"\nWrote docs/TEMPLATES_API.md and "
+          f"{len(list(OUT.glob('*.json')))} files in schemas/.")
 
 
 if __name__ == "__main__":
