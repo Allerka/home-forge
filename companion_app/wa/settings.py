@@ -271,10 +271,10 @@ def calendar_in_use(live: dict, calendars: list[dict]) -> dict | None:
     holds exactly one calendar, that is the one — there is nothing else it
     could mean, and a month number is worth naming rather than leaving bare.
     """
-    named = live.get("defaultCalendar")
-    if named is not None:
+    named = _text(live.get("defaultCalendar"))
+    if named:
         for calendar in calendars:
-            if str(calendar.get("id")) == str(named):
+            if str(calendar.get("id")) == named:
                 return calendar
         return None
     return calendars[0] if len(calendars) == 1 else None
@@ -302,6 +302,8 @@ def _plain(value: Any) -> str:
 def _shown(field: dict, value: Any, months: list[dict],
            calendars: list[dict]) -> str:
     """The value as a person reads it: a month by name, a calendar by title."""
+    if not _text(value) and field["kind"] != "read":
+        return ""
     if value is None or value == "":
         return ""
     if field["kind"] == "month":
@@ -310,10 +312,12 @@ def _shown(field: dict, value: Any, months: list[dict],
                 return f"{value} — {month['name']}"
         return str(value)
     if field["kind"] == "calendar":
+        # The live value is the whole calendar record; `_text` takes its id,
+        # which is what the page offers and what a write sends.
         for calendar in calendars:
-            if str(calendar.get("id")) == str(value):
-                return str(calendar.get("title") or value)
-        return str(value)
+            if str(calendar.get("id")) == _text(value):
+                return str(calendar.get("title") or _text(value))
+        return _text(value)
     return _plain(value)
 
 
@@ -335,7 +339,9 @@ def read(live: dict, calendars: list[dict]) -> list[dict]:
                 "note": "", "loose": False, "choices": (), **field,
                 "value": plain,
                 "shown": _shown(field, value, months, calendars),
-                "empty": value is None or value == "",
+                # What the page shows in the box, so a field naming a thing
+                # counts as set once that thing is named.
+                "empty": not plain,
             })
         out.append({
             "group": group, "title": title, "blurb": blurb, "fields": rows,
@@ -380,7 +386,12 @@ def coerce(key: str, text: str, live: dict, calendars: list[dict]) -> Any:
         known = {str(c.get("id")) for c in calendars}
         if text not in known:
             raise ValueError(f"{text!r} is not one of this world's calendars")
-        return text
+        # A reference, not the id on its own. World Anvil's published schema
+        # calls this a string and answers 200 with success true to a string,
+        # to an integer and to this — and keeps only this. Two of the three
+        # are discarded without a word, which is why every write here is read
+        # back before it is called sent.
+        return {"id": int(text)}
 
     least = field.get("least", 1)
     try:
@@ -415,9 +426,15 @@ def _text(value: Any) -> str:
     too. A month is an integer on the site and a string in the box; a switch
     is a boolean on the site and "true" in the box; null and an empty box are
     the same absence.
+
+    A field naming another thing is three shapes at once: the id in the box,
+    the `{"id": n}` a write sends, and the whole record a read gives back. All
+    three are that id.
     """
     if value is None:
         return ""
+    if isinstance(value, dict):
+        return "" if value.get("id") is None else str(value["id"])
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
