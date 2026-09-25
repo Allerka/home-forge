@@ -183,6 +183,54 @@ def the_world_settings_refuse_to_overwrite() -> None:
     check("a calendar that is not this world's is refused",
           _raises(lambda: wa_settings.coerce("defaultCalendar", "999", live,
                                              calendars), "not one of"))
+
+    # A field naming another thing is three shapes: the id in the box, the
+    # reference a write sends, and the whole record a read gives back.
+    #
+    # World Anvil's published schema calls this one a string, and answers 200
+    # with success true to a string, to an integer and to a reference — while
+    # keeping only the reference. Two of the three are discarded without a
+    # word. Nothing but reading the value back afterwards can tell the
+    # difference, which is what these check.
+    check("a calendar is sent as a reference, not as its id",
+          wa_settings.coerce("defaultCalendar", "100517", live, calendars)
+          == {"id": 100517},
+          str(wa_settings.coerce("defaultCalendar", "100517", live, calendars)))
+
+    whole = {**live, "defaultCalendar": calendars[0]}
+    named = wa_settings.read(whole, calendars)
+    row = {f["key"]: f for g in named for f in g["fields"]}["defaultCalendar"]
+    check("the record it reads back is the calendar it was given",
+          row["value"] == "100517" and not row["empty"], str(row)[:90])
+    check("and it is shown by name rather than as a record",
+          row["shown"] == "Common Era", row["shown"])
+    check("the calendar a month is named from is the one now chosen",
+          (wa_settings.calendar_in_use(whole, calendars) or {}).get("title")
+          == "Common Era")
+
+    # The read-back compares a reference against a record, so choosing the
+    # calendar that is already chosen has to count as nothing to do.
+    settled = wa_settings.plan(
+        whole, {"defaultCalendar": {"was": "100517", "now": "100517"}},
+        calendars)
+    check("choosing the calendar already chosen sends nothing",
+          not settled["sending"] and settled["unchanged"], str(settled))
+
+    sent = {}
+    result = wa_settings.push(
+        live, {"defaultCalendar": {"was": "", "now": "100517"}}, calendars,
+        lambda p: sent.update(p), lambda: {**live, "defaultCalendar": calendars[0]})
+    check("and a calendar that landed reads back as kept",
+          result["verified"] and not result["notKept"], str(result)[:110])
+
+    # The shape the site used to be sent, which it accepted and threw away.
+    lost = wa_settings.push(
+        live, {"defaultCalendar": {"was": "", "now": "100517"}}, calendars,
+        lambda p: None, lambda: live)
+    check("while one it quietly discarded is reported, not called sent",
+          not lost["verified"]
+          and [s["key"] for s in lost["notKept"]] == ["defaultCalendar"],
+          str(lost)[:110])
     check("an emptied box sends null, which is a change somebody can mean",
           wa_settings.coerce("timePosAbbr", "", live, calendars) is None)
 
