@@ -53,7 +53,8 @@ function serving(answer: Record<string, unknown> = {},
     // co-parents. Only the writes are recorded here.
     if (url.startsWith("/api/lineage") && method === "GET") {
       return Promise.resolve(new Response(JSON.stringify(
-        kin ?? { read: "2026-09-21 21:42:55", children: [], coParents: [] },
+        kin ?? { read: "2026-09-21 21:42:55", children: [], coParents: [],
+               spouses: [] },
       ), { status: 200 }));
     }
     sent.push({
@@ -117,21 +118,25 @@ describe("what it shows", () => {
 
   test("an article with no parents offers to add one", () => {
     mounted([]);
-    expect(screen.getByRole("button", { name: "add a parent" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "add a parent or a spouse" }))
+      .toBeDefined();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   test("and says where they live before anything is pressed", () => {
     mounted([]);
-    expect(screen.getByText(/held on World Anvil, not in this file/)).toBeDefined();
+    expect(screen.getByText(/parents live on World Anvil, spouses in this file/))
+      .toBeDefined();
   });
 
   test("the adoptive and surrogate slots stay out of the way until asked for", async () => {
     mounted([parent()]);
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "more" }));
-    expect(screen.getAllByRole("combobox")).toHaveLength(5);
+    // Five parent slots, and the one that adds a spouse.
+    expect(screen.getAllByRole("combobox")).toHaveLength(6);
     expect(screen.getByLabelText("Surrogate parent")).toBeDefined();
+    expect(screen.getByLabelText("Add a spouse")).toBeDefined();
   });
 
   test("only people are offered as parents", () => {
@@ -211,7 +216,8 @@ describe("setting one", () => {
 
   test("adding a first parent writes to the biological slot", async () => {
     const { sent } = mounted([]);
-    await userEvent.click(screen.getByRole("button", { name: "add a parent" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "add a parent or a spouse" }));
     await userEvent.selectOptions(
       screen.getByLabelText("First parent"),
       "melissa-i",
@@ -344,5 +350,82 @@ describe("children and partners, which the API never sends", () => {
       expect(seen.filter((s) => s.startsWith("GET /api/lineage")).length)
         .toBeGreaterThan(1),
     );
+  });
+});
+
+describe("a marriage", () => {
+  /**
+   * The one relationship on this panel that goes into the file rather than to
+   * the site. World Anvil's editor sets spouses and its API returns none at
+   * any granularity, so a pull cannot bring one back and a push has nowhere to
+   * put one. The corpus is the only place it can live.
+   */
+  const wed = (...slugs: string[]) => ({
+    read: "2026-09-21 21:42:55", children: [], coParents: [],
+    spouses: slugs.map((s) => ({
+      slug: s, title: PEOPLE.find((p) => p.slug === s)!.title,
+    })),
+  });
+
+  test("shows who somebody is married to", async () => {
+    mounted([], {}, wed("melissa-i"));
+    await waitFor(() => expect(screen.getByText("Spouse")).toBeDefined());
+    expect(screen.getByLabelText("Married to Melissa I")).toBeDefined();
+  });
+
+  test("and says it is the file holding it, not the site", async () => {
+    mounted([], {}, wed("melissa-i"));
+    await waitFor(() =>
+      expect(screen.getByText(/kept in this file · World Anvil sends none back/))
+        .toBeDefined());
+  });
+
+  test("adding one writes the slug into this article's own frontmatter", async () => {
+    const { sent } = mounted([parent()], {}, wed());
+    await userEvent.click(screen.getByRole("button", { name: "more" }));
+    await userEvent.selectOptions(
+      screen.getByLabelText("Add a spouse"), "melissa-i");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PUT");
+    expect(sent[0].url).toBe("/api/entities/adrian-i/spouses");
+    expect(sent[0].body).toEqual({ slugs: ["melissa-i"] });
+  });
+
+  test("a second one is added to the first rather than replacing it", async () => {
+    const { sent } = mounted([], {}, wed("melissa-i"));
+    await waitFor(() => expect(screen.getByText("Spouse")).toBeDefined());
+    await userEvent.selectOptions(
+      screen.getByLabelText("Add a spouse"), "aldwin-i");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ slugs: ["melissa-i", "aldwin-i"] });
+  });
+
+  test("and removing one leaves the others alone", async () => {
+    const { sent } = mounted([], {}, wed("melissa-i", "aldwin-i"));
+    await waitFor(() => expect(screen.getByText("Spouses")).toBeDefined());
+    await userEvent.selectOptions(
+      screen.getByLabelText("Married to Melissa I"), "");
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ slugs: ["aldwin-i"] });
+  });
+
+  test("somebody already married is not offered again", async () => {
+    mounted([], {}, wed("melissa-i"));
+    await waitFor(() => expect(screen.getByText("Spouse")).toBeDefined());
+    const offered = Array.from(
+      (screen.getByLabelText("Add a spouse") as HTMLSelectElement).options,
+    ).map((o) => o.textContent);
+    expect(offered).not.toContain("Melissa I");
+    expect(offered).toContain("Aldwin I");
+  });
+
+  test("and neither is the article itself", async () => {
+    mounted([], {}, wed());
+    await userEvent.click(
+      screen.getByRole("button", { name: "add a parent or a spouse" }));
+    const offered = Array.from(
+      (screen.getByLabelText("Add a spouse") as HTMLSelectElement).options,
+    ).map((o) => o.textContent);
+    expect(offered).not.toContain("Adrian I");
   });
 });

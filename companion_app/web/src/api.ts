@@ -745,6 +745,11 @@ export type LineageAbout = {
   read: string | null;
   children: { slug: string; title: string }[];
   coParents: { slug: string; title: string; children: string[] }[];
+  /** Who this person is married to, from the corpus rather than the site.
+   *
+   * World Anvil returns no spouse at any granularity, so this is the one
+   * part of a family a pull cannot bring back. It lives in frontmatter. */
+  spouses: { slug: string; title: string }[];
 };
 
 export type LineageSurvey = {
@@ -757,6 +762,21 @@ export type LineageSurvey = {
     couples: number;
   };
 };
+
+/** Write who somebody is married to. Local only: there is nowhere to send it.
+ *
+ * Naming it on either article is enough, so this writes the one asked for and
+ * the other shows the marriage without holding it. */
+export function setSpouses(slug: string, slugs: string[]) {
+  return json<{ spouses: { slug: string; title: string }[] }>(
+    `/api/entities/${encodeURIComponent(slug)}/spouses`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ slugs }),
+    },
+  );
+}
 
 export function lineageAbout(slug: string) {
   return json<LineageAbout>(`/api/lineage?slug=${encodeURIComponent(slug)}`);

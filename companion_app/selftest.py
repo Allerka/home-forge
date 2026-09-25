@@ -75,6 +75,7 @@ def main() -> int:
     contract.the_contract_reader_holds()
     lineage.the_parents_are_read_from_the_article()
     lineage.the_lineage_is_derived_from_one_reading()
+    lineage.a_marriage_is_kept_in_the_corpus()
     chronology.the_chronology_can_be_written_back()
     world.the_world_prose_is_in_the_corpus()
     world.the_world_settings_refuse_to_overwrite()

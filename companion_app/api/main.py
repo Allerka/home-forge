@@ -664,6 +664,23 @@ def lineage(slug: str | None = None) -> dict:
     return publish.lineage(slug)
 
 
+class SpousesRequest(BaseModel):
+    slugs: list[str]
+
+
+@app.put("/api/entities/{slug}/spouses")
+def set_spouses(slug: str, body: SpousesRequest) -> dict:
+    """Write who this person is married to, into their own frontmatter.
+
+    Local only. World Anvil returns no spouse at any granularity, so there is
+    nothing to send and nothing a pull could bring back.
+    """
+    try:
+        return publish.set_spouses(slug, body.slugs)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/lineage/pull")
 def pull_lineage() -> dict:
     """Read every person's parents from World Anvil and cache them."""

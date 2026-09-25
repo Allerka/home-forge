@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Entity, LineageAbout, Relative } from "./api";
-import { lineageAbout, pullLineage, readable, setParents } from "./api";
+import { lineageAbout, pullLineage, readable, setParents, setSpouses } from "./api";
 
 /**
  * The parents World Anvil holds for this article, and setting them.
@@ -106,14 +106,36 @@ export default function Relatives({
     }
   }
 
-  if (!open && shown.length === 0) {
+  // A marriage goes the other way from everything else on this row: it is
+  // written into the file rather than to the site, because World Anvil
+  // returns no spouse at any granularity and there is nowhere to send it.
+  const married = kin?.spouses ?? [];
+
+  async function marry(was: string | null, to: string | null) {
+    setBusy("spouses");
+    setError(null);
+    try {
+      const mine = (kin?.spouses ?? []).map((s) => s.slug);
+      const next = was === null
+        ? [...mine, to!]
+        : mine.map((s) => (s === was ? to : s)).filter((s): s is string => !!s);
+      await setSpouses(slug, [...new Set(next)]);
+      readKin();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!open && shown.length === 0 && married.length === 0) {
     return (
       <div className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px]">
         <button onClick={() => setOpen(true)} className="text-slate-500 underline">
-          add a parent
+          add a parent or a spouse
         </button>
         <span className="ml-2 text-slate-400">
-          · held on World Anvil, not in this file
+          · parents live on World Anvil, spouses in this file
         </span>
       </div>
     );
@@ -171,6 +193,56 @@ export default function Relatives({
           written straight to World Anvil · not held in this file
         </span>
       </div>
+
+      {(married.length > 0 || open) && (
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-medium text-slate-500">
+            {married.length === 1 ? "Spouse" : "Spouses"}
+          </span>
+          {married.map((one) => (
+            <span key={one.slug} className="flex items-baseline gap-1">
+              <select
+                aria-label={`Married to ${one.title}`}
+                value={one.slug}
+                disabled={busy === "spouses"}
+                onChange={(e) => void marry(one.slug, e.target.value || null)}
+                className="max-w-[12rem] rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
+              >
+                <option value="">(remove)</option>
+                {choices.map((p) => (
+                  <option key={p.slug} value={p.slug}>{p.title}</option>
+                ))}
+              </select>
+              <button
+                onClick={() => onOpen(one.slug)}
+                title={`Open ${one.title}`}
+                className="text-sky-700 hover:underline"
+              >
+                open
+              </button>
+            </span>
+          ))}
+          <select
+            aria-label="Add a spouse"
+            value=""
+            disabled={busy === "spouses"}
+            onChange={(e) => e.target.value && void marry(null, e.target.value)}
+            className="max-w-[12rem] rounded border border-slate-300 bg-white px-1 py-0.5 text-[11px]"
+          >
+            <option value="">
+              {busy === "spouses" ? "saving…" : "(add a spouse)"}
+            </option>
+            {choices
+              .filter((p) => !married.some((m) => m.slug === p.slug))
+              .map((p) => (
+                <option key={p.slug} value={p.slug}>{p.title}</option>
+              ))}
+          </select>
+          <span className="ml-auto text-slate-400">
+            kept in this file · World Anvil sends none back
+          </span>
+        </div>
+      )}
       {(kin?.children?.length || kin?.coParents?.length) ? (
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           {(kin.coParents ?? []).map((with_) => (
