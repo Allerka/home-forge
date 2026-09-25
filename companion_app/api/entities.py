@@ -525,8 +525,11 @@ def create_entity(title: str, template: str, folder: str,
         "Authoritative source for this entity. Edits land here; the World Anvil\n"
         "copy is regenerated from it and should not be hand-edited.\n"
         "\n"
+        # One blank line after the heading, which is what every other entity
+        # in the corpus has. A second one was written here and then kept for
+        # the life of the file, since a sidebar write adds its rows below
+        # whatever is already there.
         "## Vital Statistics\n"
-        "\n"
         "\n",
         encoding="utf-8", newline="\n",
     )
