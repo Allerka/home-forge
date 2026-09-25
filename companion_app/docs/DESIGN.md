@@ -872,6 +872,25 @@ this tool. Uploading stays a thing to do in the editor.
   `relations`, `spouses`, `family` — all 404. `world/canvases` exists and is
   empty; `world/blocks` answers 403.
 
+  Checked again since, by reading every key rather than the ones worth
+  guessing. **A Person article gives back 205 distinct keys across
+  granularities 0 to 3, and the only relational ones are the five parent
+  slots.** There is no spouse key, no sibling key and no partner key under any
+  spelling. Two articles were read, both with a spouse set in the editor:
+  Adrian II, who returns his two biological parents and nothing about Malla I,
+  and Malthus Galloway, who returns no parents at all and nothing about Viana
+  Brackley. `relations` and `family` are the two prose fields of those names,
+  both empty. `ancestry` is the article hierarchy — its `firstUp` is the
+  article above — and `descendants` is that read the other way, empty on both.
+  Also 404: `relationship`, `relationships`, `article/siblings`,
+  `article/children`, `article/familytree`, `familytree`,
+  `world/relationships`, `world/bloodlines`.
+
+  What the editor's panel shows is three things, and the API gives back one.
+  Child is that one read backwards; sibling is two people sharing a parent.
+  Spouse is the only one that is neither derivable nor exposed, which is why a
+  childless couple is invisible to anything reading the API.
+
   So the app shows parents and says it cannot edit them. Spouses it cannot show
   at all, and the reason is not something this tool can fix.
 - **Parents can be written.** Established on an article created for the
