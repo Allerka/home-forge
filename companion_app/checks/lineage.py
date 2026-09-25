@@ -18,7 +18,9 @@ for path in (str(HERE), str(REPO / "tools")):
 
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from wa import templates as wa_templates  # noqa: E402
+
+from .report import _raises, check, put_back  # noqa: E402
 
 
 def the_parents_are_read_from_the_article() -> None:
@@ -194,3 +196,83 @@ def the_lineage_is_derived_from_one_reading() -> None:
 
     check("a corpus nobody has read yet is empty rather than broken",
           wa_lineage.survey({"read": None, "people": {}})["counts"]["people"] == 0)
+
+
+def a_marriage_is_kept_in_the_corpus() -> None:
+    """Spouses, which World Anvil will not give back.
+
+    The editor's relationships panel sets them and the API returns none at any
+    granularity — 205 distinct keys on a Person article and the only relational
+    ones are the five parent slots. Children are the parent links read
+    backwards and siblings are a shared parent, so both survive the round trip.
+    A spouse is neither derivable nor sent, which is why a couple with no
+    children between them is invisible to anything reading the API.
+
+    So the corpus holds it, in frontmatter, and these check the reading of it.
+    Written against a scratch entity and put back, like everything else here
+    that touches a file.
+    """
+    print("\na marriage")
+    from wa import spouses as wa_spouses
+
+    check("a list is written the way the corpus already writes one",
+          wa_spouses.render(["malla-i", "adrian-ii"]) == "[malla-i, adrian-ii]",
+          wa_spouses.render(["malla-i", "adrian-ii"]))
+    check("and an empty one removes the key rather than leaving a blank",
+          wa_spouses.render([]) == "" and wa_spouses.render([" "]) == "")
+    check("a name given twice is held once",
+          wa_spouses.render(["a", "a", "b"]) == "[a, b]")
+    check("what is written reads back as what went in",
+          wa_spouses._named(wa_spouses.render(["malla-i", "adrian-ii"]))
+          == ["malla-i", "adrian-ii"])
+    check("an empty key names nobody",
+          wa_spouses._named("") == [] and wa_spouses._named("[]") == [])
+
+    # The corpus as it stands, before anything here writes to it.
+    was = wa_spouses.survey()
+    check("every spouse named is an entity that exists",
+          not was["unknown"], str(was["unknown"])[:90])
+
+    probe = entities.find("adrian-ii")
+    before = probe.read_bytes()
+    try:
+        # Cleared first, so the count below measures this marriage rather than
+        # whatever the corpus happens to hold for him today.
+        wa_spouses.set_for("adrian-ii", [])
+        base = wa_spouses.survey()
+
+        wa_spouses.set_for("adrian-ii", ["malla-i"])
+        now = wa_spouses.survey()
+        check("a marriage named on one article is read from both ends",
+              [s["slug"] for s in now["of"].get("adrian-ii", [])] == ["malla-i"]
+              and [s["slug"] for s in now["of"].get("malla-i", [])] == ["adrian-ii"],
+              str(now["of"].get("malla-i")))
+        check("and only the article named holds the key",
+              "malla-i" not in now["declared"], str(now["declared"])[:90])
+        check("the other side carries a title, not just a slug",
+              (now["of"]["malla-i"][0]["title"] or "") == "Adrian II",
+              str(now["of"]["malla-i"]))
+        check("the couple is counted once, not twice",
+              now["couples"] == base["couples"] + 1,
+              f'{base["couples"]} -> {now["couples"]}')
+
+        check("nobody can be married to themselves",
+              _raises(lambda: wa_spouses.set_for("adrian-ii", ["adrian-ii"]),
+                      "married to themselves"))
+        check("and a name that is not an entity is refused before it is written",
+              _raises(lambda: wa_spouses.set_for("adrian-ii", ["no-such-person"]),
+                      "no entity named"))
+
+        wa_spouses.set_for("adrian-ii", [])
+        check("clearing it takes the key out again",
+              "adrian-ii" not in wa_spouses.survey()["declared"])
+    finally:
+        put_back(probe, before)
+    check("and the file is as it was found", probe.read_bytes() == before)
+
+    # It must never reach World Anvil. There is nowhere for it to go, and a
+    # payload carrying a key no template declares is taken with a 200 and
+    # dropped without a word, so a push that tried would look like it worked.
+    keys = {f.key for f in wa_templates.registry()["person"]}
+    check("no template declares it, so no payload can carry it",
+          "spouses" not in keys and "spouse" not in keys)

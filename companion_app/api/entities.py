@@ -30,7 +30,8 @@ SIDEBAR_SECTION = "Vital Statistics"
 # The article's own properties sit among these, and come from the table that
 # declares them rather than being spelt out again here.
 FRONTMATTER_KEYS = ("entity", "type", "era", "status", "wa_id", "wa_template",
-                    "wa_state", *wa_properties.front_keys(), "nations")
+                    "wa_state", *wa_properties.front_keys(), "nations",
+                    "spouses")
 
 # The corpus's own entity kind, where it differs from the World Anvil template.
 # Country, Military and Religion are all variant presets on Organization, and a
@@ -540,7 +541,8 @@ def create_entity(title: str, template: str, folder: str,
 # Frontmatter a person edits. The rest is machine-managed: entity follows the
 # folder name and rename moves it, wa_id and wa_template are set on adoption or
 # creation, wa_state reports what World Anvil holds.
-EDITABLE_FRONTMATTER = ("type", "era", "status", *wa_properties.front_keys(), "nations")
+EDITABLE_FRONTMATTER = ("type", "era", "status", *wa_properties.front_keys(),
+                        "nations", "spouses")
 
 ERAS = ("pre-fall", "post-fall", "both")
 STATUSES = ("canon", "derived", "frozen", "draft", "stub")

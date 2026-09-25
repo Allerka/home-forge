@@ -186,12 +186,30 @@ def pull_lineage() -> dict:
 
 
 def lineage(slug: str | None = None) -> dict:
-    """What the cached reading says, for the whole corpus or for one person."""
+    """What the cached reading says, for the whole corpus or for one person.
+
+    Spouses come from the corpus rather than the cache, because World Anvil
+    does not return them at any granularity. They are the one part of a family
+    that a pull cannot bring back, so the files hold them.
+    """
     from wa import lineage as wa_lineage
+    from wa import spouses as wa_spouses
 
     if slug is None:
-        return wa_lineage.survey()
-    return wa_lineage.about(slug)
+        return {**wa_lineage.survey(), "spouses": wa_spouses.survey()}
+    return {**wa_lineage.about(slug), "spouses": wa_spouses.about(slug)}
+
+
+def set_spouses(slug: str, slugs: list[str]) -> dict:
+    """Write who this person is married to. Local only; there is nowhere to
+    send it, which is the reason the corpus keeps it."""
+    from wa import spouses as wa_spouses
+    try:
+        return {"spouses": wa_spouses.set_for(slug, slugs)}
+    except KeyError as exc:
+        raise PublishError(f"no entity named {slug!r}") from exc
+    except ValueError as exc:
+        raise PublishError(str(exc)) from exc
 
 
 # Where the picture reading has got to. A dict rather than anything cleverer:
