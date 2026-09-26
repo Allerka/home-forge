@@ -42,6 +42,15 @@ tier, is triggered through a web form rather than the API, and community reports
 say world meta is excluded. Treated as a nightly reconciliation and
 disaster-recovery input, never as the pre-push freshness check.
 
+**The API cannot start one.** Checked rather than assumed, because the export
+is the last place a spouse might be readable from: nothing export-shaped is in
+the published spec, and `world/export`, `world/exports`, `export`, `exports`,
+`world/backup`, `world/backups`, `backup`, `world/download`, `world/archive`,
+`world/dump`, `user/export` and `user/exports` all 404. The form needs a
+signed-in web session, and the API credentials do not open one — a rendered
+article page answers 403 with them. So an export is something the author
+produces, and this tool can only read the file afterwards.
+
 ---
 
 ## 3. Local file format
