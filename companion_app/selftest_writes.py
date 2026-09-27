@@ -126,6 +126,28 @@ class Shapes:
         return answer
 
 
+def run_job(shapes: Shapes, routes, **request) -> dict:  # noqa: ANN001
+    """Start a publish job the way the page does, and wait for it to end.
+
+    The bulk check, push and create run on the backend as jobs now, so this
+    goes through the route that starts one and the one the page watches with,
+    and checks both answers against the editor's types. -> the job's result."""
+    shapes.agrees("/api/publish/job", "POST",
+                  routes.publish_job_start(routes.JobRequest(**request)))
+    ends = time.monotonic() + 120
+    job = routes.publish_job()
+    while job["running"] and time.monotonic() < ends:
+        time.sleep(0.25)
+        job = routes.publish_job()
+    shapes.agrees("/api/publish/job", "GET", job)
+    if job["running"]:
+        check(f"the {request['kind']} job finished within two minutes", False,
+              f"{job['done']} of {job['total']}")
+    if job["error"]:
+        check(f"the {request['kind']} job ran without raising", False, job["error"])
+    return job["result"] or {}
+
+
 def scratch(title: str, slug_hint: str) -> str:
     """A local entity of our own to write to, replacing any left from before."""
     from api import main as routes
@@ -191,16 +213,14 @@ def main() -> int:
         check("an icon push lands", icon.get("moved") and icon.get("verified"),
               str(icon)[:90])
 
-        # ---- the two plans, which send nothing ---------------------------
-        shapes.agrees("/api/publish/plan", "POST", routes.publish_plan_all(
-            routes.BulkPlanRequest(slugs=[slug_one], onlyChanged=False)))
+        # ---- the check, which sends nothing -----------------------------
+        run_job(shapes, routes, kind="check", slugs=[slug_one], onlyChanged=False)
         time.sleep(THROTTLE)
 
-        # ---- the bulk push, the path the Publish All page uses ------------
+        # ---- the bulk push, the path the Publish page uses ----------------
         routes.save_entity(slug_one, routes.SaveRequest(
             fields={label: "Written by the write check, and pushed in bulk."}))
-        bulk = shapes.agrees("/api/publish/push", "POST", routes.publish_push_all(
-            routes.BulkPushRequest(slugs=[slug_one])))
+        bulk = run_job(shapes, routes, kind="push", slugs=[slug_one])
         time.sleep(THROTTLE)
         check("a bulk push reports what it sent",
               bulk.get("verified") and len(bulk.get("pushed") or []) == 1,
@@ -219,9 +239,7 @@ def main() -> int:
 
         # ---- the bulk create, on a second entity --------------------------
         slug_two = scratch(TWO, "selftest-write-check-two")
-        created = shapes.agrees("/api/publish/create", "POST",
-                                routes.publish_create_all(
-                                    routes.BulkPushRequest(slugs=[slug_two])))
+        created = run_job(shapes, routes, kind="create", slugs=[slug_two])
         time.sleep(THROTTLE)
         rows = created.get("created") or []
         if rows:

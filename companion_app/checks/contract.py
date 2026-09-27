@@ -270,8 +270,8 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/search?q={}": (main.search_corpus,
                              [("eastmarch",), ("basilisk",), ("qqqqzz",)]),
         "/api/templates/{}/sidebar": (main.sidebar_choices, [(n,) for n in names]),
-        "/api/publish/candidates?onlyChanged={}": (main.publish_candidates,
-                                                   [(True,), (False,)]),
+        # Whatever the last job left, which in a fresh process is nothing.
+        "/api/publish/job": (main.publish_job, [()]),
         # Asked about people, since nobody else has a parent, and about one
         # who has none so the empty answer is checked too.
         "/api/images": (main.image_library, [()]),

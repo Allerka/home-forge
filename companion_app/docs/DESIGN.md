@@ -197,10 +197,10 @@ before it is taken, the same way:
   the file has work git has no copy of. `pull_all` then performs the chosen
   ones through the same per-article path, so every guard above still holds.
 
-  Both are batched the way the bulk check is, for the same reasons: the page
-  says where it has got to, leaving it stops the run, a failure on one carries
-  on, and nothing answering stops at the first rather than waiting out a
-  timeout per article.
+  Both run the way the bulk check does, as a job on the backend: the page
+  says where it has got to, leaving it does not stop the run, a failure on one
+  carries on, and nothing answering stops at the first rather than waiting out
+  a timeout per article.
 - A row is matched to an existing one loosely, on case and punctuation, so
   "Location under" is filled rather than joined by a second "Location Under".
 - The file is copied to `schemas/pulled-over/` first when git does not already
@@ -1051,6 +1051,37 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **The publish page's long work runs on the backend too.** A check, the
+  reading of what moved, a pull, a push and a create across many articles were
+  loops in the page, a few articles per request, and leaving the page ended
+  them: a full check is 149 requests and several minutes, lost to a click on an
+  article in the list beside it. Keeping the finished answer in the browser
+  fixed coming back to a finished check and did nothing for one in progress.
+
+  They are jobs now, in `api/jobs.py`, the same shape as the picture reading.
+  `POST /api/publish/job` starts one on a thread of its own and answers at once;
+  `GET /api/publish/job` says how far it has got, which article is in hand and
+  what it has found so far; `POST /api/publish/job/stop` stops it before the
+  next article. The one in hand always finishes, since stopping halfway through
+  a push would leave an article half sent. Each loop (`plan_all`,
+  `pull_plan_all`, `pull_all`, `push_all`, `create_all`) takes a `watch` it
+  calls before every article, and that is the whole of the coupling.
+
+  One job at a time, and a second is refused with 409 naming the first. The
+  finished job is kept in memory with its answer, and its id is unique across
+  restarts, so a page opened after it ended takes the answer in once and only
+  once. A restart loses a job in progress; what it finished is committed,
+  because every article goes through the single-article path.
+
+  Running on a thread means an article pushed from its own page can land while
+  a bulk push is going, so rewriting the manifest and committing are held
+  under one lock (`_WRITING`). Without it one writer's manifest row or commit
+  would be lost to the other.
+
+  `/api/health`, which every screen already asks, says what is running, so a
+  strip at the top of any screen shows the job and its count with a link back,
+  and says when one ended while its page was closed. It asks every two seconds
+  while something runs and every thirty otherwise.
 - **The `[familytree:…]` tag is not a lead.** Twenty-six person articles carry
   one, and in every case the id in the tag is the article's **own** `wa_id`. It
   is a display directive — render the tree centred on this person — not a

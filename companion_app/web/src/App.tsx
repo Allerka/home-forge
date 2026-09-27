@@ -13,7 +13,7 @@ import {
   reachable,
   saveEntity,
 } from "./api";
-import type { ArticleImage, LiveView } from "./api";
+import type { ArticleImage, Health, LiveView, Working as Work } from "./api";
 import { group } from "./grouping";
 import { useRoute } from "./route";
 import { useStored } from "./prefs";
@@ -27,6 +27,7 @@ import Images from "./Images";
 import World from "./World";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
+import Working from "./Working";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -525,19 +526,43 @@ export default function App() {
 
   useEffect(load, [load]);
 
-  // Asked when a page opens and every half minute after. Local and memoised on
-  // the backend, so it costs nothing worth counting.
+  // Long work on the backend — a check, a push, a picture reading — goes on
+  // after its page is left. What is running, and a publish job that ended
+  // while its page was closed, so the screen that is open can say so.
+  const [working, setWorking] = useState<Work[]>([]);
+  const [ended, setEnded] = useState<string | null>(null);
+  const wasWorking = useRef<Work[]>([]);
+  const onPublishPage = useRef(false);
+  onPublishPage.current = route.kind === "publish";
+
+  const hear = useCallback((said: Health | null) => {
+    if (!said) return;
+    setStale(Boolean(said.stale));
+    const now = said.working ?? [];
+    const gone = wasWorking.current.find(
+      (w) => w.what === "publish" && !now.some((n) => n.what === "publish"));
+    if (gone && !onPublishPage.current) setEnded(gone.kind);
+    wasWorking.current = now;
+    setWorking(now);
+  }, []);
+
+  // Asked when a screen opens and every half minute after, or every couple of
+  // seconds while something is running. Local and memoised on the backend, so
+  // it costs nothing worth counting.
+  const anyWorking = working.length > 0;
   useEffect(() => {
     let watching = true;
-    const ask = () =>
-      void health().then((said) => watching && setStale(Boolean(said?.stale)));
+    const ask = () => void health().then((said) => watching && hear(said));
     ask();
-    const timer = window.setInterval(ask, 30000);
+    const timer = window.setInterval(ask, anyWorking ? 2000 : 30000);
     return () => {
       watching = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [anyWorking, hear, route.kind]);
+
+  // Opening the publish page is seeing what the job found.
+  if (route.kind === "publish" && ended !== null) setEnded(null);
 
   // A panel saving its own part of the file changes what the list shows: the
   // category it is grouped under, the status badge, whether it has drifted.
@@ -606,6 +631,15 @@ export default function App() {
       )}
 
       <main className="flex flex-1 flex-col overflow-hidden">
+        <Working
+          working={working.filter((w) =>
+            !(w.what === "publish" && showBulk) &&
+            !(w.what === "pictures" && showImages))}
+          ended={showBulk ? null : ended}
+          onOpen={(what) => go({ kind: what === "pictures" ? "images" : "publish" })}
+          onDismiss={() => setEnded(null)}
+        />
+
         {showBulk && (
           <PublishAll
             onClose={back}

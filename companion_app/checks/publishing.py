@@ -703,3 +703,135 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
               str(empty))
     finally:
         publish.pull_status, publish.pull = real_status, real_pull
+
+
+def a_job_outlives_its_page() -> None:
+    """A check, push or pull runs on the backend, and the page only watches.
+
+    It ran as a loop in the page, so leaving the page ended it: a full check is
+    a hundred and fifty requests, and one click on an article in the list
+    threw them away. The job has to count itself off as it goes, hand over
+    what it has found so far, stop between articles when asked and not in the
+    middle of one, refuse a second job beside it, and keep its answer for a
+    page that comes back after it has finished.
+
+    World Anvil is stood in for throughout; the loop is what is checked.
+    """
+    print("\na job that outlives its page")
+    import threading
+    import time as clock
+    from api import jobs
+    from api import main as routes
+    from api import publish
+
+    # Generous, because reading the corpus listing off OneDrive has taken
+    # longer than five seconds on a bad run.
+    def settled(limit: float = 60.0) -> dict:
+        ends = clock.monotonic() + limit
+        while clock.monotonic() < ends:
+            now = jobs.current()
+            if not now["running"]:
+                return now
+            clock.sleep(0.02)
+        return jobs.current()
+
+    # Held at the second article until released, so the job can be looked at
+    # while it is still going.
+    gate = threading.Event()
+    heard: list[tuple[int, int, str, int]] = []
+    was_push, was_sleep = publish.push, publish.time.sleep
+
+    def held_push(slug, commit=True, force=False):  # noqa: ANN001, ARG001
+        if slug == "norland":
+            gate.wait(60)
+        return {"pushed": ["history"], "failed": [], "verified": True,
+                "commit": None}
+
+    def work(watch):  # noqa: ANN001
+        def listening(done, total, now, found):  # noqa: ANN001
+            heard.append((done, total, now, len(found["pushed"])))
+            return watch(done, total, now, found)
+        return publish.push_all(["eastmarch", "norland", "southmere"], listening)
+
+    try:
+        publish.push = held_push
+        publish.time.sleep = lambda seconds: None
+        started = jobs.start("push", work)
+        check("starting a job answers at once, already running",
+              started["running"] and started["kind"] == "push", str(started)[:90])
+        try:
+            jobs.start("check", lambda watch: {})
+            check("a second job beside it is refused", False, "it started")
+        except jobs.Busy as exc:
+            check("a second job beside it is refused, and says which is going",
+                  "push" in str(exc).lower(), str(exc))
+
+        ends = clock.monotonic() + 60
+        while clock.monotonic() < ends and jobs.current()["now"] != "Norland":
+            clock.sleep(0.02)
+        midway = jobs.current()
+        check("while it runs it says how far it has got and which is in hand",
+              midway["done"] == 1 and midway["total"] == 3
+              and midway["now"] == "Norland", str(midway)[:120])
+        check("and hands over what it has found so far",
+              [r["slug"] for r in (midway["result"] or {}).get("pushed", [])]
+              == ["eastmarch"], str(midway["result"])[:90])
+        check("the page can ask while it runs",
+              routes.publish_job()["id"] == started["id"])
+
+        # Asked to stop while the second is in hand: that one finishes, since
+        # stopping halfway through a push would leave an article half sent,
+        # and the third is never started.
+        jobs.stop()
+        gate.set()
+        ended = settled()
+        check("stopping lets the article in hand finish and starts no other",
+              [r["slug"] for r in ended["result"]["pushed"]] == ["eastmarch", "norland"],
+              str(ended["result"])[:120])
+        check("and a stopped job says so, and how far it got",
+              ended["stopped"] and ended["done"] == 2 and not ended["running"],
+              str({k: ended[k] for k in ("stopped", "done", "running")}))
+        check("its answer is kept for a page that comes back afterwards",
+              routes.publish_job()["result"]["pushed"] == ended["result"]["pushed"])
+        check("the loop was told before every article it started, not after",
+              [h[:3] for h in heard[:2]] == [(0, 3, "Eastmarch"), (1, 3, "Norland")],
+              str(heard))
+
+        # Run to the end, a finished job counts everything.
+        gate.set()
+        jobs.start("push", work)
+        whole = settled()
+        check("a job left alone reads to the end and counts all of it",
+              whole["done"] == 3 and not whole["stopped"]
+              and len(whole["result"]["pushed"]) == 3, str(whole)[:120])
+
+        # A job that raises is a finished job with the reason, not a thread
+        # that dies and leaves the page watching forever.
+        def broken(watch):  # noqa: ANN001, ARG001
+            raise publish.PublishError("World Anvil said no")
+        jobs.start("check", broken)
+        failed = settled()
+        check("a job that raises ends, and says why",
+              not failed["running"] and failed["error"] == "World Anvil said no",
+              str(failed)[:120])
+        first = failed["id"]
+        # Shaped like a real answer: the contract check further on reads
+        # whatever job this leaves behind against the editor's types.
+        jobs.start("create", lambda watch: {"created": [], "failed": []})
+        check("every job has an id of its own",
+              settled()["id"] != first)
+    finally:
+        gate.set()
+        settled()
+        publish.push, publish.time.sleep = was_push, was_sleep
+
+    # The route refuses what it cannot run before anything starts.
+    from fastapi import HTTPException
+    for body, why in ((routes.JobRequest(kind="delete"), "an unknown kind"),
+                      (routes.JobRequest(kind="push"), "a push naming nothing")):
+        try:
+            routes.publish_job_start(body)
+            check(f"{why} is refused", False, "it started")
+        except HTTPException as exc:
+            check(f"{why} is refused", exc.status_code == 400, str(exc.detail))
+    check("and neither left a job running", not jobs.current()["running"])

@@ -59,7 +59,9 @@ publish path needs them, and it says so plainly when they are missing.
   Anvil holds that the file does not, writes it in on a second press, and
   commits the result. No local field is ever emptied by a pull.
 - Publishes the whole corpus from one page, entity by entity, with the same
-  guards a single push has.
+  guards a single push has. The check, the push and the pull run on the
+  backend, so other screens can be opened while they go: a strip at the top of
+  every screen shows how far one has got, and the page picks it back up.
 - Brings many back the other way. A check can only say that an article moved
   on the site, because it is working out what the file would send; asking the
   other way round names the fields, and pulls the chosen ones in one press.
@@ -124,13 +126,13 @@ companion_app/.venv/Scripts/python.exe companion_app/selftest_writes.py
 npm test --prefix companion_app/web
 ```
 
-`selftest.py` is local and needs no credentials: 499 checks over every entity,
+`selftest.py` is local and needs no credentials: 515 checks over every entity,
 every template and the converter. `selftest_live.py` performs the reads that
 cannot be checked without World Anvil, and writes nothing.
 `selftest_writes.py` is the only file here that changes anything on the site,
 and it is a dry run until `--write`.
 
-The editor's own suite — 340 tests across 19 files — covers the parts that
+The editor's own suite — 374 tests across 19 files — covers the parts that
 only exist in the browser: how the article list groups and folds, what a
 failed call says to a person, which stored settings are trusted, and what each
 screen's address means. Four bugs in one day lived in exactly that gap and none
@@ -138,7 +140,7 @@ of them were reachable from Python.
 
 ## What selftest guarantees
 
-499 checks, none of which touch the network — which is checked by running it
+515 checks, none of which touch the network — which is checked by running it
 with every outbound request made to raise, not merely intended. Among them:
 
 - Every template in the registry has its full field set.
