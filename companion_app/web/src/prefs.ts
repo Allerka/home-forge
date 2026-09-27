@@ -18,6 +18,9 @@ export function sameShape(value: unknown, fallback: unknown): boolean {
   if (Array.isArray(fallback)) return Array.isArray(value);
   if (fallback === null) return value === null;
   if (value === null) return false;
+  // An array is `typeof "object"`, so without this a stored array stands in
+  // for a settings object and every field of it reads as undefined.
+  if (Array.isArray(value)) return false;
   return typeof value === typeof fallback;
 }
 
@@ -36,20 +39,34 @@ export function stored<T>(key: string, fallback: T): T {
   }
 }
 
+/** Write one setting. For state this hook does not own, kept here so the
+ *  prefix and the guard live in one place. */
+export function remember<T>(key: string, value: T): void {
+  try {
+    window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+  } catch {
+    // Nothing to do about it, and nothing worth interrupting for.
+  }
+}
+
+export function forget(key: string): void {
+  try {
+    window.localStorage.removeItem(PREFIX + key);
+  } catch {
+    // As above.
+  }
+}
+
 export function useStored<T>(key: string, fallback: T): [T, (next: T) => void] {
   const [value, setValue] = useState<T>(() => stored(key, fallback));
 
-  const remember = useCallback(
+  const keep = useCallback(
     (next: T) => {
       setValue(next);
-      try {
-        window.localStorage.setItem(PREFIX + key, JSON.stringify(next));
-      } catch {
-        // Nothing to do about it, and nothing worth interrupting for.
-      }
+      remember(key, next);
     },
     [key],
   );
 
-  return [value, remember];
+  return [value, keep];
 }

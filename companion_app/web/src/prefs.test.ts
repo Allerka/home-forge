@@ -55,3 +55,16 @@ describe("reading a stored setting", () => {
     expect(stored<string[]>("collapsedGroups", [])).toEqual(["People"]);
   });
 });
+
+describe("a stored value of the wrong shape", () => {
+  test("an array does not stand in for a settings object", () => {
+    // `typeof []` is "object", so without a check for it a stored array
+    // passed for an object and every field of it read as undefined.
+    expect(sameShape(["a", "b"], { at: "", plan: null })).toBe(false);
+    expect(sameShape({ at: "", plan: null }, { at: "", plan: null })).toBe(true);
+  });
+
+  test("and an object does not stand in for a list", () => {
+    expect(sameShape({ 0: "a" }, [])).toBe(false);
+  });
+});
