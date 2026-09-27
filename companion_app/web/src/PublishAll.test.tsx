@@ -124,6 +124,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // The page keeps its check in local storage now, so one test's plan would
+  // otherwise be the next one's starting point.
+  window.localStorage.clear();
 });
 
 describe("reading many articles", () => {
@@ -580,5 +583,73 @@ describe("what the panel leads with", () => {
     // "icon" on its own told nobody anything, which is what was wrong with it.
     await waitFor(() =>
       expect(screen.getByText(/icon · ra-campfire → ra-tree/)).toBeDefined());
+  });
+});
+
+describe("a check that outlives the page", () => {
+  /**
+   * A full check is a hundred and fifty requests and several minutes, and it
+   * used to die the moment somebody clicked an article in the list beside it.
+   * It is kept now — with the moment it was taken, because a check is only
+   * true until somebody edits something, and nothing in the list would show
+   * that it had gone stale.
+   */
+  async function checkedOnce() {
+    const { fetcher } = serving({ slugs: ["a", "b"] });
+    vi.stubGlobal("fetch", fetcher);
+    const view = render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/2 of 2 tracked articles read/)).toBeDefined());
+    return view;
+  }
+
+  test("comes back after the page is left and reopened", async () => {
+    const view = await checkedOnce();
+    view.unmount();
+
+    const { fetcher } = serving({ slugs: ["a", "b"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    // Without pressing Check again.
+    expect(screen.getByText(/2 of 2 tracked articles read/)).toBeDefined();
+  });
+
+  test("and says how old it is rather than passing for current", async () => {
+    const view = await checkedOnce();
+    view.unmount();
+    const { fetcher } = serving({ slugs: ["a", "b"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    expect(screen.getByText(/Read just now/)).toBeDefined();
+    expect(screen.getByText(/edited since, here or on World Anvil, is not in this/))
+      .toBeDefined();
+  });
+
+  test("throwing it away leaves nothing behind", async () => {
+    const view = await checkedOnce();
+    view.unmount();
+    const { fetcher } = serving({ slugs: ["a", "b"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "throw it away" }));
+    expect(screen.queryByText(/tracked articles read/)).toBeNull();
+    expect(window.localStorage.getItem("meridia.publishCheck")).toBeNull();
+  });
+
+  test("nothing is kept before a check has ever run", () => {
+    const { fetcher } = serving({ slugs: ["a"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    expect(window.localStorage.getItem("meridia.publishCheck")).toBeNull();
+    expect(screen.queryByText(/Read /)).toBeNull();
+  });
+
+  test("a stored value of the wrong shape is ignored, not rendered", () => {
+    window.localStorage.setItem("meridia.publishCheck", '["not", "a", "check"]');
+    const { fetcher } = serving({ slugs: ["a"] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    expect(screen.queryByText(/tracked articles read/)).toBeNull();
   });
 });

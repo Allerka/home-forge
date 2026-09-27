@@ -5,6 +5,53 @@ import type {
 import {
   createAll, planAll, planCandidates, pullAll, pullPlanAll, pushAll, readable,
 } from "./api";
+import { forget, remember, stored } from "./prefs";
+
+/**
+ * What a check found, kept so that opening an article does not throw it away.
+ *
+ * `prefs` is for view settings — which rows are shown, which headings are
+ * folded — and a check result is not one of those. It is here anyway because
+ * of what it costs: a hundred and fifty requests and several minutes, lost to
+ * a click on an article in the list beside it.
+ *
+ * What makes that safe is that it carries the moment it was taken. A folded
+ * heading is true until somebody unfolds it; a check is true until somebody
+ * edits an article, here or on the site. So it comes back saying how old it
+ * is, and thrown away with one press.
+ */
+const KEPT = "publishCheck";
+
+type Kept = {
+  /** When the check finished, ISO. Empty means nothing was ever kept. */
+  at: string;
+  plan: BulkPlan | null;
+  chosen: string[];
+  uncreated: Uncreated[];
+  making: string[];
+  back: BulkPullPlan | null;
+  bringing: string[];
+};
+
+const NOTHING: Kept = {
+  at: "", plan: null, chosen: [], uncreated: [], making: [], back: null,
+  bringing: [],
+};
+
+/** How long ago, in the words somebody would use out loud. */
+function since(at: string): string {
+  const ms = Date.now() - new Date(at).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "a moment ago";
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes === 1) return "a minute ago";
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours === 1) return "an hour ago";
+  if (hours < 24) return `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}
 
 /**
  * Publishing several entities at once. Checking and sending stay two separate
@@ -18,8 +65,12 @@ export default function PublishAll({
   onClose: () => void;
   onPushed: () => void;
 }) {
-  const [plan, setPlan] = useState<BulkPlan | null>(null);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // Read once, at mount, from whatever the last check left behind.
+  const was = useRef(stored<Kept>(KEPT, NOTHING)).current;
+  const [plan, setPlan] = useState<BulkPlan | null>(was.plan);
+  const [chosen, setChosen] = useState<Set<string>>(new Set(was.chosen));
+  // When the kept check was taken, so the page can say rather than imply.
+  const [taken, setTaken] = useState(was.at);
   const [result, setResult] = useState<BulkResult | null>(null);
   const [busy, setBusy] = useState<
     "" | "checking" | "pushing" | "creating" | "reading" | "pulling"
@@ -27,8 +78,8 @@ export default function PublishAll({
   // The other direction. A check works out what each file would send, so an
   // article somebody edited on the site reads as a conflict and nothing more.
   // Asking what it holds is a second pass, in the opposite direction.
-  const [back, setBack] = useState<BulkPullPlan | null>(null);
-  const [bringing, setBringing] = useState<Set<string>>(new Set());
+  const [back, setBack] = useState<BulkPullPlan | null>(was.back);
+  const [bringing, setBringing] = useState<Set<string>>(new Set(was.bringing));
   const [brought, setBrought] = useState<BulkPullResult | null>(null);
   // How far a check has got: articles read, of how many, and the one in hand.
   const [read, setRead] = useState({ done: 0, total: 0, now: "" });
@@ -38,8 +89,8 @@ export default function PublishAll({
   // for one, so they were left out of this page entirely and a new article
   // could sit unpublished while the page that publishes everything said
   // nothing about it. Creating stays its own act, and its own button.
-  const [uncreated, setUncreated] = useState<Uncreated[]>([]);
-  const [making, setMaking] = useState<Set<string>>(new Set());
+  const [uncreated, setUncreated] = useState<Uncreated[]>(was.uncreated);
+  const [making, setMaking] = useState<Set<string>>(new Set(was.making));
   // Reading is a request per article and runs across many batches. Leaving the
   // page stops it rather than letting it go on asking World Anvil for articles
   // nobody is waiting to see.
@@ -53,6 +104,27 @@ export default function PublishAll({
   const [everything, setEverything] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!taken && !plan && !back) return;      // nothing worth keeping yet
+    remember<Kept>(KEPT, {
+      at: taken, plan, chosen: [...chosen], uncreated, making: [...making],
+      back, bringing: [...bringing],
+    });
+  }, [taken, plan, chosen, uncreated, making, back, bringing]);
+
+  function discard() {
+    forget(KEPT);
+    setPlan(null);
+    setChosen(new Set());
+    setBack(null);
+    setBringing(new Set());
+    setUncreated([]);
+    setMaking(new Set());
+    setTaken("");
+    setResult(null);
+    setBrought(null);
+  }
+
   // Read in batches rather than as one silent wait. Each article is a request
   // of its own on the backend, so a full check is a hundred-odd of them; asking
   // for a few at a time is what lets the page say where it has got to, and show
@@ -64,6 +136,10 @@ export default function PublishAll({
     setError(null);
     setResult(null);
     setPlan(null);
+    setBack(null);
+    setBringing(new Set());
+    setBrought(null);
+    setTaken("");
     setRead({ done: 0, total: 0, now: "" });
     try {
       const candidates = await planCandidates(!everything);
@@ -80,7 +156,11 @@ export default function PublishAll({
         uncreated: candidates.uncreated,
       };
       if (candidates.slugs.length === 0) {
+        // Nothing to read is still an answer, and worth keeping with its age:
+        // "nothing to send, as of an hour ago" is a different statement from
+        // "nothing to send".
         setPlan(gathered);
+        setTaken(new Date().toISOString());
         return;
       }
       for (let at = 0; at < candidates.slugs.length; at += BATCH) {
@@ -118,6 +198,7 @@ export default function PublishAll({
       setChosen(
         new Set(gathered.entries.filter((e) => e.pending > 0).map((e) => e.slug)),
       );
+      setTaken(new Date().toISOString());
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -419,6 +500,22 @@ export default function PublishAll({
                 ` · ${plan.changedLocally} differ from the manifest`}
               {sendable.length === 0 && busy !== "checking" && " · nothing to send"}
             </p>
+
+            {/* A check kept from an earlier visit. It is worth keeping — a
+                full one is a hundred and fifty requests — and it is worth
+                saying how old it is, because an article edited since is not
+                in it and nothing about the list above would show that. */}
+            {taken && busy === "" && (
+              <p className="mb-3 flex items-baseline gap-2 text-[11px] text-slate-500">
+                <span>
+                  Read {since(taken)}. Anything edited since, here or on World
+                  Anvil, is not in this.
+                </span>
+                <button onClick={discard} className="underline">
+                  throw it away
+                </button>
+              </p>
+            )}
 
             {sendable.length > 0 && (
               <>
