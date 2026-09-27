@@ -17,6 +17,8 @@ function serving(script: {
   slugs: string[];
   planned?: (batch: string[]) => unknown;
   pushed?: (batch: string[]) => unknown;
+  pullPlanned?: (batch: string[]) => unknown;
+  pulled?: (batch: string[]) => unknown;
 }) {
   const asked: { url: string; body: unknown }[] = [];
   const answer = (body: unknown) =>
@@ -59,6 +61,40 @@ function serving(script: {
           })),
           unreadable: [],
           uncreated: [],
+        },
+      );
+    }
+    if (url === "/api/publish/pull/plan") {
+      const batch = (body as { slugs: string[] }).slugs;
+      return answer(
+        script.pullPlanned?.(batch) ?? {
+          considered: batch.length,
+          asked: batch.length,
+          entries: batch.map((slug) => ({
+            slug,
+            title: slug.toUpperCase(),
+            sections: ["History"],
+            rows: [],
+            metadata: [],
+            blank: [],
+            composed: [],
+            uncommitted: [],
+          })),
+          unreadable: [],
+          coming: batch.length,
+        },
+      );
+    }
+    if (url === "/api/publish/pull") {
+      const batch = (body as { slugs: string[] }).slugs;
+      return answer(
+        script.pulled?.(batch) ?? {
+          pulled: batch.map((slug) => ({
+            slug, pulled: ["History"], failed: [], kept: null, commit: null,
+          })),
+          failed: [],
+          quiet: [],
+          verified: true,
         },
       );
     }
@@ -308,5 +344,147 @@ describe("articles that are not on World Anvil yet", () => {
     );
     expect(asked).toHaveBeenCalled();
     expect(String(asked.mock.calls[0][0])).toMatch(/private draft/);
+  });
+});
+
+describe("the other direction", () => {
+  /**
+   * A check works out what each file would send, so an article somebody
+   * edited on the site reads as a conflict and nothing more. Knowing that
+   * something differs is not knowing what differs, and the answer only
+   * exists reading the other way round.
+   */
+  const conflicted = (slugs: string[]) => ({
+    slugs,
+    planned: (batch: string[]) => ({
+      scope: "named", considered: batch.length, tracked: slugs.length,
+      changedLocally: slugs.length,
+      entries: batch.map((slug) => ({
+        slug, title: slug.toUpperCase(), template: "person", pending: 0,
+        fields: [], links: [], panel: false, properties: [], refused: [],
+        conflict: { cached: "2026-09-01", live: "2026-09-20" }, blocked: [],
+      })),
+      unreadable: [], uncreated: [],
+    }),
+  });
+
+  async function checked(script: Parameters<typeof serving>[0]) {
+    const { fetcher, asked } = serving(script);
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Changed on World Anvil since last read/))
+        .toBeDefined());
+    return { asked };
+  }
+
+  test("a conflict offers to say what the site holds", async () => {
+    await checked(conflicted(["a", "b"]));
+    expect(screen.getByRole("button", { name: "See what World Anvil holds" }))
+      .toBeDefined();
+  });
+
+  test("and asking names the fields, not just the articles", async () => {
+    const { asked } = await checked(conflicted(["a", "b"]));
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() =>
+      expect(screen.getByText(/2 articles have something to bring back/))
+        .toBeDefined());
+    // The whole point: the field name, on each article.
+    expect(screen.getAllByText("History").length).toBe(2);
+    const plans = asked.filter((a) => a.url === "/api/publish/pull/plan");
+    expect((plans[0].body as { slugs: string[] }).slugs).toEqual(["a", "b"]);
+  });
+
+  test("only the conflicted articles are asked about", async () => {
+    const { asked } = await checked({
+      slugs: ["a", "b", "c"],
+      planned: (batch: string[]) => ({
+        scope: "named", considered: batch.length, tracked: 3, changedLocally: 3,
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), template: "person", pending: 0,
+          fields: [], links: [], panel: false, properties: [], refused: [],
+          conflict: slug === "b"
+            ? { cached: "2026-09-01", live: "2026-09-20" } : null,
+          blocked: [],
+        })),
+        unreadable: [], uncreated: [],
+      }),
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() => {
+      const plans = asked.filter((a) => a.url === "/api/publish/pull/plan");
+      expect((plans[0].body as { slugs: string[] }).slugs).toEqual(["b"]);
+    });
+  });
+
+  test("one the file already matches is listed and cannot be ticked", async () => {
+    await checked({
+      ...conflicted(["a"]),
+      pullPlanned: (batch: string[]) => ({
+        considered: 1, asked: 1, coming: 0, unreadable: [],
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), sections: [], rows: [],
+          metadata: [], blank: [], composed: [], uncommitted: [],
+        })),
+      }),
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Nothing to bring back/)).toBeDefined());
+    const row = screen.getByText(/the file already says what the site says/)
+      .closest("label")!;
+    expect(row.querySelector("input")).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: /^Pull / })).toBeNull();
+  });
+
+  test("a field the site holds empty is named as kept, not pulled", async () => {
+    await checked({
+      ...conflicted(["a"]),
+      pullPlanned: (batch: string[]) => ({
+        considered: 1, asked: 1, coming: 1, unreadable: [],
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), sections: ["History"], rows: [],
+          metadata: [], blank: ["Culture"], composed: [], uncommitted: [],
+        })),
+      }),
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Empty on the site, kept here: Culture/))
+        .toBeDefined());
+  });
+
+  test("pulling sends the chosen ones, a couple at a time", async () => {
+    const { asked } = await checked(conflicted(["a", "b", "c"]));
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Pull 3 / })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /^Pull 3 / }));
+    await waitFor(() =>
+      expect(screen.getByText(/Pulled 3 articles/)).toBeDefined());
+    const pulls = asked.filter((a) => a.url === "/api/publish/pull");
+    expect(pulls.length).toBe(2);
+    expect((pulls[0].body as { slugs: string[] }).slugs).toHaveLength(2);
+    expect((pulls[1].body as { slugs: string[] }).slugs).toHaveLength(1);
+  });
+
+  test("and asks before writing over anything", async () => {
+    const asked_ = vi.fn((_message?: string) => false);
+    vi.stubGlobal("confirm", asked_);
+    const { asked } = await checked(conflicted(["a"]));
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what World Anvil holds" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Pull 1 / })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /^Pull 1 / }));
+    expect(String(asked_.mock.calls[0][0])).toMatch(/over the local copy/);
+    expect(asked.filter((a) => a.url === "/api/publish/pull")).toEqual([]);
   });
 });

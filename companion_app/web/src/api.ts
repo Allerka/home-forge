@@ -1048,6 +1048,68 @@ export function createAll(slugs: string[]) {
   });
 }
 
+/** What a pull would bring back across several entities, by field.
+ *
+ * The check runs the other way round — it works out what each file would
+ * send — so a remote that has moved reads as a conflict and nothing more.
+ * This is the only direction that says what moved. */
+export type BulkPullEntry = {
+  slug: string;
+  title: string;
+  url?: string;
+  updateDate?: string;
+  /** Prose fields, landing as `## Label` sections. */
+  sections: string[];
+  /** Short values, landing as Vital Statistics rows. */
+  rows: string[];
+  /** The article's own properties — its icon, where it is filed. */
+  metadata: string[];
+  /** Held empty on the site while the file has text. Never written: a blank
+   *  there is as likely to mean the field was never pushed. */
+  blank: string[];
+  composed: string[];
+  uncommitted: string[];
+};
+
+export type BulkPullPlan = {
+  considered: number;
+  asked: number;
+  entries: BulkPullEntry[];
+  unreadable: { slug: string; title: string; reason: string }[];
+  /** How many have anything to bring back. */
+  coming: number;
+};
+
+export type BulkPullResult = {
+  pulled: {
+    slug: string;
+    pulled: string[];
+    failed: string[];
+    kept?: string | null;
+    commit?: Commit | null;
+  }[];
+  failed: { slug: string; reason: string }[];
+  quiet: { slug: string; reason: string }[];
+  verified: boolean;
+};
+
+export function pullPlanAll(slugs: string[]) {
+  return json<BulkPullPlan>("/api/publish/pull/plan", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slugs }),
+  });
+}
+
+/** Write what the site holds into each of these files. Sends nothing. */
+export function pullAll(slugs: string[]) {
+  return json<BulkPullResult>("/api/publish/pull", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slugs }),
+  });
+}
+
 export function pushAll(slugs: string[]) {
   return json<BulkResult>("/api/publish/push", {
     method: "POST",

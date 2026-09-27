@@ -1941,6 +1941,97 @@ def create_all(slugs: list[str]) -> dict:
     return {"created": made, "failed": failed}
 
 
+def pull_plan_all(slugs: list[str]) -> dict:
+    """What a pull would bring back for each of these, without writing.
+
+    The check on the publish page runs the other way round: it works out what
+    the file would send, so a remote that has moved shows up as a conflict and
+    nothing more. Knowing something differs is not knowing what differs, and
+    the answer only exists in this direction.
+    """
+    module = _push_module()
+    known = {e.slug: e for e in entities.listing()}
+
+    rows, unreadable = [], []
+    for slug in slugs:
+        if slug not in known:
+            unreadable.append({"slug": slug, "title": slug,
+                               "reason": "no entity by that name"})
+            continue
+        try:
+            plan = pull_status(slug)
+        except PublishError as exc:
+            unreadable.append({"slug": slug, "title": known[slug].title,
+                               "reason": str(exc)})
+            # Nothing answered, and the rest would each wait out a timeout
+            # before saying so.
+            if exc.kind == "offline":
+                break
+            continue
+        if not plan["tracked"]:
+            unreadable.append({"slug": slug, "title": known[slug].title,
+                               "reason": plan["reason"]})
+            continue
+        rows.append({
+            "slug": slug,
+            "title": known[slug].title,
+            "url": plan.get("url"),
+            "updateDate": plan.get("updateDate"),
+            "sections": [s["label"] for s in plan["sections"]],
+            "rows": [r["label"] for r in plan["rows"]],
+            "metadata": [m["label"] for m in plan["metadata"]],
+            # Reported rather than written: a field the site holds empty while
+            # the file has text is as likely to have never been pushed.
+            "blank": [b["label"] for b in plan["blank"]],
+            "composed": [c["label"] for c in plan["composed"]],
+            "uncommitted": plan["uncommitted"],
+        })
+        time.sleep(module.THROTTLE)
+
+    return {
+        "considered": len(rows) + len(unreadable),
+        "asked": len(slugs),
+        "entries": rows,
+        "unreadable": unreadable,
+        # The ones worth a press: everything else read the same both sides.
+        "coming": sum(1 for r in rows
+                      if r["sections"] or r["rows"] or r["metadata"]),
+    }
+
+
+def pull_all(slugs: list[str]) -> dict:
+    """Pull the named entities one at a time, carrying on past a failure.
+
+    Each goes through the same path a single pull takes, so every guard
+    applies: the file is copied to `schemas/pulled-over/` first, no local field
+    is emptied, and the entity is committed when something lands.
+    """
+    module = _push_module()
+    done, failed, quiet = [], [], []
+    for slug in slugs:
+        try:
+            result = pull(slug)
+        except PublishError as exc:
+            failed.append({"slug": slug, "reason": str(exc)})
+            if exc.kind == "offline":
+                break
+            continue
+        except KeyError:
+            failed.append({"slug": slug, "reason": "no entity by that name"})
+            continue
+        if not result["pulled"]:
+            quiet.append({"slug": slug, "reason": "the file already said it"})
+        else:
+            done.append({"slug": slug, "pulled": result["pulled"],
+                         "failed": result["failed"],
+                         "kept": result.get("kept"),
+                         "commit": result.get("commit")})
+        time.sleep(module.THROTTLE)
+
+    return {"pulled": done, "failed": failed, "quiet": quiet,
+            "verified": bool(done) and not any(d["failed"] for d in done)}
+
+
 def push_all(slugs: list[str]) -> dict:
     """Push the named entities one at a time, carrying on past a failure.
 
