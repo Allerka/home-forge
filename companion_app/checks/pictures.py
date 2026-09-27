@@ -280,11 +280,15 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
           "filename" not in fields and "size" not in fields, str(sorted(fields)))
     check("the title is, because it is the name that shows", "title" in fields)
 
-    slots = pub.image_slots("norland")
+    # `live={}` rather than letting it fetch. What is checked here is which
+    # slots a template declares, which the live article has no say in — and
+    # this suite is local: it ran a request to World Anvil for years of runs
+    # and only said so on the day the connection dropped mid-check.
+    slots = pub.image_slots("norland", live={})
     keys = [s["key"] for s in slots["slots"]]
     check("an organization can hold a flag and a cover",
           keys == ["flag", "cover"], str(keys))
-    bare = [s["key"] for s in pub.image_slots("basilisk")["slots"]]
+    bare = [s["key"] for s in pub.image_slots("basilisk", live={})["slots"]]
     check("a species has only a cover, since its template declares no image field",
           bare == ["cover"], str(bare))
 
