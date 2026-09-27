@@ -111,7 +111,23 @@ export function readable(e: unknown): string {
 
 
 /** What the backend says about itself: answering at all, and running current code. */
-export type Health = { ok: boolean; templates: number; stale: boolean };
+/** Long work going on on the backend, which carries on when its page is left. */
+export type Working = {
+  what: "publish" | "pictures";
+  kind: string;
+  done: number;
+  total: number;
+  now: string;
+  stopping: boolean;
+};
+
+export type Health = {
+  ok: boolean;
+  templates: number;
+  stale: boolean;
+  working: Working[];
+  lastJob: { id: string; kind: string; finishedAt: string };
+};
 
 export async function health(): Promise<Health | null> {
   try {
@@ -1010,43 +1026,8 @@ export type BulkResult = {
   verified: boolean;
 };
 
-export function planAll(onlyChanged: boolean, slugs?: string[]) {
-  return json<BulkPlan>("/api/publish/plan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(slugs ? { slugs } : { onlyChanged }),
-  });
-}
-
-/** Which entities a check would read. Local, so it answers at once. */
-export type BulkCandidates = {
-  slugs: string[];
-  titles: Record<string, string>;
-  tracked: number;
-  changedLocally: number;
-  scope: "changed" | "everything";
-  uncreated: Uncreated[];
-};
-
-export function planCandidates(onlyChanged: boolean) {
-  return json<BulkCandidates>(
-    `/api/publish/candidates?onlyChanged=${onlyChanged}`,
-  );
-}
-
 /** Entities that exist here and not yet on World Anvil. */
 export type Uncreated = { slug: string; title: string; template: string };
-
-export function createAll(slugs: string[]) {
-  return json<{
-    created: { slug: string; wa_id: string; state: string }[];
-    failed: { slug: string; reason: string }[];
-  }>("/api/publish/create", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ slugs }),
-  });
-}
 
 /** What a pull would bring back across several entities, by field.
  *
@@ -1094,29 +1075,54 @@ export type BulkPullResult = {
   verified: boolean;
 };
 
-export function pullPlanAll(slugs: string[]) {
-  return json<BulkPullPlan>("/api/publish/pull/plan", {
+export type CreatedAll = {
+  created: { slug: string; wa_id: string; state: string }[];
+  failed: { slug: string; reason: string }[];
+};
+
+/** Which loop a job runs: a check, reading back what moved on the site,
+ *  pulling it in, pushing, creating. */
+export type JobKind = "check" | "look" | "pull" | "push" | "create";
+
+/**
+ * A check, push or pull across many articles, running on the backend.
+ *
+ * It used to run in the page, which meant leaving the page ended it. Now the
+ * page starts it and watches it, and can come back to it. `result` is what it
+ * has found so far while it runs, and the whole answer once it has finished.
+ */
+export type PublishJob = {
+  id: string;
+  kind: JobKind | "";
+  running: boolean;
+  stopping: boolean;
+  stopped: boolean;
+  done: number;
+  total: number;
+  /** The article in hand. */
+  now: string;
+  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | null;
+  error: string;
+  startedAt: string;
+  finishedAt: string;
+};
+
+export function startJob(kind: JobKind,
+                         options: { slugs?: string[]; onlyChanged?: boolean } = {}) {
+  return json<PublishJob>("/api/publish/job", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ slugs }),
+    body: JSON.stringify({ kind, ...options }),
   });
 }
 
-/** Write what the site holds into each of these files. Sends nothing. */
-export function pullAll(slugs: string[]) {
-  return json<BulkPullResult>("/api/publish/pull", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ slugs }),
-  });
+export function publishJob() {
+  return json<PublishJob>("/api/publish/job", { cache: "no-store" });
 }
 
-export function pushAll(slugs: string[]) {
-  return json<BulkResult>("/api/publish/push", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ slugs }),
-  });
+/** Stop before the next article. The one in hand is finished first. */
+export function stopJob() {
+  return json<PublishJob>("/api/publish/job/stop", { method: "POST" });
 }
 
 export type SidebarLabel = {

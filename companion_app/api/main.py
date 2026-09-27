@@ -24,7 +24,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import chronology, entities, publish, todo  # noqa: E402
+from api import chronology, entities, jobs, publish, todo  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
@@ -110,10 +110,29 @@ def health() -> dict:
     page asks this and says so rather than leaving it to be discovered through
     a 500 or a feature that does nothing.
     """
+    job = jobs.current()
+    pictures = publish.image_progress()
+    # Long work runs here rather than in a page, so it goes on after its page
+    # is left. Said here, which every screen already asks, so any of them can
+    # show that it is still going and how far it has got.
+    working = []
+    if job["running"]:
+        working.append({"what": "publish", "kind": job["kind"],
+                        "done": job["done"], "total": job["total"],
+                        "now": job["now"], "stopping": job["stopping"]})
+    if pictures.get("running"):
+        working.append({"what": "pictures", "kind": pictures.get("phase") or "",
+                        "done": pictures.get("done", 0),
+                        "total": pictures.get("total", 0), "now": "",
+                        "stopping": bool(pictures.get("cancel"))})
     return {
         "ok": True,
         "templates": len(wa_templates.registry()),
         "stale": _code_stamp() != LOADED,
+        "working": working,
+        # So a page can tell that a job it did not watch has ended.
+        "lastJob": {"id": job["id"], "kind": job["kind"],
+                    "finishedAt": job["finishedAt"]},
     }
 
 
@@ -308,76 +327,58 @@ def chronology_update(key: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-class BulkPlanRequest(BaseModel):
+class JobRequest(BaseModel):
+    kind: str
     slugs: list[str] | None = None
     onlyChanged: bool = True
 
 
-class BulkPushRequest(BaseModel):
-    slugs: list[str]
+# What each kind of job runs. The check is the only one that works out its own
+# list; the rest are given the articles somebody ticked.
+_JOB_WORK = {
+    "check": lambda body: lambda watch: publish.plan_all(
+        body.slugs, body.onlyChanged, watch),
+    "look": lambda body: lambda watch: publish.pull_plan_all(body.slugs, watch),
+    "pull": lambda body: lambda watch: publish.pull_all(body.slugs, watch),
+    "push": lambda body: lambda watch: publish.push_all(body.slugs, watch),
+    "create": lambda body: lambda watch: publish.create_all(body.slugs, watch),
+}
 
 
-@app.get("/api/publish/candidates")
-def publish_candidates(onlyChanged: bool = True) -> dict:  # noqa: N803 - query name
-    """Which entities a check would read. Local only; asks World Anvil nothing."""
-    return publish.candidates(onlyChanged)
+@app.post("/api/publish/job")
+def publish_job_start(body: JobRequest) -> dict:
+    """Start a check, a push or a pull across many articles, and return at once.
 
-
-@app.post("/api/publish/plan")
-def publish_plan_all(body: BulkPlanRequest) -> dict:
-    """What a push would send across the corpus. Sends nothing."""
-    try:
-        return publish.plan_all(body.slugs, body.onlyChanged)
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
-
-
-@app.post("/api/publish/create")
-def publish_create_all(body: BulkPushRequest) -> dict:
-    """Create the named entities on World Anvil, each as a private draft."""
-    if not body.slugs:
+    It runs on the backend so that leaving the page does not stop it; the page
+    watches it through the GET beside this one and picks it up on return."""
+    if body.kind not in _JOB_WORK:
+        raise HTTPException(status_code=400,
+                            detail=f"no job called {body.kind!r}")
+    if body.kind != "check" and not body.slugs:
         raise HTTPException(status_code=400, detail="name at least one entity")
+    # Credentials are checked here, where the answer can reach the page as an
+    # error, rather than on the thread, where it would arrive as a finished
+    # job that failed.
     try:
-        return publish.create_all(body.slugs)
+        publish._push_module()
     except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    try:
+        return jobs.start(body.kind, _JOB_WORK[body.kind](body))
+    except jobs.Busy as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-@app.post("/api/publish/pull/plan")
-def publish_pull_plan(body: BulkPushRequest) -> dict:
-    """What a pull would bring back for each of these. Writes nothing.
-
-    The check runs in the other direction and can only say that a remote has
-    moved. This says what it holds.
-    """
-    if not body.slugs:
-        raise HTTPException(status_code=400, detail="name at least one entity")
-    try:
-        return publish.pull_plan_all(body.slugs)
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=502, detail=str(exc))
+@app.get("/api/publish/job")
+def publish_job() -> dict:
+    """Where the running job has got to, or how the last one ended. Local only."""
+    return jobs.current()
 
 
-@app.post("/api/publish/pull")
-def publish_pull_all(body: BulkPushRequest) -> dict:
-    """Pull the named entities, one at a time."""
-    if not body.slugs:
-        raise HTTPException(status_code=400, detail="name at least one entity")
-    try:
-        return publish.pull_all(body.slugs)
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
-@app.post("/api/publish/push")
-def publish_push_all(body: BulkPushRequest) -> dict:
-    """Push the named entities, one at a time."""
-    if not body.slugs:
-        raise HTTPException(status_code=400, detail="name at least one entity")
-    try:
-        return publish.push_all(body.slugs)
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+@app.post("/api/publish/job/stop")
+def publish_job_stop() -> dict:
+    """Stop the job before its next article. The one in hand finishes."""
+    return jobs.stop()
 
 
 @app.get("/api/categories")

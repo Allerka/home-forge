@@ -32,13 +32,18 @@ function entity(title: string, extra: Record<string, unknown> = {}) {
 
 /** A backend that answers, until it is told to stop. */
 function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
-  const state = { up: true, stale: options.stale ?? false };
+  const state = {
+    up: true, stale: options.stale ?? false, working: [] as unknown[],
+  };
   const fetcher = vi.fn((url: string) => {
     if (!state.up) return Promise.reject(new TypeError("Failed to fetch"));
     const ok = (body: unknown) =>
       Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
     if (url.startsWith("/api/health")) {
-      return ok({ ok: true, templates: 26, stale: state.stale });
+      return ok({
+        ok: true, templates: 26, stale: state.stale, working: state.working,
+        lastJob: { id: "", kind: "", finishedAt: "" },
+      });
     }
     if (url === "/api/entities") {
       return ok({
@@ -89,6 +94,9 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // The address is the screen, and jsdom keeps it between tests: one that
+  // opens the publish page would start the next one there.
+  window.history.replaceState(null, "", "/");
 });
 
 describe("when the backend is not there", () => {
@@ -238,5 +246,63 @@ describe("the marks against an article", () => {
     );
     expect(screen.queryByTitle(/differs from the last recorded push/)).toBeNull();
     expect(screen.queryByTitle(/changed since the last commit/)).toBeNull();
+  });
+});
+
+describe("work still going on the backend", () => {
+  /**
+   * A check, a push or a pull runs on the backend now, so it carries on when
+   * its page is left. Leaving it used to leave no sign that anything was
+   * still happening, or that it had finished with something to show.
+   */
+  const pushing = {
+    what: "publish", kind: "push", done: 3, total: 10, now: "Norland",
+    stopping: false,
+  };
+
+  test("is shown on another screen, with where it has got to", async () => {
+    const { fetcher, state } = backend();
+    state.working = [pushing];
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("Pushing")).toBeDefined());
+    expect(screen.getByText(/3 of 10 · Norland/)).toBeDefined();
+    expect(screen.getByRole("button", { name: "open Publish" })).toBeDefined();
+  });
+
+  test("and opens the page it belongs to", async () => {
+    const { fetcher, state } = backend();
+    state.working = [pushing];
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "open Publish" })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "open Publish" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Publish" })).toBeDefined());
+  });
+
+  test("says so when it ends while its page is closed", async () => {
+    const { fetcher, state } = backend();
+    state.working = [pushing];
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() => expect(screen.getByText("Pushing")).toBeDefined());
+    state.working = [];
+    await waitFor(() =>
+      expect(screen.getByText("The push has finished.")).toBeDefined(),
+      { timeout: 5000 });
+    expect(screen.getByRole("button", { name: "see what it found" })).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "dismiss" }));
+    expect(screen.queryByText("The push has finished.")).toBeNull();
+  });
+
+  test("and nothing is shown when nothing is running", async () => {
+    const { fetcher } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined());
+    expect(screen.queryByText(/open Publish|open Pictures/)).toBeNull();
   });
 });

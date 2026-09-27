@@ -111,8 +111,9 @@ def the_http_surface_answers() -> None:
     check("and they are kept apart from what a push would send",
           not (here_only & set(every["slugs"])))
     from api import main as http_layer
-    check("creating them has a route of its own",
-          ("/api/publish/create", "POST") in
+    check("creating them is a job of its own",
+          "create" in http_layer._JOB_WORK
+          and ("/api/publish/job", "POST") in
           {(r.path, verb) for r in http_layer.app.routes
            for verb in getattr(r, "methods", ())})
     drifted = publish_module.candidates(only_changed=True)

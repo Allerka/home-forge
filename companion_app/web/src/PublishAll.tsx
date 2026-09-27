@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
-  BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, Uncreated,
+  BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, CreatedAll,
+  JobKind, PublishJob, Uncreated,
 } from "./api";
-import {
-  createAll, planAll, planCandidates, pullAll, pullPlanAll, pushAll, readable,
-} from "./api";
+import { publishJob, readable, startJob, stopJob } from "./api";
 import { forget, remember, stored } from "./prefs";
 
 /**
@@ -31,11 +30,16 @@ type Kept = {
   making: string[];
   back: BulkPullPlan | null;
   bringing: string[];
+  result: BulkResult | null;
+  brought: BulkPullResult | null;
+  /** The last job whose answer was taken in, so a job that finished while the
+   *  page was closed is taken in once on return, and only once. */
+  adopted: string;
 };
 
 const NOTHING: Kept = {
   at: "", plan: null, chosen: [], uncreated: [], making: [], back: null,
-  bringing: [],
+  bringing: [], result: null, brought: null, adopted: "",
 };
 
 /** How long ago, in the words somebody would use out loud. */
@@ -53,64 +57,261 @@ function since(at: string): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
+type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling";
+
+const BUSY: Record<JobKind, Busy> = {
+  check: "checking", look: "reading", pull: "pulling", push: "pushing",
+  create: "creating",
+};
+
+/** What the progress line says a job is doing, counted and in hand. */
+const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> = {
+  check: {
+    done: "Read", doing: "reading",
+    note: "One request per article, a moment apiece. What has been read so far is listed below as it arrives.",
+  },
+  look: {
+    done: "Read", doing: "reading",
+    note: "Asking World Anvil what it holds for each article that moved there. Nothing is written.",
+  },
+  pull: {
+    done: "Wrote", doing: "pulling",
+    note: "Each file is copied aside first, written, and committed. What has landed so far is listed below.",
+  },
+  push: {
+    done: "Pushed", doing: "sending",
+    note: "Each one is read, written, read back and committed. What has gone so far is listed below as it lands.",
+  },
+  create: {
+    done: "Created", doing: "creating",
+    note: "Each arrives on World Anvil as a private draft.",
+  },
+};
+
+/** How often a running job is asked where it has got to. */
+const EVERY = 800;
+
 /**
  * Publishing several entities at once. Checking and sending stay two separate
  * presses, as they are for a single article: nothing leaves the machine until
  * a plan has been read and the entities to send have been chosen.
+ *
+ * The long work — the check, the push, the pull — runs on the backend as a
+ * job, and this page watches it. Leaving the page leaves the job running;
+ * coming back picks it up where it has got to, or takes in what it found if it
+ * finished in the meantime.
  */
 export default function PublishAll({
   onClose,
   onPushed,
+  every = EVERY,
 }: {
   onClose: () => void;
   onPushed: () => void;
+  /** How often to ask, in milliseconds. Shorter in the tests. */
+  every?: number;
 }) {
   // Read once, at mount, from whatever the last check left behind.
-  const was = useRef(stored<Kept>(KEPT, NOTHING)).current;
+  // Merged over the empty one, so a check kept by an older version of this
+  // page, before it kept pushes and pulls too, reads as having none of them.
+  const [was] = useState<Kept>(() => ({ ...NOTHING, ...stored<Kept>(KEPT, NOTHING) }));
   const [plan, setPlan] = useState<BulkPlan | null>(was.plan);
   const [chosen, setChosen] = useState<Set<string>>(new Set(was.chosen));
   // When the kept check was taken, so the page can say rather than imply.
   const [taken, setTaken] = useState(was.at);
-  const [result, setResult] = useState<BulkResult | null>(null);
-  const [busy, setBusy] = useState<
-    "" | "checking" | "pushing" | "creating" | "reading" | "pulling"
-  >("");
+  const [result, setResult] = useState<BulkResult | null>(was.result);
   // The other direction. A check works out what each file would send, so an
   // article somebody edited on the site reads as a conflict and nothing more.
   // Asking what it holds is a second pass, in the opposite direction.
   const [back, setBack] = useState<BulkPullPlan | null>(was.back);
   const [bringing, setBringing] = useState<Set<string>>(new Set(was.bringing));
-  const [brought, setBrought] = useState<BulkPullResult | null>(null);
-  // How far a check has got: articles read, of how many, and the one in hand.
-  const [read, setRead] = useState({ done: 0, total: 0, now: "" });
-  // The same, for the sending half.
-  const [sent, setSent] = useState({ done: 0, total: 0, now: "" });
+  const [brought, setBrought] = useState<BulkPullResult | null>(was.brought);
   // Entities with no article on World Anvil at all. A push has nothing to send
   // for one, so they were left out of this page entirely and a new article
   // could sit unpublished while the page that publishes everything said
   // nothing about it. Creating stays its own act, and its own button.
   const [uncreated, setUncreated] = useState<Uncreated[]>(was.uncreated);
   const [making, setMaking] = useState<Set<string>>(new Set(was.making));
-  // Reading is a request per article and runs across many batches. Leaving the
-  // page stops it rather than letting it go on asking World Anvil for articles
-  // nobody is waiting to see.
-  const wanted = useRef(true);
-  useEffect(() => {
-    wanted.current = true;
-    return () => {
-      wanted.current = false;
-    };
-  }, []);
+  const [adopted, setAdopted] = useState(was.adopted);
+  // The job this page is watching, as last reported.
+  const [job, setJob] = useState<PublishJob | null>(null);
+  // How the last job ended, when that is worth a line: stopped part way.
+  const [note, setNote] = useState("");
   const [everything, setEverything] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Which articles have already been offered with a box, so one arriving
+  // mid-check is ticked as it lands and a box somebody has since unticked is
+  // left alone.
+  const offered = useRef(new Set<string>());
+
+  const running = Boolean(job?.running);
+  const busy: Busy = running && job?.kind ? BUSY[job.kind] : "";
+
   useEffect(() => {
-    if (!taken && !plan && !back) return;      // nothing worth keeping yet
+    // A job's partial answer is not kept: after a restart it would come back
+    // looking like a finished check.
+    if (running) return;
+    if (!taken && !plan && !back && !result && !brought && !adopted) return;
     remember<Kept>(KEPT, {
       at: taken, plan, chosen: [...chosen], uncreated, making: [...making],
-      back, bringing: [...bringing],
+      back, bringing: [...bringing], result, brought, adopted,
     });
-  }, [taken, plan, chosen, uncreated, making, back, bringing]);
+  }, [running, taken, plan, chosen, uncreated, making, back, bringing, result,
+      brought, adopted]);
+
+  /** What a job has found so far, put where the page shows it. */
+  function show(j: PublishJob) {
+    if (!j.result) return;
+    const fresh = (slugs: string[]) => {
+      const now = slugs.filter((slug) => !offered.current.has(slug));
+      now.forEach((slug) => offered.current.add(slug));
+      return now;
+    };
+    if (j.kind === "check") {
+      const found = j.result as BulkPlan;
+      setPlan(found);
+      setUncreated(found.uncreated);
+      const ticked = fresh(found.entries.filter((e) => e.pending > 0).map((e) => e.slug));
+      if (ticked.length) setChosen((was) => new Set([...was, ...ticked]));
+    } else if (j.kind === "look") {
+      const found = j.result as BulkPullPlan;
+      setBack(found);
+      // Only the ones with something to bring back are ticked.
+      const ticked = fresh(found.entries
+        .filter((e) => e.sections.length || e.rows.length || e.metadata.length)
+        .map((e) => e.slug));
+      if (ticked.length) setBringing((was) => new Set([...was, ...ticked]));
+    } else if (j.kind === "pull") {
+      setBrought(j.result as BulkPullResult);
+    } else if (j.kind === "push") {
+      setResult(j.result as BulkResult);
+    }
+  }
+
+  /** A finished job, taken in once. */
+  function adopt(j: PublishJob) {
+    setAdopted(j.id);
+    setJob(j);
+    if (j.error) setError(j.error);
+    setNote(j.stopped ? `Stopped after ${j.done} of ${j.total}.` : "");
+    if (!j.result) return;
+    show(j);
+    if (j.kind === "check") {
+      const found = j.result as BulkPlan;
+      setMaking(new Set(found.uncreated.map((u) => u.slug)));
+      setTaken(j.finishedAt || new Date().toISOString());
+      // A run that ended short of the list without being asked to stopped
+      // because World Anvil went quiet, and the last article it could not
+      // read says why.
+      if (!j.stopped && found.considered < j.total && found.unreadable.length) {
+        setError(found.unreadable[found.unreadable.length - 1].reason);
+      }
+    } else if (j.kind === "look") {
+      const found = j.result as BulkPullPlan;
+      if (!j.stopped && found.considered < j.total && found.unreadable.length) {
+        setError(found.unreadable[found.unreadable.length - 1].reason);
+      }
+    } else if (j.kind === "pull") {
+      const found = j.result as BulkPullResult;
+      if (!found.pulled.length && found.failed.length) setError(found.failed[0].reason);
+      onPushed();
+    } else if (j.kind === "push") {
+      const found = j.result as BulkResult;
+      if (!found.pushed.length && found.failed.length) setError(found.failed[0].reason);
+      // What the check said would be sent has been sent, or refused with a
+      // reason below. Either way it no longer describes the site.
+      setPlan(null);
+      setTaken("");
+      onPushed();
+    } else if (j.kind === "create") {
+      const done = j.result as CreatedAll;
+      if (done.failed.length > 0) setError(done.failed[0].reason);
+      setUncreated((was) =>
+        was.filter((u) => !done.created.some((c) => c.slug === u.slug)));
+      setMaking(new Set());
+      onPushed();
+    }
+  }
+
+  // On arrival: a job may be running that this page started before it was
+  // left, or may have finished since.
+  const arrived = useEffectEvent((j: PublishJob) => {
+    if (!j.id) return;
+    if (j.running) {
+      setJob(j);
+      show(j);
+    } else if (j.id !== was.adopted) {
+      adopt(j);
+    }
+  });
+  useEffect(() => {
+    let wanted = true;
+    publishJob()
+      .then((j) => wanted && arrived(j))
+      .catch(() => {});
+    return () => {
+      wanted = false;
+    };
+  }, []);
+
+  // Watching. The page asks rather than being told, the way the picture
+  // reading is watched.
+  const watching = job?.running ? job.id : "";
+  const heard = useEffectEvent((j: PublishJob, watched: string) => {
+    if (j.id !== watched) {
+      if (j.running) {
+        // Started from somewhere else — another tab. Watch that one.
+        setJob(j);
+        show(j);
+        return;
+      }
+      setJob(null);
+      setError(
+        "The backend was restarted while this was running. What it " +
+        "finished is on disk and committed; the rest did not happen.");
+      return;
+    }
+    if (j.running) {
+      setJob(j);
+      show(j);
+    } else {
+      adopt(j);
+    }
+  });
+  useEffect(() => {
+    if (!watching) return;
+    let wanted = true;
+    const timer = window.setInterval(() => {
+      publishJob()
+        .then((j) => wanted && heard(j, watching))
+        .catch(() => {});
+    }, every);
+    return () => {
+      wanted = false;
+      window.clearInterval(timer);
+    };
+  }, [watching, every]);
+
+  async function begin(kind: JobKind,
+                       options: { slugs?: string[]; onlyChanged?: boolean }) {
+    setError(null);
+    setNote("");
+    try {
+      const j = await startJob(kind, options);
+      setJob(j);
+    } catch (e) {
+      setError(readable(e));
+    }
+  }
+
+  async function stop() {
+    try {
+      setJob(await stopJob());
+    } catch (e) {
+      setError(readable(e));
+    }
+  }
 
   function discard() {
     forget(KEPT);
@@ -123,135 +324,32 @@ export default function PublishAll({
     setTaken("");
     setResult(null);
     setBrought(null);
+    setNote("");
   }
 
-  // Read in batches rather than as one silent wait. Each article is a request
-  // of its own on the backend, so a full check is a hundred-odd of them; asking
-  // for a few at a time is what lets the page say where it has got to, and show
-  // what it has found so far.
-  const BATCH = 4;
-
   async function check() {
-    setBusy("checking");
-    setError(null);
+    // The kept check goes as the new one starts, so that coming back to the
+    // page mid-check does not flash the old one first.
+    forget(KEPT);
+    offered.current = new Set();
+    setChosen(new Set());
     setResult(null);
     setPlan(null);
     setBack(null);
     setBringing(new Set());
     setBrought(null);
     setTaken("");
-    setRead({ done: 0, total: 0, now: "" });
-    try {
-      const candidates = await planCandidates(!everything);
-      setUncreated(candidates.uncreated);
-      setMaking(new Set(candidates.uncreated.map((u) => u.slug)));
-      setRead({ done: 0, total: candidates.slugs.length, now: "" });
-      const gathered: BulkPlan = {
-        scope: candidates.scope,
-        considered: 0,
-        tracked: candidates.tracked,
-        changedLocally: candidates.changedLocally,
-        entries: [],
-        unreadable: [],
-        uncreated: candidates.uncreated,
-      };
-      if (candidates.slugs.length === 0) {
-        // Nothing to read is still an answer, and worth keeping with its age:
-        // "nothing to send, as of an hour ago" is a different statement from
-        // "nothing to send".
-        setPlan(gathered);
-        setTaken(new Date().toISOString());
-        return;
-      }
-      for (let at = 0; at < candidates.slugs.length; at += BATCH) {
-        if (!wanted.current) return;
-        const batch = candidates.slugs.slice(at, at + BATCH);
-        setRead({
-          done: at,
-          total: candidates.slugs.length,
-          now: candidates.titles[batch[0]] ?? batch[0],
-        });
-        const part = await planAll(!everything, batch);
-        gathered.entries = [...gathered.entries, ...part.entries];
-        gathered.unreadable = [...gathered.unreadable, ...part.unreadable];
-        gathered.considered += part.considered;
-        // A batch that read nothing and could not say why for even one article
-        // means World Anvil is not answering. The rest would not answer either.
-        const dead = part.entries.length === 0 && part.unreadable.length > 0;
-        // Sorted the way one whole plan was: most to send first.
-        setPlan({
-          ...gathered,
-          entries: [...gathered.entries].sort(
-            (a, b) => b.pending - a.pending || a.title.localeCompare(b.title),
-          ),
-        });
-        setRead({
-          done: Math.min(at + BATCH, candidates.slugs.length),
-          total: candidates.slugs.length,
-          now: "",
-        });
-        if (dead) {
-          setError(part.unreadable[0].reason);
-          break;
-        }
-      }
-      setChosen(
-        new Set(gathered.entries.filter((e) => e.pending > 0).map((e) => e.slug)),
-      );
-      setTaken(new Date().toISOString());
-    } catch (e) {
-      setError(readable(e));
-    } finally {
-      setBusy("");
-    }
+    await begin("check", { onlyChanged: !everything });
   }
 
   /** Ask what World Anvil holds for the articles that have moved there.
-   *
-   * Reads only. The same batching as the check above, and for the same
-   * reason: each article is a request, and leaving the page stops it. */
+   *  Reads only. */
   async function lookBack(slugs: string[]) {
-    setBusy("reading");
-    setError(null);
+    offered.current = new Set();
+    setBringing(new Set());
     setBrought(null);
     setBack(null);
-    setRead({ done: 0, total: slugs.length, now: "" });
-    const titles = new Map((plan?.entries ?? []).map((e) => [e.slug, e.title]));
-    const gathered: BulkPullPlan = {
-      considered: 0, asked: slugs.length, entries: [], unreadable: [],
-      coming: 0,
-    };
-    try {
-      for (let at = 0; at < slugs.length; at += BATCH) {
-        if (!wanted.current) return;
-        const batch = slugs.slice(at, at + BATCH);
-        setRead({
-          done: at, total: slugs.length,
-          now: titles.get(batch[0]) ?? batch[0],
-        });
-        const part = await pullPlanAll(batch);
-        gathered.entries = [...gathered.entries, ...part.entries];
-        gathered.unreadable = [...gathered.unreadable, ...part.unreadable];
-        gathered.considered += part.considered;
-        gathered.coming += part.coming;
-        setBack({ ...gathered, entries: [...gathered.entries] });
-        setRead({
-          done: Math.min(at + BATCH, slugs.length), total: slugs.length, now: "",
-        });
-        if (part.entries.length === 0 && part.unreadable.length > 0) {
-          setError(part.unreadable[0].reason);
-          break;
-        }
-      }
-      // Only the ones with something to bring back start ticked.
-      setBringing(new Set(gathered.entries
-        .filter((e) => e.sections.length || e.rows.length || e.metadata.length)
-        .map((e) => e.slug)));
-    } catch (e) {
-      setError(readable(e));
-    } finally {
-      setBusy("");
-    }
+    await begin("look", { slugs });
   }
 
   /** Write what the site holds into each chosen file. Sends nothing. */
@@ -263,46 +361,9 @@ export default function PublishAll({
     )) {
       return;
     }
-    setBusy("pulling");
-    setError(null);
-    setSent({ done: 0, total: slugs.length, now: "" });
-    const titles = new Map((back?.entries ?? []).map((e) => [e.slug, e.title]));
-    const gathered: BulkPullResult = {
-      pulled: [], failed: [], quiet: [], verified: false,
-    };
-    try {
-      for (let at = 0; at < slugs.length; at += SENDING) {
-        if (!wanted.current) return;
-        const batch = slugs.slice(at, at + SENDING);
-        setSent({
-          done: at, total: slugs.length,
-          now: titles.get(batch[0]) ?? batch[0],
-        });
-        const part = await pullAll(batch);
-        gathered.pulled = [...gathered.pulled, ...part.pulled];
-        gathered.failed = [...gathered.failed, ...part.failed];
-        gathered.quiet = [...gathered.quiet, ...part.quiet];
-        gathered.verified =
-          gathered.pulled.length > 0 && !gathered.pulled.some((r) => r.failed.length);
-        setBrought({ ...gathered });
-        setSent({
-          done: Math.min(at + SENDING, slugs.length), total: slugs.length, now: "",
-        });
-        if (part.failed.length && part.pulled.length === 0) break;
-      }
-      onPushed();
-    } catch (e) {
-      setError(readable(e));
-    } finally {
-      setBusy("");
-    }
+    setBrought(null);
+    await begin("pull", { slugs });
   }
-
-  // Sent a couple at a time, for the same reason they are read that way: each
-  // article is a read, a write, a read back and a commit on the backend, so a
-  // run of forty is minutes of silence otherwise. Small batches also mean
-  // leaving the page stops it within one article rather than forty.
-  const SENDING = 2;
 
   async function send() {
     const slugs = [...chosen];
@@ -313,49 +374,8 @@ export default function PublishAll({
     ) {
       return;
     }
-    setBusy("pushing");
-    setError(null);
-    setSent({ done: 0, total: slugs.length, now: "" });
-    const titles = new Map((plan?.entries ?? []).map((e) => [e.slug, e.title]));
-    const gathered: BulkResult = {
-      pushed: [], failed: [], skipped: [], verified: false,
-    };
-    try {
-      for (let at = 0; at < slugs.length; at += SENDING) {
-        if (!wanted.current) return;
-        const batch = slugs.slice(at, at + SENDING);
-        setSent({
-          done: at,
-          total: slugs.length,
-          now: titles.get(batch[0]) ?? batch[0],
-        });
-        const part = await pushAll(batch);
-        gathered.pushed = [...gathered.pushed, ...part.pushed];
-        gathered.failed = [...gathered.failed, ...part.failed];
-        gathered.skipped = [...gathered.skipped, ...part.skipped];
-        gathered.verified =
-          gathered.pushed.length > 0 &&
-          gathered.pushed.every((row) => row.verified);
-        setResult({ ...gathered });
-        setSent({
-          done: Math.min(at + SENDING, slugs.length),
-          total: slugs.length,
-          now: "",
-        });
-        // Nothing sent and nothing skipped means World Anvil is not answering;
-        // the rest of the run would fail the same way, one timeout each.
-        if (part.pushed.length === 0 && part.failed.length > 0) {
-          setError(part.failed[0].reason);
-          break;
-        }
-      }
-      setPlan(null);
-      onPushed();
-    } catch (e) {
-      setError(readable(e));
-    } finally {
-      setBusy("");
-    }
+    setResult(null);
+    await begin("push", { slugs });
   }
 
   async function make() {
@@ -371,27 +391,14 @@ export default function PublishAll({
     ) {
       return;
     }
-    setBusy("creating");
-    setError(null);
-    try {
-      const done = await createAll(slugs);
-      if (done.failed.length > 0) setError(done.failed[0].reason);
-      setUncreated((was) =>
-        was.filter((u) => !done.created.some((c) => c.slug === u.slug)),
-      );
-      setMaking(new Set());
-      onPushed();
-    } catch (e) {
-      setError(readable(e));
-    } finally {
-      setBusy("");
-    }
+    await begin("create", { slugs });
   }
 
   function toggle(slug: string) {
     setChosen((was) => {
       const next = new Set(was);
-      next.has(slug) ? next.delete(slug) : next.add(slug);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
       return next;
     });
   }
@@ -445,51 +452,48 @@ export default function PublishAll({
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
       <div className="flex-1 overflow-y-auto px-6 py-3">
-        {busy === "checking" && (
-          <div className="mb-3">
-            <p className="text-sm text-slate-600">
-              {read.total === 0
-                ? "Working out which articles to read…"
-                : `Read ${read.done} of ${read.total} article${
-                    read.total === 1 ? "" : "s"
-                  } from World Anvil${read.now ? ` · reading ${read.now}` : ""}`}
-            </p>
-            {read.total > 0 && (
-              <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-200">
-                <div
-                  className="h-full bg-amber-600 transition-all duration-200"
-                  style={{ width: `${(read.done / read.total) * 100}%` }}
-                />
+        {job?.running && job.kind && (() => {
+          const words = COUNTING[job.kind];
+          return (
+            <div className="mb-3 rounded border border-slate-200 bg-slate-50 p-2">
+              <div className="flex items-baseline gap-3">
+                <p className="text-sm text-slate-600">
+                  {job.total === 0
+                    ? "Working out which articles to read…"
+                    : `${words.done} ${job.done} of ${job.total} article${
+                        job.total === 1 ? "" : "s"
+                      }${
+                        job.stopping
+                          ? " · stopping after this one"
+                          : job.now ? ` · ${words.doing} ${job.now}` : ""
+                      }`}
+                </p>
+                <button
+                  onClick={() => void stop()}
+                  disabled={job.stopping}
+                  className="ml-auto rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                >
+                  {job.stopping ? "stopping…" : "stop"}
+                </button>
               </div>
-            )}
-            <p className="mt-1 text-[11px] text-slate-400">
-              One request per article, a moment apiece. What has been read so far
-              is listed below as it arrives.
-            </p>
-          </div>
-        )}
+              {job.total > 0 && (
+                <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-200">
+                  <div
+                    className="h-full bg-amber-600 transition-all duration-200"
+                    style={{ width: `${(job.done / job.total) * 100}%` }}
+                  />
+                </div>
+              )}
+              <p className="mt-1 text-[11px] text-slate-400">
+                {words.note} This runs on the backend: other pages can be
+                opened while it goes, and it will be here on return.
+              </p>
+            </div>
+          );
+        })()}
 
-        {busy === "pushing" && (
-          <div className="mb-3">
-            <p className="text-sm text-slate-600">
-              {`Pushed ${sent.done} of ${sent.total} article${
-                sent.total === 1 ? "" : "s"
-              }${sent.now ? ` · sending ${sent.now}` : ""}`}
-            </p>
-            {sent.total > 0 && (
-              <div className="mt-1.5 h-1 w-full overflow-hidden rounded bg-slate-200">
-                <div
-                  className="h-full bg-amber-700 transition-all duration-200"
-                  style={{ width: `${(sent.done / sent.total) * 100}%` }}
-                />
-              </div>
-            )}
-            <p className="mt-1 text-[11px] text-slate-400">
-              Each one is read, written, read back and committed. What has gone
-              so far is listed below as it lands; leaving this page stops the
-              rest.
-            </p>
-          </div>
+        {note && !running && (
+          <p className="mb-3 text-xs text-slate-600">{note}</p>
         )}
 
         {plan && (
@@ -498,7 +502,14 @@ export default function PublishAll({
               {plan.considered} of {plan.tracked} tracked articles read
               {plan.scope === "changed" &&
                 ` · ${plan.changedLocally} differ from the manifest`}
-              {sendable.length === 0 && busy !== "checking" && " · nothing to send"}
+              {sendable.length === 0 && busy !== "checking" &&
+                (plan.considered < (plan.scope === "everything"
+                  ? plan.tracked
+                  : plan.scope === "changed" ? plan.changedLocally : 0)
+                  // Stopped part way: the rest were never read, so "nothing
+                  // to send" would claim more than the check knows.
+                  ? " · nothing to send among these"
+                  : " · nothing to send")}
             </p>
 
             {/* A check kept from an earlier visit. It is worth keeping — a
@@ -632,9 +643,7 @@ export default function PublishAll({
                     disabled={busy !== ""}
                     className="rounded bg-amber-800 px-2 py-0.5 font-medium text-white disabled:bg-slate-300"
                   >
-                    {busy === "reading"
-                      ? `Reading ${read.done} of ${read.total}${read.now ? ` · ${read.now}` : ""}…`
-                      : "See what's different"}
+                    {busy === "reading" ? "Reading…" : "See what's different"}
                   </button>
                 </div>
               </div>
@@ -728,7 +737,7 @@ export default function PublishAll({
                       className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
                     >
                       {busy === "pulling"
-                        ? `Writing ${sent.done} of ${sent.total}${sent.now ? ` · ${sent.now}` : ""}…`
+                        ? "Writing…"
                         : `Write ${bringing.size} article${bringing.size === 1 ? "" : "s"} into the corpus`}
                     </button>
                   )}

@@ -12,6 +12,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ for path in (str(APP), str(REPO / "tools")):
 
 from wa import properties as wa_properties  # noqa: E402
 from api import entities  # noqa: E402
+from api.jobs import Watch  # noqa: E402
 
 WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
 
@@ -938,6 +940,13 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
 
 MANIFEST = "companion_app/state/manifest.json"
 
+# Held while the manifest is rewritten or a commit is made. A push across the
+# corpus runs on a thread of its own now, so an article pushed from its own
+# page while that goes on is a second writer to the same manifest and the same
+# index. Without this one of them loses its manifest row, or its commit to
+# git's index lock.
+_WRITING = threading.RLock()
+
 
 def _git(repo: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(("git", *args), cwd=str(repo), capture_output=True,
@@ -956,6 +965,12 @@ def commit_paths(repo: pathlib.Path, paths: list[str],
     at this point, and losing that result to a git problem would be worse than
     leaving the commit for a person.
     """
+    with _WRITING:
+        return _commit_paths(repo, paths, subject, body)
+
+
+def _commit_paths(repo: pathlib.Path, paths: list[str],
+                  subject: str, body: str) -> dict:
     if _git(repo, "rev-parse", "--is-inside-work-tree").returncode != 0:
         return {"committed": False, "reason": "not a git repository"}
     pending = _git(repo, "status", "--porcelain", "--", *paths)
@@ -1253,14 +1268,15 @@ def images(slug: str, live_article: dict | None = None) -> dict:
 def record(slug: str) -> None:
     """Fold this entity's current state into the manifest."""
     from wa import manifest as wa_manifest
-    rows = wa_manifest.load()
-    path = entities.find(slug)
-    described = wa_manifest.describe(path)
-    if described is None:
-        return
-    described["updateDate"] = wa_manifest.cached_update_date(described["wa_id"])
-    rows[slug] = described
-    wa_manifest.save(rows)
+    with _WRITING:
+        rows = wa_manifest.load()
+        path = entities.find(slug)
+        described = wa_manifest.describe(path)
+        if described is None:
+            return
+        described["updateDate"] = wa_manifest.cached_update_date(described["wa_id"])
+        rows[slug] = described
+        wa_manifest.save(rows)
 
 
 def create(slug: str, title: str | None = None) -> dict:
@@ -1854,16 +1870,21 @@ def candidates(only_changed: bool = True) -> dict:
     }
 
 
-def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
+def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
+             watch: Watch | None = None) -> dict:
     """What a push would send across the corpus, without sending anything.
 
     Reading every article is a request each, so the default is the entities
     whose publishable text differs from the manifest. That hash covers body,
     footer and the short sidebar values; a link or a composed panel can differ
     without it moving, which is what checking everything is for.
+
+    `watch` is told before each article how far the check has got, and what
+    it has found so far; answering true stops it there.
     """
     module = _push_module()
-    tracked = [e for e in entities.listing() if e.wa_id]
+    rows_all = entities.listing()
+    tracked = [e for e in rows_all if e.wa_id]
     changed_locally = entities.dirty()
 
     if slugs is not None:
@@ -1872,9 +1893,30 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
         wanted = [e for e in tracked if changed_locally.get(e.slug)]
     else:
         wanted = tracked
+    # Worked out once. Asking `candidates` for it walked the corpus again, and
+    # the watch asks for the answer before every article.
+    uncreated = ([{"slug": e.slug, "title": e.title, "template": e.template}
+                  for e in rows_all if not e.wa_id] if slugs is None else [])
 
     rows, unreadable = [], []
-    for entity in wanted:
+
+    def answer() -> dict:
+        return {
+            "uncreated": uncreated,
+            "scope": "named" if slugs is not None else
+                     ("changed" if only_changed else "everything"),
+            # What was actually read, which is fewer than were wanted when the
+            # loop stopped early.
+            "considered": len(rows) + len(unreadable),
+            "tracked": len(tracked),
+            "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
+            "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
+            "unreadable": list(unreadable),
+        }
+
+    for at, entity in enumerate(wanted):
+        if watch and watch(at, len(wanted), entity.title, answer()):
+            break
         try:
             plan = status(entity.slug)
         except PublishError as exc:
@@ -1905,21 +1947,17 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True) -> dict:
         })
         time.sleep(module.THROTTLE)
 
-    return {
-        "uncreated": candidates(only_changed)["uncreated"] if slugs is None else [],
-        "scope": "named" if slugs is not None else
-                 ("changed" if only_changed else "everything"),
-        # What was actually read, which is fewer than were wanted when the
-        # loop stopped early.
-        "considered": len(rows) + len(unreadable),
-        "tracked": len(tracked),
-        "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
-        "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
-        "unreadable": unreadable,
-    }
+    found = answer()
+    if watch:
+        watch(found["considered"], len(wanted), "", found)
+    return found
 
 
-def create_all(slugs: list[str]) -> dict:
+def _titles() -> dict[str, str]:
+    return {e.slug: e.title for e in entities.listing()}
+
+
+def create_all(slugs: list[str], watch: Watch | None = None) -> dict:
     """Create these entities on World Anvil, one at a time, as private drafts.
 
     Creating is its own act and stays one: nothing here is implied by a push,
@@ -1927,8 +1965,15 @@ def create_all(slugs: list[str]) -> dict:
     publishes it there.
     """
     module = _push_module()
+    titles = _titles()
     made, failed = [], []
-    for slug in slugs:
+
+    def answer() -> dict:
+        return {"created": list(made), "failed": list(failed)}
+
+    for at, slug in enumerate(slugs):
+        if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
+            break
         try:
             made.append(create(slug))
         except PublishError as exc:
@@ -1938,10 +1983,14 @@ def create_all(slugs: list[str]) -> dict:
         except KeyError:
             failed.append({"slug": slug, "reason": "no entity by that name"})
         time.sleep(module.THROTTLE)
-    return {"created": made, "failed": failed}
+
+    found = answer()
+    if watch:
+        watch(len(made) + len(failed), len(slugs), "", found)
+    return found
 
 
-def pull_plan_all(slugs: list[str]) -> dict:
+def pull_plan_all(slugs: list[str], watch: Watch | None = None) -> dict:
     """What a pull would bring back for each of these, without writing.
 
     The check on the publish page runs the other way round: it works out what
@@ -1953,7 +2002,22 @@ def pull_plan_all(slugs: list[str]) -> dict:
     known = {e.slug: e for e in entities.listing()}
 
     rows, unreadable = [], []
-    for slug in slugs:
+
+    def answer() -> dict:
+        return {
+            "considered": len(rows) + len(unreadable),
+            "asked": len(slugs),
+            "entries": list(rows),
+            "unreadable": list(unreadable),
+            # The ones worth a press: everything else read the same both sides.
+            "coming": sum(1 for r in rows
+                          if r["sections"] or r["rows"] or r["metadata"]),
+        }
+
+    for at, slug in enumerate(slugs):
+        title = known[slug].title if slug in known else slug
+        if watch and watch(at, len(slugs), title, answer()):
+            break
         if slug not in known:
             unreadable.append({"slug": slug, "title": slug,
                                "reason": "no entity by that name"})
@@ -1992,18 +2056,13 @@ def pull_plan_all(slugs: list[str]) -> dict:
         })
         time.sleep(module.THROTTLE)
 
-    return {
-        "considered": len(rows) + len(unreadable),
-        "asked": len(slugs),
-        "entries": rows,
-        "unreadable": unreadable,
-        # The ones worth a press: everything else read the same both sides.
-        "coming": sum(1 for r in rows
-                      if r["sections"] or r["rows"] or r["metadata"]),
-    }
+    found = answer()
+    if watch:
+        watch(found["considered"], len(slugs), "", found)
+    return found
 
 
-def pull_all(slugs: list[str]) -> dict:
+def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
     """Pull the named entities one at a time, carrying on past a failure.
 
     Each goes through the same path a single pull takes, so every guard
@@ -2011,8 +2070,16 @@ def pull_all(slugs: list[str]) -> dict:
     is emptied, and the entity is committed when something lands.
     """
     module = _push_module()
+    titles = _titles()
     done, failed, quiet = [], [], []
-    for slug in slugs:
+
+    def answer() -> dict:
+        return {"pulled": list(done), "failed": list(failed), "quiet": list(quiet),
+                "verified": bool(done) and not any(d["failed"] for d in done)}
+
+    for at, slug in enumerate(slugs):
+        if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
+            break
         try:
             result = pull(slug)
         except PublishError as exc:
@@ -2032,11 +2099,13 @@ def pull_all(slugs: list[str]) -> dict:
                          "commit": result.get("commit")})
         time.sleep(module.THROTTLE)
 
-    return {"pulled": done, "failed": failed, "quiet": quiet,
-            "verified": bool(done) and not any(d["failed"] for d in done)}
+    found = answer()
+    if watch:
+        watch(len(done) + len(failed) + len(quiet), len(slugs), "", found)
+    return found
 
 
-def push_all(slugs: list[str]) -> dict:
+def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
     """Push the named entities one at a time, carrying on past a failure.
 
     Each is pushed through the same path a single one takes, so every guard
@@ -2044,8 +2113,20 @@ def push_all(slugs: list[str]) -> dict:
     left out, and a hand-written panel is not overwritten.
     """
     module = _push_module()
+    titles = _titles()
     done, failed, skipped = [], [], []
-    for slug in slugs:
+
+    def answer() -> dict:
+        # `all` of nothing is true, and a run where every entity failed
+        # reported itself verified because of it. Verified means something was
+        # sent and all of it landed.
+        return {"pushed": list(done), "failed": list(failed),
+                "skipped": list(skipped),
+                "verified": bool(done) and all(d["verified"] for d in done)}
+
+    for at, slug in enumerate(slugs):
+        if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
+            break
         try:
             result = push(slug)
         except PublishError as exc:
@@ -2065,8 +2146,8 @@ def push_all(slugs: list[str]) -> dict:
                          "verified": result["verified"],
                          "commit": result.get("commit")})
         time.sleep(module.THROTTLE)
-    # `all` of nothing is true, and a run where every entity failed reported
-    # itself verified because of it. Verified means something was sent and all
-    # of it landed.
-    return {"pushed": done, "failed": failed, "skipped": skipped,
-            "verified": bool(done) and all(d["verified"] for d in done)}
+
+    found = answer()
+    if watch:
+        watch(len(done) + len(failed) + len(skipped), len(slugs), "", found)
+    return found
