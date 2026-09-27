@@ -60,6 +60,9 @@ publish path needs them, and it says so plainly when they are missing.
   commits the result. No local field is ever emptied by a pull.
 - Publishes the whole corpus from one page, entity by entity, with the same
   guards a single push has.
+- Brings many back the other way. A check can only say that an article moved
+  on the site, because it is working out what the file would send; asking the
+  other way round names the fields, and pulls the chosen ones in one press.
 - Edits the chronology against the markdown that owns the dates, and holds a
   to-do page listing what is empty, thin, or waiting on a decision.
 
@@ -121,7 +124,7 @@ companion_app/.venv/Scripts/python.exe companion_app/selftest_writes.py
 npm test --prefix companion_app/web
 ```
 
-`selftest.py` is local and needs no credentials: 464 checks over every entity,
+`selftest.py` is local and needs no credentials: 499 checks over every entity,
 every template and the converter. `selftest_live.py` performs the reads that
 cannot be checked without World Anvil, and writes nothing.
 `selftest_writes.py` is the only file here that changes anything on the site,
@@ -135,7 +138,8 @@ of them were reachable from Python.
 
 ## What selftest guarantees
 
-464 checks, none of which touch the network. Among them:
+499 checks, none of which touch the network — which is checked by running it
+with every outbound request made to raise, not merely intended. Among them:
 
 - Every template in the registry has its full field set.
 - Every markup case round-trips through markdown and back unchanged.
