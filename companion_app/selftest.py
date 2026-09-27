@@ -70,6 +70,7 @@ def main() -> int:
     surface.the_http_surface_answers()
     corpus.every_entity_not_one_of_them()
     publishing.the_two_directions_agree()
+    publishing.a_bulk_pull_carries_on_past_a_failure()
     converter.the_converter_on_invented_input()
     surface.the_http_surface_answers_for_everything()
     contract.the_contract_reader_holds()

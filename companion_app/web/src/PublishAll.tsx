@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import type { BulkEntry, BulkPlan, BulkResult, Uncreated } from "./api";
-import { createAll, planAll, planCandidates, pushAll, readable } from "./api";
+import type {
+  BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, Uncreated,
+} from "./api";
+import {
+  createAll, planAll, planCandidates, pullAll, pullPlanAll, pushAll, readable,
+} from "./api";
 
 /**
  * Publishing several entities at once. Checking and sending stay two separate
@@ -17,7 +21,15 @@ export default function PublishAll({
   const [plan, setPlan] = useState<BulkPlan | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [result, setResult] = useState<BulkResult | null>(null);
-  const [busy, setBusy] = useState<"" | "checking" | "pushing" | "creating">("");
+  const [busy, setBusy] = useState<
+    "" | "checking" | "pushing" | "creating" | "reading" | "pulling"
+  >("");
+  // The other direction. A check works out what each file would send, so an
+  // article somebody edited on the site reads as a conflict and nothing more.
+  // Asking what it holds is a second pass, in the opposite direction.
+  const [back, setBack] = useState<BulkPullPlan | null>(null);
+  const [bringing, setBringing] = useState<Set<string>>(new Set());
+  const [brought, setBrought] = useState<BulkPullResult | null>(null);
   // How far a check has got: articles read, of how many, and the one in hand.
   const [read, setRead] = useState({ done: 0, total: 0, now: "" });
   // The same, for the sending half.
@@ -106,6 +118,98 @@ export default function PublishAll({
       setChosen(
         new Set(gathered.entries.filter((e) => e.pending > 0).map((e) => e.slug)),
       );
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  /** Ask what World Anvil holds for the articles that have moved there.
+   *
+   * Reads only. The same batching as the check above, and for the same
+   * reason: each article is a request, and leaving the page stops it. */
+  async function lookBack(slugs: string[]) {
+    setBusy("reading");
+    setError(null);
+    setBrought(null);
+    setBack(null);
+    setRead({ done: 0, total: slugs.length, now: "" });
+    const titles = new Map((plan?.entries ?? []).map((e) => [e.slug, e.title]));
+    const gathered: BulkPullPlan = {
+      considered: 0, asked: slugs.length, entries: [], unreadable: [],
+      coming: 0,
+    };
+    try {
+      for (let at = 0; at < slugs.length; at += BATCH) {
+        if (!wanted.current) return;
+        const batch = slugs.slice(at, at + BATCH);
+        setRead({
+          done: at, total: slugs.length,
+          now: titles.get(batch[0]) ?? batch[0],
+        });
+        const part = await pullPlanAll(batch);
+        gathered.entries = [...gathered.entries, ...part.entries];
+        gathered.unreadable = [...gathered.unreadable, ...part.unreadable];
+        gathered.considered += part.considered;
+        gathered.coming += part.coming;
+        setBack({ ...gathered, entries: [...gathered.entries] });
+        setRead({
+          done: Math.min(at + BATCH, slugs.length), total: slugs.length, now: "",
+        });
+        if (part.entries.length === 0 && part.unreadable.length > 0) {
+          setError(part.unreadable[0].reason);
+          break;
+        }
+      }
+      // Only the ones with something to bring back start ticked.
+      setBringing(new Set(gathered.entries
+        .filter((e) => e.sections.length || e.rows.length || e.metadata.length)
+        .map((e) => e.slug)));
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  /** Write what the site holds into each chosen file. Sends nothing. */
+  async function bringBack() {
+    const slugs = [...bringing];
+    if (!window.confirm(
+      `Pull ${slugs.length} article${slugs.length === 1 ? "" : "s"} over the ` +
+      "local copy? The file is kept first and nothing local is emptied.",
+    )) {
+      return;
+    }
+    setBusy("pulling");
+    setError(null);
+    setSent({ done: 0, total: slugs.length, now: "" });
+    const titles = new Map((back?.entries ?? []).map((e) => [e.slug, e.title]));
+    const gathered: BulkPullResult = {
+      pulled: [], failed: [], quiet: [], verified: false,
+    };
+    try {
+      for (let at = 0; at < slugs.length; at += SENDING) {
+        if (!wanted.current) return;
+        const batch = slugs.slice(at, at + SENDING);
+        setSent({
+          done: at, total: slugs.length,
+          now: titles.get(batch[0]) ?? batch[0],
+        });
+        const part = await pullAll(batch);
+        gathered.pulled = [...gathered.pulled, ...part.pulled];
+        gathered.failed = [...gathered.failed, ...part.failed];
+        gathered.quiet = [...gathered.quiet, ...part.quiet];
+        gathered.verified =
+          gathered.pulled.length > 0 && !gathered.pulled.some((r) => r.failed.length);
+        setBrought({ ...gathered });
+        setSent({
+          done: Math.min(at + SENDING, slugs.length), total: slugs.length, now: "",
+        });
+        if (part.failed.length && part.pulled.length === 0) break;
+      }
+      onPushed();
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -418,7 +522,120 @@ export default function PublishAll({
               <div className="mt-3 rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900">
                 <strong>Changed on World Anvil since last read, so not sent:</strong>{" "}
                 {plan.entries.filter((e) => e.conflict).map((e) => e.title).join(", ")}.
-                Open each and re-check it.
+                <div className="mt-1.5">
+                  {/* A check works out what each file would send, so all it can
+                      say here is that the site has moved. What it moved to is
+                      only knowable by asking the other way round. */}
+                  <button
+                    onClick={() =>
+                      void lookBack(
+                        plan.entries.filter((e) => e.conflict).map((e) => e.slug),
+                      )
+                    }
+                    disabled={busy !== ""}
+                    className="rounded bg-amber-800 px-2 py-0.5 font-medium text-white disabled:bg-slate-300"
+                  >
+                    {busy === "reading"
+                      ? `Reading ${read.done} of ${read.total}${read.now ? ` · ${read.now}` : ""}…`
+                      : "See what World Anvil holds"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {back && (
+              <div className="mt-3 rounded border border-sky-300 bg-sky-50 p-2 text-[11px] text-sky-900">
+                <strong>
+                  {back.coming === 0
+                    ? "Nothing to bring back"
+                    : `${back.coming} article${back.coming === 1 ? " has" : "s have"} something to bring back`}
+                </strong>
+                <ul className="mt-1.5 space-y-1">
+                  {back.entries.map((e) => {
+                    const coming = [...e.sections, ...e.rows, ...e.metadata];
+                    return (
+                      <li key={e.slug}>
+                        <label className="flex items-baseline gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={bringing.has(e.slug)}
+                            disabled={busy !== "" || coming.length === 0}
+                            onChange={(ev) => {
+                              const next = new Set(bringing);
+                              if (ev.target.checked) next.add(e.slug);
+                              else next.delete(e.slug);
+                              setBringing(next);
+                            }}
+                          />
+                          <span className="font-medium">{e.title}</span>
+                          <span>
+                            {coming.length === 0
+                              ? "— the file already says what the site says"
+                              : coming.join(", ")}
+                          </span>
+                        </label>
+                        {e.blank.length > 0 && (
+                          <p className="ml-5 text-sky-700">
+                            Empty on the site, kept here: {e.blank.join(", ")}
+                          </p>
+                        )}
+                        {e.uncommitted.length > 0 && (
+                          <p className="ml-5 text-amber-800">
+                            Work git has no copy of; the file is kept first.
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {back.unreadable.length > 0 && (
+                  <p className="mt-1 text-red-800">
+                    Could not read:{" "}
+                    {back.unreadable.map((u) => `${u.title} (${u.reason})`).join("; ")}
+                  </p>
+                )}
+                {back.coming > 0 && (
+                  <button
+                    onClick={() => void bringBack()}
+                    disabled={busy !== "" || bringing.size === 0}
+                    className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
+                  >
+                    {busy === "pulling"
+                      ? `Pulling ${sent.done} of ${sent.total}${sent.now ? ` · ${sent.now}` : ""}…`
+                      : `Pull ${bringing.size} over the local cop${bringing.size === 1 ? "y" : "ies"}`}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {brought && (
+              <div className="mt-3 rounded border border-emerald-300 bg-emerald-50 p-2 text-[11px] text-emerald-900">
+                <strong>
+                  Pulled {brought.pulled.length} article
+                  {brought.pulled.length === 1 ? "" : "s"}
+                </strong>
+                <ul className="mt-1 space-y-0.5">
+                  {brought.pulled.map((r) => (
+                    <li key={r.slug}>
+                      {r.slug}: {r.pulled.join(", ")}
+                      {r.failed.length > 0 && (
+                        <span className="text-red-800">
+                          {" "}· did not land: {r.failed.join(", ")}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {brought.quiet.length > 0 && (
+                  <p className="mt-1 text-emerald-700">
+                    Already matching: {brought.quiet.map((q) => q.slug).join(", ")}
+                  </p>
+                )}
+                {brought.failed.length > 0 && (
+                  <p className="mt-1 text-red-800">
+                    Failed: {brought.failed.map((f) => `${f.slug} (${f.reason})`).join("; ")}
+                  </p>
+                )}
               </div>
             )}
 

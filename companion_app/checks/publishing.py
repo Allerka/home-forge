@@ -591,3 +591,107 @@ class _StandIn:
 
     def normalise(self, text: str) -> str:
         return (text or "").strip()
+
+
+def a_bulk_pull_carries_on_past_a_failure() -> None:
+    """Pulling many articles, which is the other direction from pushing many.
+
+    The check on the publish page works out what each file would send, so an
+    article somebody edited on the site reads as a conflict and nothing more.
+    Knowing that something differs is not knowing what differs, and the answer
+    only exists reading the other way round.
+
+    Both halves stand in for World Anvil here. The loop, the shape and the
+    stopping are the parts worth checking, and none of them needs a network.
+    """
+    print("\npulling many at once")
+    from api import publish
+
+    real_status, real_pull = publish.pull_status, publish.pull
+    try:
+        publish.pull_status = lambda slug: {
+            "slug": slug, "tracked": True, "wa_id": "x",
+            "url": f"https://example.invalid/{slug}", "updateDate": "2026-09-20",
+            "sections": [{"key": "history", "label": "History"}],
+            "rows": [{"key": "sex", "label": "Sex"}],
+            "metadata": [], "blank": [{"key": "culture", "label": "Culture"}],
+            "composed": [], "uncommitted": [],
+        }
+        plan = publish.pull_plan_all(["eastmarch", "norland"])
+        check("a plan names the fields coming back, not just the articles",
+              [e["sections"] for e in plan["entries"]] == [["History"], ["History"]],
+              str(plan["entries"])[:90])
+        check("and the short values apart from the prose",
+              plan["entries"][0]["rows"] == ["Sex"], str(plan["entries"][0]))
+        check("a field the site holds empty is named and not counted as coming",
+              plan["entries"][0]["blank"] == ["Culture"])
+        check("how many have anything to bring back is counted",
+              plan["coming"] == 2, str(plan["coming"]))
+
+        gone = publish.pull_plan_all(["eastmarch", "no-such-entity"])
+        check("an entity that is not here is reported rather than raising",
+              [u["slug"] for u in gone["unreadable"]] == ["no-such-entity"],
+              str(gone["unreadable"]))
+        check("and the rest of the batch is still read",
+              len(gone["entries"]) == 1)
+
+        # An article the file already matches has nothing coming, and must not
+        # be offered as though it had.
+        publish.pull_status = lambda slug: {
+            "slug": slug, "tracked": True, "wa_id": "x", "url": None,
+            "updateDate": None, "sections": [], "rows": [], "metadata": [],
+            "blank": [], "composed": [], "uncommitted": [],
+        }
+        quiet = publish.pull_plan_all(["eastmarch"])
+        check("one the file already matches is listed with nothing coming",
+              quiet["coming"] == 0 and len(quiet["entries"]) == 1,
+              str(quiet)[:90])
+
+        # The performing half. A failure on one must not take the rest with it.
+        seen = []
+
+        def flaky(slug, commit=True):  # noqa: ANN001, ARG001
+            seen.append(slug)
+            if slug == "norland":
+                raise publish.PublishError("World Anvil said no")
+            return {"pulled": ["History"], "failed": [], "kept": None,
+                    "commit": None}
+
+        publish.pull = flaky
+        out = publish.pull_all(["eastmarch", "norland", "southmere"])
+        check("a failure on one does not stop the others",
+              seen == ["eastmarch", "norland", "southmere"], str(seen))
+        check("and it is reported by name",
+              [f["slug"] for f in out["failed"]] == ["norland"], str(out["failed"]))
+        check("what landed is listed with the fields that landed",
+              [(r["slug"], r["pulled"]) for r in out["pulled"]]
+              == [("eastmarch", ["History"]), ("southmere", ["History"])],
+              str(out["pulled"]))
+
+        # Nothing answering is different: the rest would each wait out a
+        # timeout first, so the loop stops instead.
+        stopped = []
+
+        def dead(slug, commit=True):  # noqa: ANN001, ARG001
+            stopped.append(slug)
+            raise publish._failure(
+                __import__("requests").exceptions.ConnectionError("gone"),
+                "reading the article")
+
+        publish.pull = dead
+        out = publish.pull_all(["eastmarch", "norland", "southmere"])
+        check("but nothing answering stops it at the first",
+              stopped == ["eastmarch"], str(stopped))
+        check("and a run where nothing landed is not called verified",
+              out["verified"] is False, str(out["verified"]))
+
+        # `all` of nothing is true, which once made an empty run report itself
+        # verified. The push half had the same bug.
+        publish.pull = lambda slug, commit=True: {  # noqa: ARG005
+            "pulled": [], "failed": [], "kept": None, "commit": None}
+        empty = publish.pull_all(["eastmarch"])
+        check("nor is one where every article already matched",
+              empty["verified"] is False and len(empty["quiet"]) == 1,
+              str(empty))
+    finally:
+        publish.pull_status, publish.pull = real_status, real_pull
