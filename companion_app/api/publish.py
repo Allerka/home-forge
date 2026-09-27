@@ -1979,7 +1979,11 @@ def pull_plan_all(slugs: list[str]) -> dict:
             "updateDate": plan.get("updateDate"),
             "sections": [s["label"] for s in plan["sections"]],
             "rows": [r["label"] for r in plan["rows"]],
-            "metadata": [m["label"] for m in plan["metadata"]],
+            # These are short enough to show both sides, and a bare "icon"
+            # tells nobody what the icon is here or what it would become.
+            "metadata": [{"label": m["label"], "from": m["local"] or "none",
+                          "to": m["live"] or "none"}
+                         for m in plan["metadata"]],
             # Reported rather than written: a field the site holds empty while
             # the file has text is as likely to have never been pushed.
             "blank": [b["label"] for b in plan["blank"]],

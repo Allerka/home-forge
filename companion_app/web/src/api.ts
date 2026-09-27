@@ -1062,8 +1062,9 @@ export type BulkPullEntry = {
   sections: string[];
   /** Short values, landing as Vital Statistics rows. */
   rows: string[];
-  /** The article's own properties — its icon, where it is filed. */
-  metadata: string[];
+  /** The article's own properties — its icon, where it is filed. Short
+   *  enough to carry both sides, and a bare "icon" says nothing. */
+  metadata: { label: string; from: string; to: string }[];
   /** Held empty on the site while the file has text. Never written: a blank
    *  there is as likely to mean the field was never pushed. */
   blank: string[];

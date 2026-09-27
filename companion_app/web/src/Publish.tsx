@@ -167,15 +167,15 @@ export default function Publish({
           disabled={busy}
           className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-50"
         >
-          {busy && !plan ? "Checking…" : "Check for changes"}
+          {busy && !plan ? "Checking…" : "Check what I'd send"}
         </button>
         <button
           onClick={look}
           disabled={busy}
-          title="Read the live article and show what it holds that the file does not"
+          title="Read the live article and show what it holds that the file does not. Writing it in is a second press."
           className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-50"
         >
-          Pull from World Anvil
+          {busy && !incoming ? "Reading…" : "See what's different"}
         </button>
         {plan?.url && (
           <a

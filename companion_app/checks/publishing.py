@@ -614,7 +614,9 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
             "url": f"https://example.invalid/{slug}", "updateDate": "2026-09-20",
             "sections": [{"key": "history", "label": "History"}],
             "rows": [{"key": "sex", "label": "Sex"}],
-            "metadata": [], "blank": [{"key": "culture", "label": "Culture"}],
+            "metadata": [{"key": "icon", "label": "icon",
+                          "local": "ra-campfire", "live": "ra-tree"}],
+            "blank": [{"key": "culture", "label": "Culture"}],
             "composed": [], "uncommitted": [],
         }
         plan = publish.pull_plan_all(["eastmarch", "norland"])
@@ -625,6 +627,12 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
               plan["entries"][0]["rows"] == ["Sex"], str(plan["entries"][0]))
         check("a field the site holds empty is named and not counted as coming",
               plan["entries"][0]["blank"] == ["Culture"])
+        # A bare "icon" beside a title told nobody what the icon is, or what
+        # it would become. Both sides are short enough to show.
+        check("a property carries what it is now and what it would become",
+              plan["entries"][0]["metadata"]
+              == [{"label": "icon", "from": "ra-campfire", "to": "ra-tree"}],
+              str(plan["entries"][0]["metadata"]))
         check("how many have anything to bring back is counted",
               plan["coming"] == 2, str(plan["coming"]))
 
