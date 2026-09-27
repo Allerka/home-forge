@@ -167,11 +167,12 @@ written whole to `schemas/overwritten/` before anything is sent. That directory
 is the one thing under `schemas/` that is committed and cannot be fetched
 again — the version it holds stops existing the moment the push lands.
 
-**Pull.** Three forms. A bootstrap that seeds the local tree from the API; a
+**Pull.** Four forms. A bootstrap that seeds the local tree from the API; a
 read-only drift check that compares remote state to the manifest and writes
-nothing; and a per-article pull that writes what the site holds into the files,
-for the case a field was edited in the World Anvil editor. The last is the
-mirror of a push and is checked before it is taken, the same way:
+nothing; a per-article pull that writes what the site holds into the files, for
+the case a field was edited in the World Anvil editor; and the same across many
+articles at once. The per-article one is the mirror of a push and is checked
+before it is taken, the same way:
 
 - The comparison is `status` read the other way round — the same field list,
   the same `normalise`, so what one direction calls a difference the other does
@@ -184,6 +185,22 @@ mirror of a push and is checked before it is taken, the same way:
 - An open block holding rows this tool composed is not read back. The rows are
   already in Vital Statistics, and taking the block as prose would put a second
   copy of them in the file.
+- **A check cannot say what moved on the site, only that something did.** It
+  works out what each file would send, so an article edited in the editor comes
+  back as a conflict and a pair of timestamps. The publish page offered the
+  titles and the advice to open each one and re-check it, which for a dozen
+  articles is a dozen round trips through the editor.
+
+  So the conflicts take a second pass in the other direction: `pull_plan_all`
+  reads each with `pull_status` and reports the field labels coming back, the
+  ones the site holds empty that will be kept rather than pulled, and whether
+  the file has work git has no copy of. `pull_all` then performs the chosen
+  ones through the same per-article path, so every guard above still holds.
+
+  Both are batched the way the bulk check is, for the same reasons: the page
+  says where it has got to, leaving it stops the run, a failure on one carries
+  on, and nothing answering stops at the first rather than waiting out a
+  timeout per article.
 - A row is matched to an existing one loosely, on case and punctuation, so
   "Location under" is filled rather than joined by a second "Location Under".
 - The file is copied to `schemas/pulled-over/` first when git does not already
