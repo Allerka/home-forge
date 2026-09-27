@@ -125,13 +125,13 @@ Sample article: (omitted)
 - `displaySheet` — bool
 - `displaySidebar` — bool
 - `displayTitle` — bool
-- `dresscode` — str(852)
+- `dresscode` — str(850)
 - `editURL` — str(84)
 - `editor` — str(4)
 - `entityClass` — str(9)
 - `etiquette` — str(290)
 - `excerpt` — null
-- `familynames` — str(683)
+- `familynames` — str(669)
 - `femalenames` — str(838)
 - `folderId` — str(2)
 - `foodsAndCuisine` — null
@@ -141,7 +141,7 @@ Sample article: (omitted)
 - `gallery` — null
 - `genderIdeals` — str(341)
 - `historicalFigures` — null
-- `icon` — null
+- `icon` — str(24)
 - `id` — str(36)
 - `isAdultContent` — bool
 - `isDraft` — bool
@@ -170,7 +170,7 @@ Sample article: (omitted)
 - `position` — null
 - `prompt` — null
 - `pronunciation` — str(9)
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `relationshipsIdeals` — null
 - `scrapbook` — null
 - `seeded` — null
@@ -210,13 +210,13 @@ Sample article: (omitted)
 - `allowContentCopy` — bool
 - `articleMetadata` — null
 - `articleNext` — null
-- `articleParent` — object{entityClass, folderId, icon, id, isDraft}
+- `articleParent` — null
 - `articlePrevious` — null
 - `author` — object{entityClass, folderId, icon, id, isDraft}
 - `authornotes` — null
 - `badge` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
 - `content` — null
@@ -246,7 +246,7 @@ Sample article: (omitted)
 - `fullfooter` — null
 - `gallery` — null
 - `history` — null
-- `icon` — null
+- `icon` — str(17)
 - `id` — str(36)
 - `isAdultContent` — bool
 - `isDraft` — bool
@@ -268,7 +268,7 @@ Sample article: (omitted)
 - `position` — null
 - `prompt` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `recruitment` — null
 - `relatedorganizations` — list[1]
 - `scrapbook` — null
@@ -370,7 +370,7 @@ Sample article: (omitted)
 - `guilds` — null
 - `hazards` — null
 - `history` — null
-- `icon` — null
+- `icon` — str(24)
 - `id` — str(36)
 - `industry` — null
 - `infrastructure` — null
@@ -400,7 +400,7 @@ Sample article: (omitted)
 - `prompt` — null
 - `pronunciation` — null
 - `properties` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `purpose` — null
 - `rank` — null
 - `ruined` — null
@@ -452,7 +452,7 @@ Sample article: (omitted)
 - `authornotes` — null
 - `badge` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
 - `content` — null
@@ -481,7 +481,7 @@ Sample article: (omitted)
 - `fullfooter` — null
 - `gallery` — null
 - `geographicdistribution` — null
-- `icon` — null
+- `icon` — str(20)
 - `id` — str(36)
 - `isAdultContent` — bool
 - `isDraft` — bool
@@ -505,7 +505,7 @@ Sample article: (omitted)
 - `position` — null
 - `prompt` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `scrapbook` — null
 - `seeded` — null
 - `sentenceStructure` — null
@@ -558,12 +558,12 @@ Sample article: (omitted)
 - `badge` — null
 - `block` — null
 - `category` — object{entityClass, folderId, icon, id, isDraft}
-- `claimedCapitals` — list[1]
 - `climate` — null
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
+- `conflicts` — list[1]
 - `constructed` — null
-- `content` — null
+- `content` — str(empty)
 - `contents` — null
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
 - `coverIsMap` — null
@@ -602,7 +602,7 @@ Sample article: (omitted)
 - `guilds` — null
 - `hazards` — null
 - `history` — null
-- `icon` — null
+- `icon` — str(15)
 - `id` — str(36)
 - `industry` — null
 - `infrastructure` — null
@@ -628,11 +628,11 @@ Sample article: (omitted)
 - `pointOfInterest` — null
 - `population` — null
 - `portrait` — null
-- `position` — number
+- `position` — null
 - `prompt` — null
 - `pronunciation` — null
 - `properties` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `purpose` — null
 - `rank` — null
 - `ruined` — null
@@ -644,24 +644,126 @@ Sample article: (omitted)
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — null
-- `slug` — str(26)
+- `sidepanelcontenttop` — str(empty)
+- `slug` — str(17)
 - `snippet` — null
 - `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
-- `tags` — null
+- `tags` — str(empty)
 - `templateType` — str(8)
 - `timeline` — null
-- `title` — str(17)
+- `title` — str(8)
 - `tourism` — null
 - `type` — null
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(74)
+- `url` — str(65)
 - `userMetadata` — null
 - `valuables` — null
 - `vehicle` — null
+- `views` — null
+- `webhookUpdate` — bool
+- `wordcount` — number
+- `world` — object{entityClass, folderId, icon, id, isDraft}
+
+## militaryConflict
+
+Sample article: (omitted)
+
+- `aftermath` — null
+- `allowComments` — bool
+- `allowContentCopy` — bool
+- `articleMetadata` — null
+- `articleNext` — null
+- `articleParent` — null
+- `articlePrevious` — null
+- `author` — object{entityClass, folderId, icon, id, isDraft}
+- `authornotes` — null
+- `badge` — null
+- `battlefield` — null
+- `battlefieldtype` — null
+- `block` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
+- `commentPlaceholder` — null
+- `communityUpdate` — bool
+- `conditions` — null
+- `content` — null
+- `cover` — object{entityClass, folderId, icon, id, isDraft}
+- `coverIsMap` — null
+- `coverSource` — str(5)
+- `creationDate` — object{date, timezone, timezone_type}
+- `credits` — null
+- `cssClasses` — null
+- `customArticleTemplate` — null
+- `deployment` — null
+- `displayAuthor` — bool
+- `displayChildrenUnder` — bool
+- `displayCss` — null
+- `displaySheet` — bool
+- `displaySidebar` — bool
+- `displayTitle` — bool
+- `editURL` — str(91)
+- `editor` — str(4)
+- `endingDate` — null
+- `engagement` — null
+- `entityClass` — str(16)
+- `excerpt` — null
+- `folderId` — str(2)
+- `footnotes` — null
+- `fullfooter` — null
+- `gallery` — null
+- `history` — null
+- `icon` — str(17)
+- `id` — str(36)
+- `isAdultContent` — bool
+- `isDraft` — bool
+- `isEditable` — bool
+- `isEmphasized` — bool
+- `isFeaturedArticle` — null
+- `isLocked` — bool
+- `isWip` — bool
+- `legacy` — null
+- `likes` — null
+- `literature` — null
+- `location` — null
+- `metaDescription` — null
+- `metaTitle` — null
+- `notificationDate` — null
+- `orgchart` — null
+- `outcome` — null
+- `parent` — null
+- `passcodecta` — null
+- `position` — null
+- `prelude` — null
+- `prompt` — null
+- `pronunciation` — null
+- `publicationDate` — null
+- `result` — null
+- `scrapbook` — null
+- `seeded` — null
+- `showInToc` — bool
+- `showSeeded` — null
+- `sidebarcontent` — str(47)
+- `sidebarcontentbottom` — null
+- `sidepanelcontent` — null
+- `sidepanelcontenttop` — null
+- `slug` — str(41)
+- `snippet` — null
+- `startingDate` — null
+- `state` — str(7)
+- `subheading` — null
+- `subscribergroups` — list[0]
+- `success` — bool
+- `tags` — null
+- `technology` — null
+- `templateType` — str(16)
+- `timeline` — null
+- `title` — str(24)
+- `type` — null
+- `updateDate` — object{date, timezone, timezone_type}
+- `url` — str(89)
+- `userMetadata` — null
 - `views` — null
 - `webhookUpdate` — bool
 - `wordcount` — number
@@ -675,7 +777,7 @@ Sample article: (omitted)
 - `allowComments` — bool
 - `allowContentCopy` — bool
 - `alternativeNames` — null
-- `articleMetadata` — str(25)
+- `articleMetadata` — null
 - `articleNext` — null
 - `articleParent` — null
 - `articlePrevious` — null
@@ -685,13 +787,13 @@ Sample article: (omitted)
 - `badge` — null
 - `block` — null
 - `capital` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
-- `content` — str(empty)
-- `cosmology` — null
+- `content` — str(950)
+- `cosmology` — str(542)
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
-- `coverIsMap` — null
+- `coverIsMap` — bool
 - `coverSource` — str(5)
 - `creationDate` — object{date, timezone, timezone_type}
 - `credits` — null
@@ -720,7 +822,7 @@ Sample article: (omitted)
 - `executive` — null
 - `exports` — null
 - `familyleader` — null
-- `flag` — null
+- `flag` — object{entityClass, folderId, icon, id, isDraft}
 - `folderId` — str(2)
 - `footnotes` — null
 - `foreignrelations` — null
@@ -734,7 +836,7 @@ Sample article: (omitted)
 - `headofgovernment` — null
 - `headofstate` — null
 - `history` — null
-- `icon` — str(7)
+- `icon` — str(15)
 - `id` — str(36)
 - `imports` — null
 - `infrastructure` — null
@@ -743,71 +845,74 @@ Sample article: (omitted)
 - `isDraft` — bool
 - `isEditable` — bool
 - `isEmphasized` — bool
-- `isFeaturedArticle` — null
+- `isFeaturedArticle` — bool
 - `isLocked` — bool
 - `isWip` — bool
 - `judicial` — null
 - `laws` — null
 - `leader` — null
-- `leadertitle` — null
+- `leadertitle` — object{entityClass, folderId, icon, id, isDraft}
 - `legislative` — null
 - `likes` — null
 - `metaDescription` — null
 - `metaTitle` — null
 - `military` — null
 - `motto` — null
-- `mythos` — null
+- `mythos` — str(1402)
 - `notificationDate` — null
 - `orgchart` — null
 - `origins` — null
 - `parent` — null
 - `passcodecta` — null
+- `permeatedOrganizations` — list[1]
 - `position` — null
 - `powerstructure` — null
 - `priesthood` — null
 - `prompt` — null
 - `pronunciation` — null
 - `publicAgenda` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
+- `relatedSpecies` — list[1]
 - `religion` — null
 - `rulingorganization` — null
 - `scrapbook` — null
 - `sects` — null
 - `seeded` — null
-- `showDiplomacy` — null
+- `showDiplomacy` — bool
 - `showInToc` — bool
-- `showSeeded` — null
+- `showSeeded` — bool
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — str(empty)
-- `slug` — str(36)
+- `sidepanelcontenttop` — null
+- `slug` — str(25)
 - `snippet` — null
-- `state` — str(7)
+- `state` — str(6)
 - `statereligion` — null
 - `structure` — null
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
-- `tags` — str(empty)
+- `tags` — null
 - `technology` — null
 - `templateType` — str(12)
 - `tenets` — null
 - `territory` — null
 - `timeline` — null
-- `title` — str(empty)
+- `title` — str(12)
 - `tradeAndTransport` — null
+- `traditions` — list[1]
 - `trainingLevel` — null
-- `type` — null
+- `type` — object{entityClass, folderId, icon, id, isDraft}
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(84)
+- `url` — str(73)
 - `userMetadata` — null
 - `veterancy` — null
-- `views` — null
+- `views` — number
 - `webhookUpdate` — bool
 - `wordcount` — number
 - `world` — object{entityClass, folderId, icon, id, isDraft}
-- `worship` — null
+- `worship` — str(284)
 
 ## person
 
@@ -828,7 +933,7 @@ Sample article: (omitted)
 - `birthplace` — null
 - `block` — null
 - `bodyFeatures` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `character` — null
 - `characterPrototype` — null
 - `church` — null
@@ -839,9 +944,9 @@ Sample article: (omitted)
 - `codes` — null
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
-- `content` — str(empty)
+- `content` — null
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
-- `coverIsMap` — null
+- `coverIsMap` — bool
 - `coverSource` — str(5)
 - `creationDate` — object{date, timezone, timezone_type}
 - `credits` — null
@@ -858,9 +963,9 @@ Sample article: (omitted)
 - `displaySheet` — bool
 - `displaySidebar` — bool
 - `displayTitle` — bool
-- `dob` — null
+- `dob` — str(3)
 - `dobDisplay` — null
-- `dod` — null
+- `dod` — str(3)
 - `dodDisplay` — null
 - `domains` — null
 - `editURL` — str(81)
@@ -919,7 +1024,7 @@ Sample article: (omitted)
 - `holysymbols` — null
 - `honorific` — null
 - `hygiene` — null
-- `icon` — str(9)
+- `icon` — null
 - `id` — str(36)
 - `identifyingCharacteristics` — null
 - `intellectualCharacteristics` — null
@@ -927,7 +1032,7 @@ Sample article: (omitted)
 - `isDraft` — bool
 - `isEditable` — bool
 - `isEmphasized` — bool
-- `isFeaturedArticle` — null
+- `isFeaturedArticle` — bool
 - `isLocked` — bool
 - `isWip` — bool
 - `items` — null
@@ -949,19 +1054,19 @@ Sample article: (omitted)
 - `orgchart` — null
 - `parentAdopting1` — null
 - `parentAdopting2` — null
-- `parentBiological1` — null
-- `parentBiological2` — null
+- `parentBiological1` — object{entityClass, folderId, icon, id, isDraft}
+- `parentBiological2` — object{entityClass, folderId, icon, id, isDraft}
 - `parentSurrogate` — null
 - `passcodecta` — null
 - `perceptionPhysical` — null
 - `physique` — null
-- `portrait` — null
-- `position` — null
+- `portrait` — object{entityClass, folderId, icon, id, isDraft}
+- `position` — number
 - `presentation` — null
 - `prompt` — null
 - `pronouns` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `quirksPersonality` — null
 - `quirksPhysical` — null
 - `quotes` — null
@@ -978,33 +1083,33 @@ Sample article: (omitted)
 - `sex` — null
 - `sexuality` — null
 - `showInToc` — bool
-- `showSeeded` — null
+- `showSeeded` — bool
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — str(empty)
+- `sidepanelcontenttop` — null
 - `skin` — null
-- `slug` — str(36)
+- `slug` — str(13)
 - `snippet` — null
 - `socialAptitude` — null
 - `specialAbilities` — null
 - `species` — null
 - `speciesDisplay` — null
 - `speech` — null
-- `state` — str(7)
+- `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
 - `suffix` — null
 - `taboos` — null
-- `tags` — str(empty)
+- `tags` — null
 - `templateType` — str(6)
 - `tenets` — null
 - `timeline` — null
-- `title` — str(empty)
+- `title` — str(6)
 - `titles` — null
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(84)
+- `url` — str(61)
 - `userMetadata` — null
 - `vehicle` — null
 - `vices` — null
@@ -1034,7 +1139,7 @@ Sample article: (omitted)
 - `badge` — null
 - `benefits` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
 - `content` — null
@@ -1068,7 +1173,7 @@ Sample article: (omitted)
 - `heraldry` — null
 - `heredity` — null
 - `history` — null
-- `icon` — null
+- `icon` — str(17)
 - `id` — str(36)
 - `isAdultContent` — bool
 - `isDraft` — bool
@@ -1091,7 +1196,7 @@ Sample article: (omitted)
 - `position` — null
 - `prompt` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `qualifications` — null
 - `rankCreation` — null
 - `rankStatus` — null
@@ -1108,7 +1213,7 @@ Sample article: (omitted)
 - `sidepanelcontenttop` — null
 - `slug` — str(12)
 - `snippet` — null
-- `state` — str(7)
+- `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
@@ -1140,13 +1245,13 @@ Sample article: (omitted)
 - `authornotes` — null
 - `badge` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
 - `components` — null
-- `content` — str(empty)
+- `content` — str(6002)
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
-- `coverIsMap` — null
+- `coverIsMap` — bool
 - `coverSource` — str(5)
 - `creationDate` — object{date, timezone, timezone_type}
 - `credits` — null
@@ -1161,6 +1266,7 @@ Sample article: (omitted)
 - `editURL` — str(81)
 - `editor` — str(4)
 - `entityClass` — str(6)
+- `ethnicities` — list[1]
 - `excerpt` — null
 - `execution` — null
 - `folderId` — str(2)
@@ -1168,13 +1274,13 @@ Sample article: (omitted)
 - `fullfooter` — null
 - `gallery` — null
 - `history` — null
-- `icon` — str(8)
+- `icon` — null
 - `id` — str(36)
 - `isAdultContent` — bool
 - `isDraft` — bool
 - `isEditable` — bool
 - `isEmphasized` — bool
-- `isFeaturedArticle` — null
+- `isFeaturedArticle` — bool
 - `isLocked` — bool
 - `isWip` — bool
 - `likes` — null
@@ -1183,33 +1289,34 @@ Sample article: (omitted)
 - `metaTitle` — null
 - `notificationDate` — null
 - `observance` — null
+- `organizations` — list[1]
 - `orgchart` — null
 - `participants` — null
 - `passcodecta` — null
 - `position` — null
 - `prompt` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `scrapbook` — null
 - `seeded` — null
 - `showInToc` — bool
-- `showSeeded` — null
+- `showSeeded` — bool
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — str(empty)
-- `slug` — str(36)
+- `sidepanelcontenttop` — null
+- `slug` — str(22)
 - `snippet` — null
-- `state` — str(7)
+- `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
-- `tags` — str(empty)
+- `tags` — null
 - `templateType` — str(6)
 - `timeline` — null
-- `title` — str(empty)
+- `title` — str(15)
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(84)
+- `url` — str(70)
 - `userMetadata` — null
 - `views` — null
 - `webhookUpdate` — bool
@@ -1220,6 +1327,7 @@ Sample article: (omitted)
 
 Sample article: (omitted)
 
+- `additionalRulers` — list[1]
 - `allowComments` — bool
 - `allowContentCopy` — bool
 - `alterations` — null
@@ -1235,22 +1343,23 @@ Sample article: (omitted)
 - `authornotes` — null
 - `badge` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
+- `claimedCapitals` — list[1]
 - `climate` — null
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
-- `constructed` — null
-- `content` — str(empty)
+- `constructed` — str(6)
+- `content` — null
 - `contents` — null
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
-- `coverIsMap` — null
+- `coverIsMap` — bool
 - `coverSource` — str(5)
 - `creationDate` — object{date, timezone, timezone_type}
 - `credits` — null
 - `cssClasses` — null
 - `customArticleTemplate` — null
-- `defences` — null
-- `demographics` — null
+- `defences` — str(358)
+- `demographics` — str(596)
 - `demonym` — null
 - `denizens` — null
 - `design` — null
@@ -1260,7 +1369,7 @@ Sample article: (omitted)
 - `displaySheet` — bool
 - `displaySidebar` — bool
 - `displayTitle` — bool
-- `district` — null
+- `district` — str(380)
 - `ecosystem` — null
 - `ecosystemCycles` — null
 - `editURL` — str(85)
@@ -1268,26 +1377,28 @@ Sample article: (omitted)
 - `effects` — null
 - `entityClass` — str(10)
 - `entries` — null
+- `ethnicities` — list[1]
 - `excerpt` — null
 - `florafauna` — null
 - `folderId` — str(2)
 - `footnotes` — null
+- `founders` — list[2]
 - `fullfooter` — null
 - `gallery` — null
 - `geography` — null
-- `government` — null
+- `government` — str(349)
 - `guilds` — null
 - `hazards` — null
 - `history` — null
-- `icon` — str(19)
+- `icon` — str(16)
 - `id` — str(36)
 - `industry` — null
-- `infrastructure` — null
+- `infrastructure` — str(699)
 - `isAdultContent` — bool
 - `isDraft` — bool
 - `isEditable` — bool
 - `isEmphasized` — bool
-- `isFeaturedArticle` — null
+- `isFeaturedArticle` — bool
 - `isLocked` — bool
 - `isWip` — bool
 - `likes` — null
@@ -1297,19 +1408,19 @@ Sample article: (omitted)
 - `metaTitle` — null
 - `naturalresources` — null
 - `notificationDate` — null
-- `organization` — null
+- `organization` — object{entityClass, folderId, icon, id, isDraft}
 - `orgchart` — null
 - `parent` — null
 - `passcodecta` — null
-- `person` — null
+- `person` — object{entityClass, folderId, icon, id, isDraft}
 - `pointOfInterest` — null
-- `population` — null
+- `population` — str(8)
 - `portrait` — null
-- `position` — null
+- `position` — number
 - `prompt` — null
 - `pronunciation` — null
 - `properties` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `purpose` — null
 - `rank` — null
 - `ruined` — null
@@ -1317,29 +1428,29 @@ Sample article: (omitted)
 - `seeded` — null
 - `sensory` — null
 - `showInToc` — bool
-- `showSeeded` — null
+- `showSeeded` — bool
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — str(empty)
-- `slug` — str(36)
+- `sidepanelcontenttop` — null
+- `slug` — str(20)
 - `snippet` — null
-- `state` — str(7)
+- `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
 - `tags` — str(empty)
 - `templateType` — str(10)
 - `timeline` — null
-- `title` — str(empty)
+- `title` — str(12)
 - `tourism` — null
-- `type` — null
+- `type` — object{entityClass, folderId, icon, id, isDraft}
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(84)
+- `url` — str(68)
 - `userMetadata` — null
 - `valuables` — null
 - `vehicle` — null
-- `views` — null
+- `views` — number
 - `webhookUpdate` — bool
 - `wordcount` — number
 - `world` — object{entityClass, folderId, icon, id, isDraft}
@@ -1368,14 +1479,14 @@ Sample article: (omitted)
 - `behaviour` — null
 - `biocycle` — null
 - `block` — null
-- `category` — null
+- `category` — object{entityClass, folderId, icon, id, isDraft}
 - `commentPlaceholder` — null
 - `communityUpdate` — bool
 - `conservation` — null
-- `content` — str(empty)
+- `content` — null
 - `courtshipIdeals` — null
 - `cover` — object{entityClass, folderId, icon, id, isDraft}
-- `coverIsMap` — null
+- `coverIsMap` — bool
 - `coverSource` — str(5)
 - `creationDate` — object{date, timezone, timezone_type}
 - `credits` — null
@@ -1413,18 +1524,18 @@ Sample article: (omitted)
 - `growthrate` — null
 - `historicalFigures` — null
 - `history` — null
-- `icon` — str(12)
+- `icon` — null
 - `id` — str(36)
 - `interspeciesRelations` — null
 - `isAdultContent` — bool
 - `isDraft` — bool
 - `isEditable` — bool
 - `isEmphasized` — bool
-- `isExtinct` — null
-- `isFeaturedArticle` — null
-- `isIntelligent` — null
+- `isExtinct` — bool
+- `isFeaturedArticle` — bool
+- `isIntelligent` — bool
 - `isLocked` — bool
-- `isSentient` — null
+- `isSentient` — bool
 - `isWip` — bool
 - `languages` — null
 - `lastnames` — null
@@ -1444,35 +1555,35 @@ Sample article: (omitted)
 - `position` — null
 - `prompt` — null
 - `pronunciation` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `relationshipsIdeals` — null
 - `scrapbook` — null
 - `seeded` — null
 - `showInToc` — bool
-- `showSeeded` — null
+- `showSeeded` — bool
 - `sidebarcontent` — null
 - `sidebarcontentbottom` — null
 - `sidepanelcontent` — null
-- `sidepanelcontenttop` — str(empty)
+- `sidepanelcontenttop` — null
 - `skinHairColor` — null
-- `slug` — str(36)
+- `slug` — str(15)
 - `snippet` — null
 - `socialstructure` — null
-- `state` — str(7)
+- `state` — str(6)
 - `subheading` — null
 - `subscribergroups` — list[0]
 - `success` — bool
 - `symbiotic` — null
 - `taboos` — null
-- `tags` — str(empty)
+- `tags` — null
 - `technologicalLevel` — null
 - `templateType` — str(7)
 - `timeline` — null
-- `title` — str(empty)
+- `title` — str(7)
 - `traits` — null
 - `trinominal` — null
 - `updateDate` — object{date, timezone, timezone_type}
-- `url` — str(84)
+- `url` — str(63)
 - `userMetadata` — null
 - `uses` — null
 - `views` — null
@@ -1560,7 +1671,7 @@ Sample article: (omitted)
 - `prompt` — null
 - `pronunciation` — null
 - `propulsion` — null
-- `publicationDate` — null
+- `publicationDate` — object{date, timezone, timezone_type}
 - `rarity` — null
 - `scrapbook` — null
 - `seeded` — null
@@ -1601,11 +1712,11 @@ Sample article: (omitted)
 - `article` — null
 - `author` — object{entityClass, folderId, icon, id, isDraft}
 - `backgroundColor` — null
-- `category` — object{entityClass, folderId, icon, id, isDraft}
-- `content` — str(11)
+- `category` — null
+- `content` — str(310)
 - `cover` — null
 - `creationDate` — object{date, timezone, timezone_type}
-- `day` — null
+- `day` — number
 - `dayOfRecurrence` — null
 - `displayDateName` — null
 - `displayRange` — bool
@@ -1618,7 +1729,7 @@ Sample article: (omitted)
 - `endingMinute` — null
 - `endingMonth` — null
 - `endingSeconds` — null
-- `endingYear` — str(3)
+- `endingYear` — null
 - `entityClass` — str(15)
 - `folderId` — str(2)
 - `fullcontent` — null
@@ -1628,15 +1739,15 @@ Sample article: (omitted)
 - `isDraft` — null
 - `isEditable` — bool
 - `isWip` — null
-- `lane` — null
+- `lane` — str(42)
 - `likes` — null
 - `location` — null
 - `meta` — null
 - `militaryConflict` — null
 - `minute` — null
-- `month` — null
+- `month` — number
 - `monthsRecurrence` — null
-- `parsedContent` — str(11)
+- `parsedContent` — str(310)
 - `recurrencePeriod` — null
 - `recurrenceUnit` — null
 - `recurringAlmanac` — null
@@ -1645,14 +1756,14 @@ Sample article: (omitted)
 - `significance` — number
 - `slug` — null
 - `species` — null
-- `state` — str(7)
+- `state` — str(6)
 - `stellarBodyPhase` — null
 - `stellarBodyRecurrence` — null
 - `subscribergroups` — list[0]
 - `success` — bool
-- `tags` — str(empty)
+- `tags` — null
 - `timelines` — list[1]
-- `title` — str(17)
+- `title` — str(38)
 - `type` — str(10)
 - `updateDate` — object{date, timezone, timezone_type}
 - `url` — str(84)

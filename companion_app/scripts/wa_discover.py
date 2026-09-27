@@ -133,7 +133,10 @@ def write_reference(samples, history_sample):
             lines.append(f"- `{key}` — {describe(history_sample[key])}")
         lines.append("")
     REFERENCE.parent.mkdir(exist_ok=True)
-    REFERENCE.write_text("\n".join(lines), encoding="utf-8")
+    # `newline="\n"`, or Windows writes CRLF and all seventeen hundred lines of
+    # the reference read as changed the next time anybody looks at the diff.
+    REFERENCE.write_text("\n".join(lines) + "\n", encoding="utf-8",
+                         newline="\n")
 
 
 def main():
