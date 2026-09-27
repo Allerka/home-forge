@@ -129,12 +129,19 @@ def the_http_surface_answers() -> None:
     # panel each used to fetch the same article for themselves, and the images
     # column a third — two requests per open, four in development, where
     # effects run twice.
+    #
+    # The stand-in answers instead of World Anvil. Counting the reads was the
+    # whole point and a fabricated article counts the same, where calling
+    # through made this local suite depend on a network and a credential —
+    # which it did, silently, until a connection reset failed the run.
     from wa import push as wa_push
     asked = {"n": 0}
     was_fetch = wa_push.fetch
+    fake = {"id": "x", "title": "Rivermouth", "icon": "", "category": None,
+            "updateDate": {"date": "2026-01-01 00:00:00"}}
     try:
         wa_push.fetch = lambda wa_id: (asked.__setitem__("n", asked["n"] + 1),
-                                       was_fetch(wa_id))[1]
+                                       fake)[1]
         view = publish_module.live_view("rivermouth")
     finally:
         wa_push.fetch = was_fetch
