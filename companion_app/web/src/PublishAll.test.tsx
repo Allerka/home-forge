@@ -381,19 +381,20 @@ describe("the other direction", () => {
 
   test("a conflict offers to say what the site holds", async () => {
     await checked(conflicted(["a", "b"]));
-    expect(screen.getByRole("button", { name: "See what World Anvil holds" }))
+    expect(screen.getByRole("button", { name: "See what's different" }))
       .toBeDefined();
   });
 
   test("and asking names the fields, not just the articles", async () => {
     const { asked } = await checked(conflicted(["a", "b"]));
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() =>
-      expect(screen.getByText(/2 articles have something to bring back/))
+      expect(screen.getByText(/World Anvil holds something newer on 2 articles/))
         .toBeDefined());
-    // The whole point: the field name, on each article.
-    expect(screen.getAllByText("History").length).toBe(2);
+    // The whole point: the field name, and what kind of field it is.
+    expect(screen.getAllByText(/History · the text of the section/).length)
+      .toBe(2);
     const plans = asked.filter((a) => a.url === "/api/publish/pull/plan");
     expect((plans[0].body as { slugs: string[] }).slugs).toEqual(["a", "b"]);
   });
@@ -414,14 +415,14 @@ describe("the other direction", () => {
       }),
     });
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() => {
       const plans = asked.filter((a) => a.url === "/api/publish/pull/plan");
       expect((plans[0].body as { slugs: string[] }).slugs).toEqual(["b"]);
     });
   });
 
-  test("one the file already matches is listed and cannot be ticked", async () => {
+  test("one the file already matches is folded into a line that says why", async () => {
     await checked({
       ...conflicted(["a"]),
       pullPlanned: (batch: string[]) => ({
@@ -433,13 +434,19 @@ describe("the other direction", () => {
       }),
     });
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() =>
       expect(screen.getByText(/Nothing to bring back/)).toBeDefined());
-    const row = screen.getByText(/the file already says what the site says/)
-      .closest("label")!;
-    expect(row.querySelector("input")).toHaveProperty("disabled", true);
-    expect(screen.queryByRole("button", { name: /^Pull / })).toBeNull();
+    // Folded into one line that says why, rather than a row of its own with
+    // a box nobody can tick.
+    expect(screen.getByText(/1 other changed date on the site/)).toBeDefined();
+    expect(screen.getByText(/moves the date without changing the text/))
+      .toBeDefined();
+    // No box of its own inside the panel; the page's own plan list still has
+    // its checkboxes, which is why this looks only inside the panel.
+    const panel = screen.getByText(/Nothing to bring back/).closest("div")!;
+    expect(panel.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Write / })).toBeNull();
   });
 
   test("a field the site holds empty is named as kept, not pulled", async () => {
@@ -454,19 +461,19 @@ describe("the other direction", () => {
       }),
     });
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() =>
-      expect(screen.getByText(/Empty on the site, kept here: Culture/))
+      expect(screen.getByText(/Empty on the site and kept here: Culture/))
         .toBeDefined());
   });
 
   test("pulling sends the chosen ones, a couple at a time", async () => {
     const { asked } = await checked(conflicted(["a", "b", "c"]));
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Pull 3 / })).toBeDefined());
-    await userEvent.click(screen.getByRole("button", { name: /^Pull 3 / }));
+      expect(screen.getByRole("button", { name: /^Write 3 / })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /^Write 3 / }));
     await waitFor(() =>
       expect(screen.getByText(/Pulled 3 articles/)).toBeDefined());
     const pulls = asked.filter((a) => a.url === "/api/publish/pull");
@@ -480,11 +487,98 @@ describe("the other direction", () => {
     vi.stubGlobal("confirm", asked_);
     const { asked } = await checked(conflicted(["a"]));
     await userEvent.click(
-      screen.getByRole("button", { name: "See what World Anvil holds" }));
+      screen.getByRole("button", { name: "See what's different" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Pull 1 / })).toBeDefined());
-    await userEvent.click(screen.getByRole("button", { name: /^Pull 1 / }));
+      expect(screen.getByRole("button", { name: /^Write 1 / })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /^Write 1 / }));
     expect(String(asked_.mock.calls[0][0])).toMatch(/over the local copy/);
     expect(asked.filter((a) => a.url === "/api/publish/pull")).toEqual([]);
+  });
+});
+
+describe("what the panel leads with", () => {
+  /**
+   * Most conflicts have nothing behind them. Opening an article in the World
+   * Anvil editor saves it, which moves the date without changing a word, so
+   * the check calls it a conflict and a pull would bring back nothing.
+   * Listing seven articles where six say "no change" buries the one that
+   * matters, which is what the first version of this did.
+   */
+  test("the one with something, ahead of the six without", async () => {
+    const slugs = ["a", "b", "c"];
+    const { fetcher } = serving({
+      slugs,
+      planned: (batch: string[]) => ({
+        scope: "named", considered: batch.length, tracked: 3, changedLocally: 3,
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), template: "person", pending: 0,
+          fields: [], links: [], panel: false, properties: [], refused: [],
+          conflict: { cached: "2026-09-01", live: "2026-09-20" }, blocked: [],
+        })),
+        unreadable: [], uncreated: [],
+      }),
+      pullPlanned: (batch: string[]) => ({
+        considered: batch.length, asked: batch.length, unreadable: [],
+        coming: batch.includes("b") ? 1 : 0,
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(),
+          sections: [], rows: [],
+          metadata: slug === "b"
+            ? [{ label: "icon", from: "ra-campfire", to: "ra-tree" }] : [],
+          blank: [], composed: [], uncommitted: [],
+        })),
+      }),
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Changed on World Anvil since last read/))
+        .toBeDefined());
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what's different" }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/holds something newer on 1 article/))
+        .toBeDefined());
+    // Only the one with something gets a box.
+    expect(screen.getAllByRole("checkbox").filter(
+      (c) => (c as HTMLInputElement).checked).length).toBe(1);
+    // And the other two are one line, with the reason.
+    expect(screen.getByText(/2 others changed date on the site/)).toBeDefined();
+  });
+
+  test("a property says what it is now and what it would become", async () => {
+    const { fetcher } = serving({
+      slugs: ["a"],
+      planned: (batch: string[]) => ({
+        scope: "named", considered: 1, tracked: 1, changedLocally: 1,
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), template: "person", pending: 0,
+          fields: [], links: [], panel: false, properties: [], refused: [],
+          conflict: { cached: "2026-09-01", live: "2026-09-20" }, blocked: [],
+        })),
+        unreadable: [], uncreated: [],
+      }),
+      pullPlanned: (batch: string[]) => ({
+        considered: 1, asked: 1, coming: 1, unreadable: [],
+        entries: batch.map((slug) => ({
+          slug, title: slug.toUpperCase(), sections: [], rows: [],
+          metadata: [{ label: "icon", from: "ra-campfire", to: "ra-tree" }],
+          blank: [], composed: [], uncommitted: [],
+        })),
+      }),
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<PublishAll onClose={() => {}} onPushed={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Changed on World Anvil since last read/))
+        .toBeDefined());
+    await userEvent.click(
+      screen.getByRole("button", { name: "See what's different" }));
+    // "icon" on its own told nobody anything, which is what was wrong with it.
+    await waitFor(() =>
+      expect(screen.getByText(/icon · ra-campfire → ra-tree/)).toBeDefined());
   });
 });

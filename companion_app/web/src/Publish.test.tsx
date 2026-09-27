@@ -45,7 +45,7 @@ async function checked(plan: Plan, pushed: Plan = {}) {
   vi.stubGlobal("fetch", served.fetcher);
   const onPushed = vi.fn();
   render(<Publish slug="norland" title="Norland" onPushed={onPushed} />);
-  await userEvent.click(screen.getByRole("button", { name: "Check for changes" }));
+  await userEvent.click(screen.getByRole("button", { name: "Check what I'd send" }));
   return { ...served, onPushed };
 }
 

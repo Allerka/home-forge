@@ -537,76 +537,107 @@ export default function PublishAll({
                   >
                     {busy === "reading"
                       ? `Reading ${read.done} of ${read.total}${read.now ? ` · ${read.now}` : ""}…`
-                      : "See what World Anvil holds"}
+                      : "See what's different"}
                   </button>
                 </div>
               </div>
             )}
 
-            {back && (
-              <div className="mt-3 rounded border border-sky-300 bg-sky-50 p-2 text-[11px] text-sky-900">
-                <strong>
-                  {back.coming === 0
-                    ? "Nothing to bring back"
-                    : `${back.coming} article${back.coming === 1 ? " has" : "s have"} something to bring back`}
-                </strong>
-                <ul className="mt-1.5 space-y-1">
-                  {back.entries.map((e) => {
-                    const coming = [...e.sections, ...e.rows, ...e.metadata];
-                    return (
-                      <li key={e.slug}>
-                        <label className="flex items-baseline gap-1.5">
-                          <input
-                            type="checkbox"
-                            checked={bringing.has(e.slug)}
-                            disabled={busy !== "" || coming.length === 0}
-                            onChange={(ev) => {
-                              const next = new Set(bringing);
-                              if (ev.target.checked) next.add(e.slug);
-                              else next.delete(e.slug);
-                              setBringing(next);
-                            }}
-                          />
-                          <span className="font-medium">{e.title}</span>
-                          <span>
-                            {coming.length === 0
-                              ? "— the file already says what the site says"
-                              : coming.join(", ")}
-                          </span>
-                        </label>
-                        {e.blank.length > 0 && (
-                          <p className="ml-5 text-sky-700">
-                            Empty on the site, kept here: {e.blank.join(", ")}
-                          </p>
-                        )}
-                        {e.uncommitted.length > 0 && (
-                          <p className="ml-5 text-amber-800">
-                            Work git has no copy of; the file is kept first.
-                          </p>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {back.unreadable.length > 0 && (
-                  <p className="mt-1 text-red-800">
-                    Could not read:{" "}
-                    {back.unreadable.map((u) => `${u.title} (${u.reason})`).join("; ")}
-                  </p>
-                )}
-                {back.coming > 0 && (
-                  <button
-                    onClick={() => void bringBack()}
-                    disabled={busy !== "" || bringing.size === 0}
-                    className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
-                  >
-                    {busy === "pulling"
-                      ? `Pulling ${sent.done} of ${sent.total}${sent.now ? ` · ${sent.now}` : ""}…`
-                      : `Pull ${bringing.size} over the local cop${bringing.size === 1 ? "y" : "ies"}`}
-                  </button>
-                )}
-              </div>
-            )}
+            {back && (() => {
+              // Most of these usually have nothing coming. Opening an article
+              // in the World Anvil editor saves it, which moves its date
+              // without changing a word — so the check calls it a conflict and
+              // there is nothing to bring back. Listing seven articles where
+              // six say "no change" buries the one that matters.
+              const moved = back.entries.filter(
+                (e) => e.sections.length || e.rows.length || e.metadata.length);
+              const same = back.entries.filter((e) => !moved.includes(e));
+              return (
+                <div className="mt-3 rounded border border-sky-300 bg-sky-50 p-2 text-[11px] text-sky-900">
+                  <strong>
+                    {moved.length === 0
+                      ? "Nothing to bring back"
+                      : `World Anvil holds something newer on ${moved.length} article${moved.length === 1 ? "" : "s"}`}
+                  </strong>
+
+                  {moved.length > 0 && (
+                    <ul className="mt-1.5 space-y-1">
+                      {moved.map((e) => (
+                        <li key={e.slug}>
+                          <label className="flex items-baseline gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={bringing.has(e.slug)}
+                              disabled={busy !== ""}
+                              onChange={(ev) => {
+                                const next = new Set(bringing);
+                                if (ev.target.checked) next.add(e.slug);
+                                else next.delete(e.slug);
+                                setBringing(next);
+                              }}
+                            />
+                            <span className="font-medium">{e.title}</span>
+                          </label>
+                          <ul className="ml-5 font-mono text-[11px] text-sky-800">
+                            {e.sections.map((label) => (
+                              <li key={label}>{label} · the text of the section</li>
+                            ))}
+                            {e.rows.map((label) => (
+                              <li key={label}>{label} · a sidebar value</li>
+                            ))}
+                            {e.metadata.map((m) => (
+                              <li key={m.label}>
+                                {m.label} · {m.from} → {m.to}
+                              </li>
+                            ))}
+                          </ul>
+                          {e.blank.length > 0 && (
+                            <p className="ml-5 text-sky-700">
+                              Empty on the site and kept here: {e.blank.join(", ")}
+                            </p>
+                          )}
+                          {e.uncommitted.length > 0 && (
+                            <p className="ml-5 text-amber-800">
+                              Has work git has not seen; a copy of the file is
+                              saved before anything is written.
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {same.length > 0 && (
+                    <p className="mt-2 text-sky-700">
+                      {same.length} other{same.length === 1 ? "" : "s"} changed
+                      date on the site with nothing to bring back:{" "}
+                      {same.map((e) => e.title).join(", ")}. Opening an article
+                      in the World Anvil editor saves it, which moves the date
+                      without changing the text.
+                    </p>
+                  )}
+
+                  {back.unreadable.length > 0 && (
+                    <p className="mt-1 text-red-800">
+                      Could not read:{" "}
+                      {back.unreadable.map((u) => `${u.title} (${u.reason})`).join("; ")}
+                    </p>
+                  )}
+
+                  {moved.length > 0 && (
+                    <button
+                      onClick={() => void bringBack()}
+                      disabled={busy !== "" || bringing.size === 0}
+                      className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
+                    >
+                      {busy === "pulling"
+                        ? `Writing ${sent.done} of ${sent.total}${sent.now ? ` · ${sent.now}` : ""}…`
+                        : `Write ${bringing.size} article${bringing.size === 1 ? "" : "s"} into the corpus`}
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             {brought && (
               <div className="mt-3 rounded border border-emerald-300 bg-emerald-50 p-2 text-[11px] text-emerald-900">
