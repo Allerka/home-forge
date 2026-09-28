@@ -278,7 +278,7 @@ describe("when World Anvil stores something other than what was sent", () => {
     await waitFor(() =>
       expect(screen.getByText(/stored it as “Westerra People”, not “Westerra \(People\)”/))
         .toBeDefined());
-    expect(screen.getByText(/rename it in World Anvil's own editor/)).toBeDefined();
+    expect(screen.getByText(/no longer allows parentheses/)).toBeDefined();
     // And the article is offered the path that exists.
     expect(onChanged).toHaveBeenCalledWith({ from: "", to: "People / Westerra People" });
   });

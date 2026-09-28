@@ -15,9 +15,8 @@ import {
  */
 /** Said when World Anvil stores a title other than the one sent. */
 const ALTERED =
-  ". It drops parentheses from a title set through its API. To keep them, " +
-  "rename it in World Anvil's own editor, then press read again here and " +
-  "the files filed in it follow.";
+  ". World Anvil no longer allows parentheses in a category title, here or " +
+  "in its own editor.";
 
 export default function Categories({
   paths,

@@ -586,20 +586,22 @@ every category filed inside it. Otherwise each is left naming somewhere that no
 longer exists, and the next push has nowhere to send it. The rename says how
 many files it will touch before it touches them, and commits them afterwards.
 
-**The API drops parentheses from a category's title.** On 28 September 2026 a
-rename to "Westerra (People)" was sent as typed and stored as "Westerra People",
-with a 200. "Norland (People)" has its parentheses, and the likeliest way it
-got them is World Anvil's own editor. The rename reported success anyway,
+**World Anvil drops parentheses from a category's title.** On 28 September 2026
+a rename to "Westerra (People)" was sent as typed and stored as "Westerra People",
+with a 200. Its own editor does the same to a category made there, so this is
+the site's rule and not the API's. "Norland (People)" keeps its parentheses,
+presumably from before the rule, so a move sends only the new parent: sending
+its unchanged title along with it would have stripped them. The Westerra
+rename reported success anyway,
 because the read-back gave up and nothing looked at what it had found, and it
 would have rewritten files to the path asked for, which did not exist. So the
 read-back returns the title World Anvil holds, and a rename or a creation uses
 that for the path it reports and for every file it rewrites, and says when it
 differs from what was typed.
 
-**A rename made on the site is followed by reading the categories again.** The
-editor being the one place parentheses survive makes that the usual way to get
-them, and a rename there left every file filed in the category naming a path
-that no longer existed. Categories are known by id under their paths, so
+**A rename made on the site is followed by reading the categories again.** A
+rename in World Anvil's own editor left every file filed in the category naming
+a path that no longer existed. Categories are known by id under their paths, so
 `sync_categories` reads them again, pairs old paths with new by id, and
 rewrites the files below each one, deepest match first so a renamed parent
 carries everything under it. The category panel's "read again" runs it.

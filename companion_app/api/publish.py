@@ -1374,9 +1374,9 @@ def _category_settles(cat_id: str, title: str, was: str = "",
     the picker went on offering a category by a name it no longer had. So the
     write is confirmed by reading it, the way a pushed field is.
 
-    And what it holds is not always what was sent. Through the API it drops
-    parentheses from a title — "Westerra (People)" was stored as "Westerra People"
-    — while its own editor keeps them. So a read that has moved off `was` but
+    And what it holds is not always what was sent. World Anvil drops
+    parentheses from a category title, through the API and its own editor
+    alike: "Westerra (People)" was stored as "Westerra People". So a read that has moved off `was` but
     does not match is the answer, and it is returned for the caller to use
     rather than the title it asked for.
     """
@@ -1533,7 +1533,12 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
     if not plan["moves"]:
         return {**plan, "renamed": False, "rewritten": [], "commit": None}
 
-    payload: dict = {"title": plan["becomes"].rsplit(" / ", 1)[-1]}
+    wanted = plan["becomes"].rsplit(" / ", 1)[-1]
+    was_title = plan["path"].rsplit(" / ", 1)[-1]
+    # The title goes only when it changes. World Anvil strips parentheses from
+    # any title it is sent, and "Norland (People)" still has the ones it had
+    # before that rule, so moving it with its title attached would rename it.
+    payload: dict = {"title": wanted} if wanted != was_title else {}
     if parent is not None:
         above = parent.strip()
         payload["parent"] = ({"id": _category_by_path()[above]["id"]} if above
@@ -1551,15 +1556,14 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
         raise PublishError(f"{answer.status_code} from World Anvil")
 
     # Read it back before refreshing, or the refresh brings back the old title.
-    was_title = plan["path"].rsplit(" / ", 1)[-1]
-    held = _category_settles(plan["id"], payload["title"], was_title) or payload["title"]
+    held = _category_settles(plan["id"], wanted, was_title) or wanted
     wa_categories.refetch_categories()
 
     # Files are rewritten to the path World Anvil actually holds. Rewriting
     # them to the one asked for, when it stored something else, would file
     # every article below it somewhere that does not exist.
     asked = plan["becomes"]
-    if held != payload["title"]:
+    if held != wanted:
         above = asked.rsplit(" / ", 1)[0] if " / " in asked else ""
         plan = {**plan, "becomes": f"{above} / {held}" if above else held}
         plan["rewrites"] = [{**row, "becomes": plan["becomes"] + row["was"][len(plan["path"]):]}
@@ -1580,7 +1584,7 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
             f"{plan['path']} was renamed to {plan['becomes']} on World Anvil. "
             "The path is how frontmatter names a category, so every file below "
             "it says the new one.")
-    return {**plan, "renamed": True, "verified": held == payload["title"],
+    return {**plan, "renamed": True, "verified": held == wanted,
             "asked": asked, "rewritten": rewritten, "commit": done}
 
 
@@ -1589,8 +1593,7 @@ def sync_categories(commit: bool = True) -> dict:
 
     A category renamed in World Anvil's own editor leaves every file filed in
     it naming a path that no longer exists, and nothing here would notice until
-    a check said so, one article at a time. The editor is also the only way to
-    give a category a title with parentheses in it, since the API drops them.
+    a check said so, one article at a time.
 
     Categories are known by id underneath the paths, so reading them again
     says which paths became which, and the files follow.
