@@ -94,7 +94,6 @@ def the_icon_sets_are_vendored() -> None:
             return {"id": wa_id, "icon": "ra ra-probe",
                     "updateDate": {"date": "later than it was"}}
 
-    import tempfile
     for label, call, plan in (
         ("an icon", publishing.push_icon, {
             "tracked": True, "wa_id": "probe-id", "local": "ra ra-probe",
@@ -182,13 +181,73 @@ def article_images_resolve() -> None:
 
     # Resolving reads the cache. Without a fetch it returns what it holds and
     # asks for nothing, which is what keeps the editor working with no key set.
+    # Read only: resolving corrects a stale address in the cache as it goes,
+    # and the author's cache is not the suite's to correct.
     ids = [f["id"] for f in found]
-    known = wa_images.resolve(ids, None)
+    keeping = wa_images._remember
+    wa_images._remember = lambda records: None
+    try:
+        known = wa_images.resolve(ids, None)
+        nothing = wa_images.resolve([-99], None)
+    finally:
+        wa_images._remember = keeping
     check("a cached image resolves to a url with no credentials",
           all(known[str(i)]["url"].startswith("https://") for i in ids if str(i) in known),
           str(list(known)))
-    check("an image nobody has fetched is simply absent",
-          wa_images.resolve([-99], None) == {})
+    check("an image nobody has fetched is simply absent", nothing == {})
+
+    # A picture's file can be replaced on the site under the same id. The
+    # cache is keyed on the id, and went on handing out the old file for good:
+    # the Pictures page showed the new portrait, the article the old one. Run
+    # against scratch copies of both caches, since resolving now writes.
+    old_file = "https://www.worldanvil.com/uploads/images/old0001.png"
+    new_file = "https://wa-cdn.example/uploads/images/new0002.png"
+    was = wa_images.IMAGES, wa_images.CATALOGUE
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            wa_images.IMAGES = pathlib.Path(scratch) / "_images.json"
+            wa_images.CATALOGUE = pathlib.Path(scratch) / "_image_catalogue.json"
+
+            def seeded() -> None:
+                wa_images._remember({"7": {"url": old_file, "width": 400,
+                                           "height": 600, "title": "Elias"}})
+
+            seeded()
+            asked: list[int] = []
+            fetched = lambda i: (asked.append(i),  # noqa: E731
+                                 {"url": new_file, "width": 512, "height": 512,
+                                  "title": "Elias"})[1]
+            got = wa_images.resolve([7], fetched, {"7": new_file})
+            check("a picture whose file the article says has changed is read again",
+                  asked == [7] and got["7"]["url"] == new_file, str(got))
+            check("and the cache keeps the new one",
+                  wa_images.resolve([7], None)["7"]["url"] == new_file)
+
+            seeded()
+            got = wa_images.resolve([7], None, {"7": new_file})
+            check("with no key to ask with, the article's address still wins",
+                  got["7"]["url"] == new_file and got["7"]["width"] is None,
+                  str(got))
+
+            # A picture placed in text has no address in the article, only an
+            # id, so the last reading of the library is what knows better.
+            seeded()
+            wa_images.CATALOGUE.write_text(json.dumps(
+                {"images": {"7": {"url": new_file}}}), encoding="utf-8")
+            check("one placed in text is checked against the library instead",
+                  wa_images.resolve([7], None)["7"]["url"] == new_file)
+
+            # The same file served from another host is the same picture, and
+            # asking again every time the article opened would be a request
+            # per picture per article for nothing.
+            wa_images._remember({"7": {"url": new_file.replace(
+                "wa-cdn.example", "www.worldanvil.com"), "width": 1,
+                "height": 1, "title": ""}})
+            asked.clear()
+            wa_images.resolve([7], fetched, {"7": new_file})
+            check("the same file on another host is not read again", asked == [])
+        finally:
+            wa_images.IMAGES, wa_images.CATALOGUE = was
 
 
 def the_picture_library_is_crossed_with_the_articles() -> None:
