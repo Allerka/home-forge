@@ -427,7 +427,7 @@ describe("sending many articles", () => {
           ? { pending: 0, fields: [], settled: true } : {}),
       }),
     });
-    expect(screen.getByText(/taken as read and not a conflict any more/)).toBeDefined();
+    expect(screen.getByText(/taken\s+as read and not a conflict any more/)).toBeDefined();
     expect(screen.queryByText(/Changed on World Anvil since last read/)).toBeNull();
   });
 

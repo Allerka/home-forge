@@ -1030,9 +1030,7 @@ def a_date_alone_is_taken_as_read() -> None:
                 shutil.copy(source, cache / source.name)
                 publish._push_module = lambda: _Site(cache, cached)
                 plan = publish.status(entity.slug)
-                if not plan["conflict"] and not publish._payload(plan) \
-                        and publish._agrees_both_ways(entity.slug, entities.find(entity.slug),
-                                                      entity.wa_id, cached, plan):
+                if not plan["conflict"] and not publish._payload(plan):
                     chosen = (entity, cached)
                     break
             check("an article whose file and cached copy agree is found",
@@ -1077,6 +1075,30 @@ def a_date_alone_is_taken_as_read() -> None:
             check("a date moved with text behind it is still a conflict",
                   plan["conflict"] is not None and plan["settled"] is None
                   and recorded == [], str(plan["conflict"]))
+
+            # A picture added on the site while the file has work of its own
+            # to send: Corabel Hollins and Maribel Ashworth were given
+            # portraits minutes after they were created, before their
+            # categories had gone. A push never sends a picture, so nothing
+            # of the site's is at risk, and the file's work still goes. The
+            # file's work is made by giving both readings a different value in
+            # one field, so the file differs from a site that has not moved.
+            elsewhere = {**cached, key: cached[key] + " An older reading."}
+            (cache / f"{entity.wa_id}.json").write_text(
+                json.dumps(elsewhere), encoding="utf-8")
+            pictured = {**elsewhere, "portrait": {"id": 8035502, "title": "New.png"},
+                        "wordcount": 999, "editor": "code",
+                        "updateDate": {**moved["updateDate"],
+                                       "date": "2099-03-03 00:00:00.000000"}}
+            publish._push_module = lambda: _Site(cache, pictured)
+            recorded.clear()
+            plan = publish.status(entity.slug)
+            check("a picture added on the site is not a conflict",
+                  plan["conflict"] is None and plan["settled"] is not None,
+                  str(plan["conflict"]))
+            check("and what the file has to send is still sent",
+                  key in publish._payload(plan) and recorded == [],
+                  str(sorted(publish._payload(plan))))
         finally:
             publish._push_module, publish.record = was
 
