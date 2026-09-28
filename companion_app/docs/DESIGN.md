@@ -1092,6 +1092,25 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **A conflict that is only a date settles.** Opening an article in World
+  Anvil's editor saves it, which moves its date and nothing else. Only a push
+  or a pull recorded a new reading, and neither had anything to do, so the
+  same articles were called changed on the site on every check and asking what
+  changed said "nothing" every time. When a check finds the date moved it now
+  compares the live article both ways — what a push would send, including link
+  rows and the panel, and what a pull would bring back, including a field the
+  site holds empty — and only when neither has anything takes the reading as
+  the new cached copy. Text changed on the site under any heading still stops
+  the push. The page lists what it settled.
+- **Creating an article sends the rest of it.** The creating request carries
+  the text; the category, the icon, linked rows and the composed panel are
+  what a push sends. Creating stopped at the text and then recorded the whole
+  file in the manifest, so every later check read the file as already sent and
+  never looked at the article again. Corabel Hollins and Maribel Ashworth
+  were created on 28 September with categories chosen and arrived with none. A
+  push now follows the creation, through the ordinary path, and commits; if it
+  fails the article is reported as created with the rest unsent, and the
+  manifest is left alone so the next check reads it.
 - **A property sent from the article's own page is committed, and the check
   reads uncommitted files.** Move it and the icon's send recorded the change in
   the manifest and left the file uncommitted. The check read only articles

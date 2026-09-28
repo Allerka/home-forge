@@ -369,8 +369,20 @@ export function createEntity(body: {
   });
 }
 
+/** What creating an article did. Creating sends the text; what a push sends
+ *  (category, icon, linked rows) follows at once, and is reported here. */
+export type Created = {
+  slug: string;
+  wa_id: string;
+  state: string;
+  pushed?: string[];
+  failed?: string[];
+  /** Why the follow-up push did not happen, when it did not. */
+  reason?: string;
+};
+
 export function createOnWorldAnvil(slug: string, title?: string) {
-  return json<{ slug: string; wa_id: string; state: string }>(
+  return json<Created>(
     `/api/entities/${slug}/create`,
     {
       method: "POST",
@@ -1031,6 +1043,9 @@ export type BulkEntry = {
   /** The file holds work git has not recorded. A push commits it, and sends
    *  nothing when World Anvil already holds it. */
   uncommitted: boolean;
+  /** Its date had moved on World Anvil with nothing else, and this check took
+   *  it as read rather than calling it a conflict again. */
+  settled: boolean;
 };
 
 export type BulkPlan = {
@@ -1107,7 +1122,7 @@ export type BulkPullResult = {
 };
 
 export type CreatedAll = {
-  created: { slug: string; wa_id: string; state: string }[];
+  created: Created[];
   failed: { slug: string; reason: string }[];
 };
 

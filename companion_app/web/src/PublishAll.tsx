@@ -397,7 +397,8 @@ export default function PublishAll({
 
 ` +
           "Each arrives as a private draft and stays off the live world until " +
-          "you publish it there. Their text is sent by a push afterwards.",
+          "you publish it there. Its category, icon and linked rows are sent " +
+          "straight after.",
       )
     ) {
       return;
@@ -789,6 +790,16 @@ export default function PublishAll({
                   </p>
                 )}
               </div>
+            )}
+
+            {plan.entries.some((e) => e.settled) && (
+              <p className="mt-3 text-[11px] text-slate-500">
+                Saved on World Anvil with nothing changed, so taken as read and
+                not a conflict any more:{" "}
+                {plan.entries.filter((e) => e.settled).map((e) => e.title).join(", ")}.
+                Opening an article in the World Anvil editor saves it, which
+                moves its date without changing the text.
+              </p>
             )}
 
             {quiet.length > 0 && (

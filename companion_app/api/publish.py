@@ -819,13 +819,46 @@ def status(slug: str) -> dict:
     # Konrad Kettering sat that way with a manifest row hashed from an empty
     # file.
     plan["recorded"] = False
-    if not conflict and not _payload(plan):
+    plan["settled"] = None
+    if conflict and _agrees_both_ways(slug, path, wa_id, live, plan):
+        # The date moved and nothing else did: the article was opened and saved
+        # in World Anvil's editor, which stamps it without changing a word.
+        # Nothing records a reading except a push or a pull, and neither has
+        # anything to do here, so the same article was reported as changed on
+        # the site on every check, and asking what changed said "nothing" every
+        # time. It is taken as read instead, which is what it is.
+        cached_path.write_text(json.dumps(live, indent=2, ensure_ascii=False),
+                               encoding="utf-8")
+        record(slug)
+        plan.update(conflict=None, settled=conflict, recorded=True)
+    elif not conflict and not _payload(plan):
         from wa import manifest as wa_manifest
         known = wa_manifest.load().get(slug) or {}
         if known.get("hash") != wa_manifest.describe(path)["hash"]:
             record(slug)
             plan["recorded"] = True
     return plan
+
+
+def _agrees_both_ways(slug: str, path: pathlib.Path, wa_id: str, live: dict,
+                      plan: dict) -> bool:
+    """Whether the file and the live article hold the same thing, read both ways.
+
+    One way is not enough. A push compares only the fields the file carries,
+    so text added on the site under a heading the file lacks, or in a link
+    field, or a hand-written panel, reads as nothing to send; a pull says what
+    the site has that the file does not. Only when neither has anything is a
+    moved date nothing but a date.
+    """
+    if plan["changed"] or plan["metadata"]:
+        return False
+    if any(row.get("differs") for row in plan["sidebarLinks"]):
+        return False
+    if plan["sidebarPanel"] and plan["sidebarPanel"].get("differs"):
+        return False
+    back = _pull_compare(slug, path, wa_id, live)
+    return not (back["sections"] or back["rows"] or back["metadata"]
+                or back["blank"])
 
 
 def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
@@ -1064,10 +1097,16 @@ def pull_status(slug: str) -> dict:
         live = push_module.fetch(wa_id)
     except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
         raise _failure(exc, "reading the article") from exc
+    return _pull_compare(slug, path, wa_id, live)
 
+
+def _pull_compare(slug: str, path: pathlib.Path, wa_id: str, live: dict) -> dict:
+    """`pull_status` for an article already read, so a check can ask both ways
+    of one reading."""
     import wa_bbcode as W
     from wa import templates as wa_templates
 
+    push_module = _push_module()
     template = entities.summarise(path).template
     mine = push_module.local_fields(path)
     # Body and footer sections, and the sidebar's open-ended blocks, are prose
@@ -1282,12 +1321,19 @@ def record(slug: str) -> None:
         wa_manifest.save(rows)
 
 
-def create(slug: str, title: str | None = None) -> dict:
-    """Create the entity on World Anvil as a private draft.
+def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
+    """Create the entity on World Anvil as a private draft, and send the rest.
 
     Private, because a new article appearing on a live world should be a
     deliberate act by its author rather than a side effect of pressing a button
     in a tool.
+
+    The creating request carries the text. The category, the icon, the rows
+    naming other articles and the composed panel are what a push sends, so a
+    push follows at once. Creating used to stop at the text and then record
+    the whole file in the manifest, category and all, so every later check
+    believed the site already held it and never read the article again: two
+    new people sat uncategorised with nothing anywhere saying so.
     """
     from wa import create as wa_create
     path = entities.find(slug)
@@ -1340,8 +1386,20 @@ def create(slug: str, title: str | None = None) -> dict:
     _cache(module, article_id)
     from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
-    record(slug)
-    return {"slug": slug, "wa_id": article_id, "state": payload.get("state")}
+
+    # The rest, through the path every push takes: read back, recorded,
+    # committed. If it fails the article still exists, so this reports rather
+    # than raises, and leaves the manifest alone so the next check reads it.
+    sent, failed, reason, committed = [], [], "", None
+    try:
+        rest = push(slug, commit=commit)
+        sent, failed = rest.get("pushed") or [], rest.get("failed") or []
+        committed = rest.get("commit")
+    except PublishError as exc:
+        reason = str(exc)
+    return {"slug": slug, "wa_id": article_id, "state": payload.get("state"),
+            "pushed": sent, "failed": failed, "reason": reason,
+            "commit": committed}
 
 
 def _with_wa_id(text: str, article_id: str) -> str:
@@ -2052,6 +2110,9 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             "blocked": [row["label"] for row in plan["sidebarLinks"]
                         if not row.get("target") and not row.get("targets")],
             "uncommitted": entity.slug in held_back,
+            # Its date had moved on the site with nothing else, and this check
+            # took it as read. Said, so a conflict does not vanish unexplained.
+            "settled": bool(plan.get("settled")),
         })
         time.sleep(module.THROTTLE)
 
