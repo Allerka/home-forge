@@ -431,6 +431,15 @@ def rename_category(body: CategoryRenameRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.post("/api/categories/refresh")
+def refresh_categories() -> dict:
+    """Read the categories again, and move files after a rename made on the site."""
+    try:
+        return publish.sync_categories()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 class RenameRequest(BaseModel):
     title: str | None = None
     slug: str | None = None
