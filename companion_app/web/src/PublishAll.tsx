@@ -794,11 +794,12 @@ export default function PublishAll({
 
             {plan.entries.some((e) => e.settled) && (
               <p className="mt-3 text-[11px] text-slate-500">
-                Saved on World Anvil with nothing changed, so taken as read and
-                not a conflict any more:{" "}
+                Changed on World Anvil only where a push never writes, so taken
+                as read and not a conflict any more:{" "}
                 {plan.entries.filter((e) => e.settled).map((e) => e.title).join(", ")}.
-                Opening an article in the World Anvil editor saves it, which
-                moves its date without changing the text.
+                Opening an article in the World Anvil editor saves it, and
+                adding a picture changes it, and neither is anything a push
+                could overwrite.
               </p>
             )}
 

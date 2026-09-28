@@ -820,17 +820,23 @@ def status(slug: str) -> dict:
     # file.
     plan["recorded"] = False
     plan["settled"] = None
-    if conflict and _agrees_both_ways(slug, path, wa_id, live, plan):
-        # The date moved and nothing else did: the article was opened and saved
-        # in World Anvil's editor, which stamps it without changing a word.
-        # Nothing records a reading except a push or a pull, and neither has
-        # anything to do here, so the same article was reported as changed on
-        # the site on every check, and asking what changed said "nothing" every
-        # time. It is taken as read instead, which is what it is.
+    template = entities.summarise(path).template
+    if conflict and not _moved_where_a_push_writes(template, cached, live, push):
+        # The site moved, but not anywhere a push writes: the article was
+        # opened and saved in World Anvil's editor, which stamps it without
+        # changing a word, or given a picture, which a push never sends.
+        # Nothing records a reading except a push or a pull, so the same
+        # article was called changed on the site on every check, and asking
+        # what changed said "nothing" every time. Nothing a push could
+        # overwrite has changed, so the reading is taken as read, and whatever
+        # the file has to send goes as it would have without the stamp.
         cached_path.write_text(json.dumps(live, indent=2, ensure_ascii=False),
                                encoding="utf-8")
-        record(slug)
-        plan.update(conflict=None, settled=conflict, recorded=True)
+        plan.update(conflict=None, settled=conflict)
+        conflict = None
+        if not _payload(plan):
+            record(slug)
+            plan["recorded"] = True
     elif not conflict and not _payload(plan):
         from wa import manifest as wa_manifest
         known = wa_manifest.load().get(slug) or {}
@@ -840,25 +846,40 @@ def status(slug: str) -> dict:
     return plan
 
 
-def _agrees_both_ways(slug: str, path: pathlib.Path, wa_id: str, live: dict,
-                      plan: dict) -> bool:
-    """Whether the file and the live article hold the same thing, read both ways.
+def _same(was, now, normalise) -> bool:  # noqa: ANN001
+    """Whether one field reads the same in two readings of an article."""
+    def flat(value):  # noqa: ANN001, ANN202
+        if value in (None, "", [], {}):
+            return ""
+        if isinstance(value, dict):
+            return str(value.get("id") or "")
+        if isinstance(value, list):
+            return tuple(sorted(str(v.get("id") if isinstance(v, dict) else v)
+                                for v in value))
+        if isinstance(value, str):
+            return normalise(value)
+        return value
+    return flat(was) == flat(now)
 
-    One way is not enough. A push compares only the fields the file carries,
-    so text added on the site under a heading the file lacks, or in a link
-    field, or a hand-written panel, reads as nothing to send; a pull says what
-    the site has that the file does not. Only when neither has anything is a
-    moved date nothing but a date.
+
+def _moved_where_a_push_writes(template: str, was: dict, now: dict,
+                               module) -> bool:  # noqa: ANN001
+    """Whether the site changed, since the last reading, anything a push writes.
+
+    What the conflict guard is for is a push overwriting work done on the
+    site. That can only happen in a field a push writes: the template's own
+    fields other than pictures, which a push never sends, and the article's
+    properties. A moved date, a new portrait, a word count, which editor last
+    opened it — none of those can be overwritten, and none of them is a reason
+    to refuse. Anything else that moved is.
     """
-    if plan["changed"] or plan["metadata"]:
-        return False
-    if any(row.get("differs") for row in plan["sidebarLinks"]):
-        return False
-    if plan["sidebarPanel"] and plan["sidebarPanel"].get("differs"):
-        return False
-    back = _pull_compare(slug, path, wa_id, live)
-    return not (back["sections"] or back["rows"] or back["metadata"]
-                or back["blank"])
+    from wa import templates as wa_templates
+
+    keys = {f.key for f in wa_templates.fields(template)
+            if f.input.lower() != "image"}
+    keys |= {prop.key for prop in wa_properties.PROPERTIES}
+    return any(not _same(was.get(key), now.get(key), module.normalise)
+               for key in keys)
 
 
 def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:

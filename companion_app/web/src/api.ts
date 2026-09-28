@@ -1043,8 +1043,9 @@ export type BulkEntry = {
   /** The file holds work git has not recorded. A push commits it, and sends
    *  nothing when World Anvil already holds it. */
   uncommitted: boolean;
-  /** Its date had moved on World Anvil with nothing else, and this check took
-   *  it as read rather than calling it a conflict again. */
+  /** It had changed on World Anvil only where a push never writes — a save in
+   *  its editor, a picture — and this check took it as read rather than
+   *  calling it a conflict again. */
   settled: boolean;
 };
 

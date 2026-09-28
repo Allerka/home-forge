@@ -1092,16 +1092,22 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
-- **A conflict that is only a date settles.** Opening an article in World
-  Anvil's editor saves it, which moves its date and nothing else. Only a push
-  or a pull recorded a new reading, and neither had anything to do, so the
-  same articles were called changed on the site on every check and asking what
-  changed said "nothing" every time. When a check finds the date moved it now
-  compares the live article both ways — what a push would send, including link
-  rows and the panel, and what a pull would bring back, including a field the
-  site holds empty — and only when neither has anything takes the reading as
-  the new cached copy. Text changed on the site under any heading still stops
-  the push. The page lists what it settled.
+- **A conflict is a change where a push writes, not a moved date.** Opening
+  an article in World Anvil's editor saves it, which moves its date and nothing
+  else, and adding a portrait moves it too. Only a push or a pull recorded a
+  new reading, so the same articles were called changed on the site on every
+  check, and asking what changed said "nothing" every time. The guard exists
+  to stop a push overwriting work done on the site, which can only happen in a
+  field a push writes: the template's fields other than pictures, and the
+  article's properties. So a check that finds the date moved compares the
+  live article with the last reading on exactly those, and when none of them
+  moved takes the live one as read and lets the file's own changes go. A
+  first version required the file and the site to agree both ways, which
+  settled the date-only case and not the one that prompted it: Corabel
+  Hollins and Maribel Ashworth were given portraits on the site while their
+  categories were still waiting to be sent. What moved between two readings of
+  those, besides the portrait: `updateDate`, `editor`, `wordcount` and the
+  nested `world`, none of which a push writes. The page lists what it settled.
 - **Creating an article sends the rest of it.** The creating request carries
   the text; the category, the icon, linked rows and the composed panel are
   what a push sends. Creating stopped at the text and then recorded the whole
