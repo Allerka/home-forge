@@ -611,14 +611,34 @@ def renaming_a_category_carries_its_articles() -> None:
           == {"People / Notable Persons / Norland Folk"},
           str(set(rewritten.values())))
 
+    # Moving one sends its new parent and not its title. "Norland (People)"
+    # kept parentheses from before World Anvil stopped allowing them, and
+    # sending the title with a move would have had them stripped.
+    sent: list[dict] = []
+    try:
+        requests.patch = lambda *a, **k: (sent.append(k.get("json") or {}),
+                                          SimpleNamespace(status_code=200, ok=True))[1]
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        wa_categories.refetch_categories = lambda: 0
+        publish._category_settles = lambda cid, title, was="": title
+        entities.set_frontmatter = lambda slug, values: None
+        publish.rename_category("People / Notable Persons / Norland (People)",
+                                "", "People", commit=False)
+    finally:
+        (requests.patch, publish._category_settles,
+         wa_categories.refetch_categories, wa_categories._wire,
+         entities.set_frontmatter) = was_calls
+    check("moving a category does not send its title back",
+          len(sent) == 1 and "title" not in sent[0] and "parent" in sent[0],
+          str(sent))
+
 
 def a_rename_on_the_site_is_followed() -> None:
     """A category renamed in World Anvil's own editor, picked up by reading again.
 
-    The editor is the only way to give a category a title with parentheses,
-    since the API drops them, and a rename made there left every file filed in
-    it naming a path that no longer existed. Categories are known by id under
-    their paths, so reading them again says which path became which.
+    A rename made there left every file filed in the category naming a path
+    that no longer existed. Categories are known by id under their paths, so
+    reading them again says which path became which.
     """
     print("\na category renamed on the site")
     from api import publish
