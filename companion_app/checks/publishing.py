@@ -576,6 +576,120 @@ def renaming_a_category_carries_its_articles() -> None:
     check("planning writes nothing", entities.uncommitted() == was,
           ", ".join(sorted(entities.uncommitted() - was)))
 
+    # World Anvil drops parentheses from a title set through its API: "Westerra
+    # (People)" was stored as "Westerra People". The rename then reported success
+    # and would have rewritten files to the path it asked for, which did not
+    # exist. Every call that would reach the site is stood in for.
+    import requests
+    from types import SimpleNamespace
+    from wa import categories as wa_categories
+
+    rewritten: dict[str, str] = {}
+    was_calls = (requests.patch, publish._category_settles,
+                 wa_categories.refetch_categories, wa_categories._wire,
+                 entities.set_frontmatter)
+    try:
+        requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        wa_categories.refetch_categories = lambda: 0
+        publish._category_settles = lambda cid, title, was="": title.replace(
+            "(", "").replace(")", "")
+        entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
+            slug, values["wa_category"])
+        done = publish.rename_category("People / Notable Persons / Norland (People)",
+                                       "Norland (Folk)", commit=False)
+    finally:
+        (requests.patch, publish._category_settles,
+         wa_categories.refetch_categories, wa_categories._wire,
+         entities.set_frontmatter) = was_calls
+    check("a rename World Anvil altered reports what it stored",
+          done["becomes"] == "People / Notable Persons / Norland Folk"
+          and done["asked"] == "People / Notable Persons / Norland (Folk)"
+          and done["verified"] is False, str({k: done[k] for k in ("becomes", "asked")}))
+    check("and the files follow the path that exists, not the one asked for",
+          rewritten and set(rewritten.values())
+          == {"People / Notable Persons / Norland Folk"},
+          str(set(rewritten.values())))
+
+
+def a_rename_on_the_site_is_followed() -> None:
+    """A category renamed in World Anvil's own editor, picked up by reading again.
+
+    The editor is the only way to give a category a title with parentheses,
+    since the API drops them, and a rename made there left every file filed in
+    it naming a path that no longer existed. Categories are known by id under
+    their paths, so reading them again says which path became which.
+    """
+    print("\na category renamed on the site")
+    from api import publish
+    from wa import categories as wa_categories
+
+    before = [
+        {"id": "p", "title": "People", "path": "People", "articles": 1},
+        {"id": "n", "title": "Notable Persons", "path": "People / Notable Persons",
+         "articles": 1},
+        {"id": "s", "title": "Westerra People",
+         "path": "People / Notable Persons / Westerra People", "articles": 0},
+    ]
+    after = [dict(before[0]), dict(before[1]),
+             {**before[2], "title": "Westerra (People)",
+              "path": "People / Notable Persons / Westerra (People)"}]
+    lists = {"now": before}
+    rows = [
+        SimpleEntity("charles-vii", "People / Notable Persons / Westerra People"),
+        SimpleEntity("elias-i", "People / Notable Persons"),
+        SimpleEntity("nobody", ""),
+    ]
+    rewritten: dict[str, str] = {}
+    was_calls = (entities.categories, entities.listing, entities.set_frontmatter,
+                 wa_categories.refetch_categories)
+    try:
+        entities.categories = lambda: lists["now"]
+        entities.listing = lambda: rows
+        entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
+            slug, values["wa_category"])
+        wa_categories.refetch_categories = lambda: lists.__setitem__("now", after) or 3
+        found = publish.sync_categories(commit=False)
+    finally:
+        (entities.categories, entities.listing, entities.set_frontmatter,
+         wa_categories.refetch_categories) = was_calls
+    check("reading again names the category renamed on the site",
+          found["renamed"] == [{"from": "People / Notable Persons / Westerra People",
+                                "to": "People / Notable Persons / Westerra (People)"}],
+          str(found["renamed"]))
+    check("and moves the file filed in it, and only that one",
+          rewritten == {"charles-vii": "People / Notable Persons / Westerra (People)"},
+          str(rewritten))
+
+    # A renamed parent moves every path below it, and each file keeps the rest
+    # of its own path.
+    after = [{**before[0], "title": "Folk", "path": "Folk"},
+             {**before[1], "path": "Folk / Notable Persons"},
+             {**before[2], "path": "Folk / Notable Persons / Westerra People"}]
+    lists["now"] = before
+    rewritten.clear()
+    try:
+        entities.categories = lambda: lists["now"]
+        entities.listing = lambda: rows
+        entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
+            slug, values["wa_category"])
+        wa_categories.refetch_categories = lambda: lists.__setitem__("now", after) or 3
+        publish.sync_categories(commit=False)
+    finally:
+        (entities.categories, entities.listing, entities.set_frontmatter,
+         wa_categories.refetch_categories) = was_calls
+    check("a parent renamed there carries every file below it",
+          rewritten == {"charles-vii": "Folk / Notable Persons / Westerra People",
+                        "elias-i": "Folk / Notable Persons"}, str(rewritten))
+
+
+class SimpleEntity:
+    """Enough of an entity for the category checks: its slug and its filing."""
+
+    def __init__(self, slug: str, category: str) -> None:
+        self.slug = slug
+        self.category = category
+
 
 class _StandIn:
     """The push module with the network taken out, for the check above."""

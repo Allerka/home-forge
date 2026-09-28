@@ -66,6 +66,7 @@ def main() -> int:
     publishing.every_write_reads_itself_back()
     surface.a_failed_call_is_said_in_words()
     publishing.renaming_a_category_carries_its_articles()
+    publishing.a_rename_on_the_site_is_followed()
     publishing.reading_back_holds()
     surface.the_http_surface_answers()
     corpus.every_entity_not_one_of_them()

@@ -586,6 +586,30 @@ every category filed inside it. Otherwise each is left naming somewhere that no
 longer exists, and the next push has nowhere to send it. The rename says how
 many files it will touch before it touches them, and commits them afterwards.
 
+**The API drops parentheses from a category's title.** On 28 September 2026 a
+rename to "Westerra (People)" was sent as typed and stored as "Westerra People",
+with a 200. "Norland (People)" has its parentheses, and the likeliest way it
+got them is World Anvil's own editor. The rename reported success anyway,
+because the read-back gave up and nothing looked at what it had found, and it
+would have rewritten files to the path asked for, which did not exist. So the
+read-back returns the title World Anvil holds, and a rename or a creation uses
+that for the path it reports and for every file it rewrites, and says when it
+differs from what was typed.
+
+**A rename made on the site is followed by reading the categories again.** The
+editor being the one place parentheses survive makes that the usual way to get
+them, and a rename there left every file filed in the category naming a path
+that no longer existed. Categories are known by id under their paths, so
+`sync_categories` reads them again, pairs old paths with new by id, and
+rewrites the files below each one, deepest match first so a renamed parent
+carries everything under it. The category panel's "read again" runs it.
+
+**A category picked and then renamed before saving** is in no file, so the
+rename did not carry it, and saving wrote the old path. That is how Charles
+VII came to name "Westerra" after it had become "Westerra People". The panel now
+carries an unsaved choice through a rename, and refuses to save a path the
+site does not have unless the file already named it.
+
 Deleting a category is not offered. The tool issues no DELETE.
 
 ## 12. Still open

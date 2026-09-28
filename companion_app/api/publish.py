@@ -1365,18 +1365,26 @@ def _with_wa_id(text: str, article_id: str) -> str:
     return "---\n" + "\n".join(lines) + text[close:]
 
 
-def _category_settles(cat_id: str, title: str, tries: int = 6) -> bool:
-    """Read a category back until it says what was just written to it.
+def _category_settles(cat_id: str, title: str, was: str = "",
+                      tries: int = 6) -> str:
+    """Read a category back until it has taken the write. -> the title it holds.
 
     World Anvil answers a write before the change is on every read: refreshing
     the local copy the instant a PATCH returned brought back the old title, and
     the picker went on offering a category by a name it no longer had. So the
     write is confirmed by reading it, the way a pushed field is.
+
+    And what it holds is not always what was sent. Through the API it drops
+    parentheses from a title — "Westerra (People)" was stored as "Westerra People"
+    — while its own editor keeps them. So a read that has moved off `was` but
+    does not match is the answer, and it is returned for the caller to use
+    rather than the title it asked for.
     """
     import requests
     from wa import categories as wa_categories
 
     headers, _, base = wa_categories._wire()
+    held = ""
     for attempt in range(tries):
         time.sleep(0.5 if attempt else 0.2)
         try:
@@ -1385,9 +1393,16 @@ def _category_settles(cat_id: str, title: str, tries: int = 6) -> bool:
                                   headers=headers, timeout=25)
         except Exception:  # noqa: BLE001 - one attempt of several
             continue
-        if answer.ok and (answer.json().get("title") or "") == title:
-            return True
-    return False
+        if not answer.ok:
+            continue
+        held = answer.json().get("title") or ""
+        if held == title:
+            return held
+        # Moved off the old title, just not to the one sent: that is what it
+        # made of it, and waiting longer will not change it.
+        if held and held != was:
+            return held
+    return held
 
 
 def _under(path: str, other: str) -> bool:
@@ -1493,11 +1508,14 @@ def create_category(title: str, parent: str = "") -> dict:
     if not made.get("id"):
         raise PublishError("created, but no category id came back")
 
-    settled = _category_settles(made["id"], title)
+    held = _category_settles(made["id"], title) or title
     wa_categories.refetch_categories()
-    return {"id": made["id"], "title": title, "path": wanted,
+    path = f"{parent} / {held}" if parent else held
+    return {"id": made["id"], "title": held, "path": path,
             "state": made.get("state"), "url": made.get("url"),
-            "verified": settled}
+            "verified": held == title,
+            # What was asked for, when World Anvil stored something else.
+            "asked": title}
 
 
 def rename_category(path: str, title: str = "", parent: str | None = None,
@@ -1533,8 +1551,19 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
         raise PublishError(f"{answer.status_code} from World Anvil")
 
     # Read it back before refreshing, or the refresh brings back the old title.
-    settled = _category_settles(plan["id"], payload["title"])
+    was_title = plan["path"].rsplit(" / ", 1)[-1]
+    held = _category_settles(plan["id"], payload["title"], was_title) or payload["title"]
     wa_categories.refetch_categories()
+
+    # Files are rewritten to the path World Anvil actually holds. Rewriting
+    # them to the one asked for, when it stored something else, would file
+    # every article below it somewhere that does not exist.
+    asked = plan["becomes"]
+    if held != payload["title"]:
+        above = asked.rsplit(" / ", 1)[0] if " / " in asked else ""
+        plan = {**plan, "becomes": f"{above} / {held}" if above else held}
+        plan["rewrites"] = [{**row, "becomes": plan["becomes"] + row["was"][len(plan["path"]):]}
+                            for row in plan["rewrites"]]
 
     rewritten = []
     for row in plan["rewrites"]:
@@ -1551,8 +1580,62 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
             f"{plan['path']} was renamed to {plan['becomes']} on World Anvil. "
             "The path is how frontmatter names a category, so every file below "
             "it says the new one.")
-    return {**plan, "renamed": True, "verified": settled,
-            "rewritten": rewritten, "commit": done}
+    return {**plan, "renamed": True, "verified": held == payload["title"],
+            "asked": asked, "rewritten": rewritten, "commit": done}
+
+
+def sync_categories(commit: bool = True) -> dict:
+    """Read the categories again, and move the files that name one renamed there.
+
+    A category renamed in World Anvil's own editor leaves every file filed in
+    it naming a path that no longer exists, and nothing here would notice until
+    a check said so, one article at a time. The editor is also the only way to
+    give a category a title with parentheses in it, since the API drops them.
+
+    Categories are known by id underneath the paths, so reading them again
+    says which paths became which, and the files follow.
+    """
+    from wa import categories as wa_categories
+
+    before = {c["id"]: c["path"] for c in entities.categories()}
+    try:
+        wa_categories.refetch_categories()
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "reading the categories") from exc
+    after = {c["id"]: c["path"] for c in entities.categories()}
+
+    moved = {before[i]: after[i] for i in before
+             if i in after and before[i] != after[i]}
+    rewrites = []
+    for entity in entities.listing():
+        if not entity.category:
+            continue
+        # The deepest match first: a renamed parent moves every path below it,
+        # and each of those is in `moved` under its own old path.
+        for old in sorted(moved, key=len, reverse=True):
+            if _under(old, entity.category):
+                rewrites.append({"slug": entity.slug, "was": entity.category,
+                                 "becomes": moved[old] + entity.category[len(old):]})
+                break
+    for row in rewrites:
+        entities.set_frontmatter(row["slug"], {"wa_category": row["becomes"]})
+
+    done = None
+    if commit and rewrites:
+        folders = sorted({entities.find(row["slug"]).parent.relative_to(REPO)
+                          .as_posix() for row in rewrites})
+        done = commit_paths(
+            REPO, folders,
+            f"Follow {len(moved)} category rename(s) made on World Anvil",
+            "\n".join(f"{old} is now {new}" for old, new in sorted(moved.items())))
+    return {
+        "categories": len(after),
+        "renamed": [{"from": old, "to": new} for old, new in sorted(moved.items())],
+        "added": sorted(after[i] for i in after if i not in before),
+        "gone": sorted(before[i] for i in before if i not in after),
+        "rewritten": rewrites,
+        "commit": done,
+    }
 
 
 def _category_by_path() -> dict:

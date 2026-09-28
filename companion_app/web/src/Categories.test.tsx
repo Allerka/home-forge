@@ -256,3 +256,72 @@ describe("renaming one", () => {
     expect(screen.getByRole("button", { name: "What would change?" })).toBeDefined();
   });
 });
+
+describe("when World Anvil stores something other than what was sent", () => {
+  /**
+   * Through its API World Anvil drops parentheses from a title: "Westerra
+   * (People)" was stored as "Westerra People". The panel said the rename had
+   * gone through as asked, and a file then saved with the asked-for path named
+   * a category that did not exist.
+   */
+  test("a made category says what it was stored as", async () => {
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify({
+        id: "n", title: "Westerra People", path: "People / Westerra People",
+        verified: false, asked: "Westerra (People)",
+      }), { status: 200 })));
+    const onChanged = vi.fn();
+    render(<Categories paths={paths} onChanged={onChanged} />);
+    await userEvent.click(screen.getByRole("button", { name: "new category" }));
+    await userEvent.type(screen.getByRole("textbox"), "Westerra (People)");
+    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() =>
+      expect(screen.getByText(/stored it as “Westerra People”, not “Westerra \(People\)”/))
+        .toBeDefined());
+    expect(screen.getByText(/rename it in World Anvil's own editor/)).toBeDefined();
+    // And the article is offered the path that exists.
+    expect(onChanged).toHaveBeenCalledWith({ from: "", to: "People / Westerra People" });
+  });
+
+  test("so does a renamed one, and it reports the path that exists", async () => {
+    const { onChanged } = mounted({
+      becomes: "Locations / Westerra People",
+      asked: "Locations / Westerra (People)",
+      verified: false,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "rename one" }));
+    await userEvent.type(screen.getByRole("textbox"), "Westerra (People)");
+    await userEvent.click(screen.getByRole("button", { name: "What would change?" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Rename, and rewrite/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/stored it as “Westerra People”/)).toBeDefined());
+    expect(onChanged).toHaveBeenCalledWith({
+      from: "Locations / Nations", to: "Locations / Westerra People" });
+  });
+});
+
+describe("reading them again", () => {
+  test("says what was renamed on the site, and that the files followed", async () => {
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      sent.push(url);
+      return Promise.resolve(new Response(JSON.stringify({
+        categories: 26,
+        renamed: [{ from: "People / Westerra People", to: "People / Westerra (People)" }],
+        added: [], gone: [],
+        rewritten: [{ slug: "charles-vii", was: "People / Westerra People",
+                      becomes: "People / Westerra (People)" }],
+        commit: { committed: true, sha: "abc1234" },
+      }), { status: 200 }));
+    });
+    const onChanged = vi.fn();
+    render(<Categories paths={paths} onChanged={onChanged} />);
+    await userEvent.click(screen.getByRole("button", { name: "read again" }));
+    await waitFor(() =>
+      expect(screen.getByText(/People \/ Westerra People is now People \/ Westerra \(People\)/))
+        .toBeDefined());
+    expect(screen.getByText(/1 file moved with it \(abc1234\)/)).toBeDefined();
+    expect(sent).toEqual(["/api/categories/refresh"]);
+    expect(onChanged).toHaveBeenCalled();
+  });
+});

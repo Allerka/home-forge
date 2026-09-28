@@ -74,6 +74,19 @@ export default function Frontmatter({
 
   async function save() {
     if (!draft) return;
+    // A path the site does not have is refused here rather than saved. The
+    // list can be out of date by the time Save is pressed: a category picked
+    // and then renamed before saving put its old name in the file, and every
+    // check after that said World Anvil had no such category.
+    const filed = draft.wa_category;
+    if (filed && options &&
+        filed !== detail.frontmatter.wa_category &&
+        !options.categories.some((c) => c.path === filed)) {
+      setError(
+        `World Anvil has no category at ${filed}. Pick one from the list, ` +
+        "or make it first with new category.");
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -201,8 +214,25 @@ export default function Frontmatter({
           </select>
           <Categories
             paths={(options?.categories ?? []).map((c) => c.path)}
-            onChanged={() => {
+            onChanged={(change) => {
               listCategories().then(setOptions).catch((e) => setError(readable(e)));
+              // No change named means everything was read again from the site:
+              // the files have moved already, and an unsaved choice naming a
+              // path now gone is refused at Save.
+              const { from, to } = change ?? { from: "", to: "" };
+              const picked = draft?.wa_category;
+              if (change && !from) {
+                // Made from this article's own category field, which is
+                // nearly always to file this article in it. Offered, not
+                // saved: it sits in the draft until Save.
+                edit("wa_category", to);
+              } else if (change && picked !== undefined &&
+                         (picked === from || picked.startsWith(from + " / "))) {
+                // A rename rewrites the files that name the old path, and an
+                // unsaved choice is in no file. Left alone, saving it wrote a
+                // path that no longer existed.
+                edit("wa_category", to + picked.slice(from.length));
+              }
               onLive();
               onRefiled();
             }}

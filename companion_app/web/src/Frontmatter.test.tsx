@@ -54,6 +54,7 @@ function detail(frontmatter: Record<string, string> = {}): Detail {
 }
 
 function serving() {
+  const state = { known: categories };
   const sent: { url: string; method: string; body: unknown }[] = [];
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method) {
@@ -65,7 +66,36 @@ function serving() {
     }
     const answer = (payload: unknown) =>
       Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
-    if (url === "/api/categories") return answer(categories);
+    if (url === "/api/categories" && init?.method === "POST") {
+      const { title, parent } = JSON.parse(String(init.body));
+      return answer({ id: "new", title, path: parent ? `${parent} / ${title}` : title });
+    }
+    if (url === "/api/categories/plan") {
+      return answer({
+        path: "Locations / Regions", id: "2", becomes: "Locations / Realms",
+        moves: true, rewrites: [], descendants: [],
+      });
+    }
+    if (url === "/api/categories/refresh") {
+      // Regions was renamed on the site since the list was read.
+      state.known = {
+        ...categories,
+        categories: [categories.categories[0],
+                     { id: "2", title: "Realms", path: "Locations / Realms", articles: 12 }],
+      };
+      return answer({
+        categories: 2, renamed: [{ from: "Locations / Regions", to: "Locations / Realms" }],
+        added: [], gone: [], rewritten: [], commit: null,
+      });
+    }
+    if (url === "/api/categories" && init?.method === "PATCH") {
+      return answer({
+        path: "Locations / Regions", id: "2", becomes: "Locations / Realms",
+        moves: true, rewrites: [], descendants: [], renamed: true,
+        rewritten: [], commit: null,
+      });
+    }
+    if (url === "/api/categories") return answer(state.known);
     if (url === "/icons/icons.json") return answer([]);
     if (url.endsWith("/frontmatter")) return answer(detail());
     return answer({ slug: "norland", tracked: true, local: "", moved: true });
@@ -269,5 +299,55 @@ describe("the category, and where World Anvil thinks it is", () => {
     await userEvent.click(screen.getByRole("button", { name: "Make it" }));
     await waitFor(() => expect(onRefiled).toHaveBeenCalled());
     expect(onLive).toHaveBeenCalled();
+  });
+
+  test("a category made here is offered for this article, unsaved", async () => {
+    const { sent } = await mounted(agreeing);
+    await userEvent.click(screen.getByRole("button", { name: "new category" }));
+    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
+    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/wa_category/)).toHaveProperty("value", "Realms"));
+    // Offered, not saved: nothing was written to the file.
+    expect(sent.some((s) => s.url.endsWith("/frontmatter"))).toBe(false);
+    expect(screen.getByRole("button", { name: "Save frontmatter" })).toBeDefined();
+  });
+
+  test("a rename carries an unsaved choice with it", async () => {
+    // The file names Nations; Regions is picked and not yet saved, then
+    // renamed. The rename rewrites files, and this choice is in none.
+    vi.stubGlobal("confirm", () => true);
+    await mounted(agreeing);
+    await userEvent.selectOptions(screen.getByLabelText(/wa_category/), "Locations / Regions");
+    await userEvent.click(screen.getByRole("button", { name: "rename one" }));
+    await userEvent.selectOptions(screen.getAllByRole("combobox").at(-1)!, "Locations / Regions");
+    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
+    await userEvent.click(screen.getByRole("button", { name: "What would change?" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Rename, and rewrite/ }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/wa_category/))
+        .toHaveProperty("value", "Locations / Realms"));
+  });
+
+  test("a choice the site has since renamed is refused at Save, not written", async () => {
+    const { sent } = await mounted(agreeing);
+    await userEvent.selectOptions(screen.getByLabelText(/wa_category/), "Locations / Regions");
+    // Read again: Regions is Realms now, and the choice still says Regions.
+    await userEvent.click(screen.getByRole("button", { name: "read again" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Locations \/ Regions is now Locations \/ Realms/)).toBeDefined());
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: /Locations \/ Regions \(not a category path/ }))
+        .toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
+    expect(screen.getByText(/World Anvil has no category at Locations \/ Regions/)).toBeDefined();
+    expect(sent.some((s) => s.url.endsWith("/frontmatter"))).toBe(false);
+  });
+
+  test("a path the file already names is not this save's to refuse", async () => {
+    const { sent } = await mounted(agreeing, { wa_category: "Locations / Gone" });
+    await userEvent.selectOptions(screen.getByLabelText(/^status/), "draft");
+    await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
+    await waitFor(() => expect(sent.some((s) => s.url.endsWith("/frontmatter"))).toBe(true));
   });
 });

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { CategoryPlan } from "./api";
-import { categoryPlan, createCategory, readable, renameCategory } from "./api";
+import {
+  categoryPlan, createCategory, readable, refreshCategories, renameCategory,
+} from "./api";
 
 /**
  * Making a category, and renaming or moving one.
@@ -11,13 +13,21 @@ import { categoryPlan, createCategory, readable, renameCategory } from "./api";
  * would leave every article below it filed somewhere that no longer exists: the
  * rename rewrites those files in the same act, and says how many first.
  */
+/** Said when World Anvil stores a title other than the one sent. */
+const ALTERED =
+  ". It drops parentheses from a title set through its API. To keep them, " +
+  "rename it in World Anvil's own editor, then press read again here and " +
+  "the files filed in it follow.";
+
 export default function Categories({
   paths,
   onChanged,
 }: {
   paths: string[];
-  /** Called after a change, so the picker and the article list catch up. */
-  onChanged: () => void;
+  /** Called after a change, so the picker and the article list catch up.
+   *  Says what moved: `from` is empty for a category just made, and there is
+   *  no change named after reading them all again. */
+  onChanged: (change?: { from: string; to: string }) => void;
 }) {
   const [mode, setMode] = useState<"none" | "new" | "rename">("none");
   const [title, setTitle] = useState("");
@@ -51,8 +61,40 @@ export default function Categories({
     setError(null);
     try {
       const made = await createCategory(title, parent);
-      setDone(`Made ${made.path}. It is private until you publish it on World Anvil.`);
+      setDone(
+        (made.asked && made.title !== made.asked
+          ? `World Anvil stored it as “${made.title}”, not “${made.asked}”` +
+            `${ALTERED} Made ${made.path}.`
+          : `Made ${made.path}.`) +
+        " It is private until you publish it on World Anvil.");
       setMode("none");
+      onChanged({ from: "", to: made.path });
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Pick up what was changed on the site: a rename made in World Anvil's
+   *  own editor leaves every file filed there naming a path that is gone. */
+  async function reread() {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const found = await refreshCategories();
+      const said = [`Read ${found.categories} categories.`];
+      for (const r of found.renamed) said.push(`${r.from} is now ${r.to}.`);
+      if (found.added.length) said.push(`New: ${found.added.join(", ")}.`);
+      if (found.gone.length) said.push(`No longer there: ${found.gone.join(", ")}.`);
+      if (found.rewritten.length) {
+        said.push(
+          `${found.rewritten.length} file${found.rewritten.length === 1 ? "" : "s"} ` +
+          `moved with ${found.renamed.length === 1 ? "it" : "them"}` +
+          (found.commit?.committed ? ` (${found.commit.sha}).` : "."));
+      }
+      setDone(said.join(" "));
       onChanged();
     } catch (e) {
       setError(readable(e));
@@ -89,6 +131,10 @@ export default function Categories({
     try {
       const result = await renameCategory(source, title, moving ? parent : null);
       setDone(
+        (result.asked && result.asked !== result.becomes
+          ? `World Anvil stored it as “${result.becomes.split(" / ").pop()}”, ` +
+            `not “${result.asked.split(" / ").pop()}”${ALTERED} `
+          : "") +
         `${result.path} is now ${result.becomes}` +
           (result.rewritten?.length
             ? `, and ${result.rewritten.length} file${
@@ -100,7 +146,7 @@ export default function Categories({
       );
       setMode("none");
       setPlan(null);
-      onChanged();
+      onChanged({ from: result.path, to: result.becomes });
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -121,6 +167,15 @@ export default function Categories({
           <button onClick={() => open("rename")} className="text-slate-500 underline">
             rename one
           </button>
+          <button
+            onClick={() => void reread()}
+            disabled={busy}
+            title="Pick up categories made or renamed on World Anvil itself"
+            className="text-slate-500 underline disabled:opacity-50"
+          >
+            {busy ? "reading…" : "read again"}
+          </button>
+          {error && <span className="text-red-700">{error}</span>}
           {done && <span className="text-emerald-800">{done}</span>}
         </div>
       )}

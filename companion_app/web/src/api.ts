@@ -451,10 +451,23 @@ export type CategoryPlan = {
   renamed?: boolean;
   rewritten?: string[];
   commit?: Commit | null;
+  /** Whether World Anvil stored the title that was sent. */
+  verified?: boolean;
+  /** The path asked for. `becomes` is what World Anvil made of it. */
+  asked?: string;
 };
 
 export function createCategory(title: string, parent: string) {
-  return json<{ id: string; title: string; path: string; state?: string; url?: string }>(
+  return json<{
+    id: string;
+    /** The title World Anvil stored, which can differ from the one sent. */
+    title: string;
+    path: string;
+    state?: string;
+    url?: string;
+    verified?: boolean;
+    asked?: string;
+  }>(
     "/api/categories",
     {
       method: "POST",
@@ -470,6 +483,21 @@ export function categoryPlan(path: string, title: string, parent: string | null)
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path, title, parent }),
   });
+}
+
+/** What reading the categories again found, and which files it moved. */
+export type CategorySync = {
+  categories: number;
+  renamed: { from: string; to: string }[];
+  added: string[];
+  gone: string[];
+  rewritten: { slug: string; was: string; becomes: string }[];
+  commit: Commit | null;
+};
+
+/** Read the categories again, and move the files after a rename made on the site. */
+export function refreshCategories() {
+  return json<CategorySync>("/api/categories/refresh", { method: "POST" });
 }
 
 export function renameCategory(path: string, title: string, parent: string | null) {
