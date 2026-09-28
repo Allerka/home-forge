@@ -26,7 +26,7 @@ type Script = {
 const entry = (slug: string, over: Record<string, unknown> = {}) => ({
   slug, title: slug.toUpperCase(), template: "person", pending: 1,
   fields: ["history"], links: [], panel: false, properties: [], refused: [],
-  conflict: null, blocked: [], uncommitted: false, ...over,
+  conflict: null, blocked: [], uncommitted: false, settled: false, ...over,
 });
 
 const pullEntry = (slug: string, over: Record<string, unknown> = {}) => ({
@@ -417,6 +417,18 @@ describe("sending many articles", () => {
       }),
     });
     expect(screen.getByRole("button", { name: /^Push 1 article/ })).toBeDefined();
+  });
+
+  test("an article whose date alone moved is said to be taken as read", async () => {
+    await checkedPage({
+      slugs: ["a", "b"],
+      planned: (slug) => ({
+        entry: entry(slug, slug === "a"
+          ? { pending: 0, fields: [], settled: true } : {}),
+      }),
+    });
+    expect(screen.getByText(/taken as read and not a conflict any more/)).toBeDefined();
+    expect(screen.queryByText(/Changed on World Anvil since last read/)).toBeNull();
   });
 
   test("the list is refreshed once it has finished", async () => {

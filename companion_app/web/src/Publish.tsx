@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { PublishStatus, PullStatus } from "./api";
+import type { Created, PublishStatus, PullStatus } from "./api";
 import {
   createOnWorldAnvil,
   publishPush,
@@ -27,7 +27,7 @@ export default function Publish({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PublishStatus | null>(null);
-  const [created, setCreated] = useState<{ wa_id: string; state: string } | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
   const [incoming, setIncoming] = useState<PullStatus | null>(null);
   const [tookIn, setTookIn] = useState<PullStatus | null>(null);
 
@@ -212,6 +212,19 @@ export default function Publish({
           Created as a {created.state} draft, article{" "}
           <span className="font-mono">{created.wa_id.slice(0, 8)}</span>. It stays
           off the live world until you publish it there.
+          {created.pushed && created.pushed.length > 0 &&
+            ` Sent with it: ${created.pushed.join(", ")}.`}
+          {created.failed && created.failed.length > 0 && (
+            <span className="text-red-700">
+              {" "}Did not land: {created.failed.join(", ")}.
+            </span>
+          )}
+          {created.reason && (
+            <span className="text-red-700">
+              {" "}The rest was not sent: {created.reason} Check it again to
+              send it.
+            </span>
+          )}
         </p>
       )}
 

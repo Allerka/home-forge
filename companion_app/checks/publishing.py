@@ -975,3 +975,181 @@ def a_job_outlives_its_page() -> None:
         except HTTPException as exc:
             check(f"{why} is refused", exc.status_code == 400, str(exc.detail))
     check("and neither left a job running", not jobs.current()["running"])
+
+
+def a_date_alone_is_taken_as_read() -> None:
+    """A conflict that is only a date settles instead of recurring.
+
+    Opening an article in World Anvil's editor saves it, which moves its date
+    without changing a word. Only a push or a pull recorded a new reading, and
+    neither had anything to do, so the same articles were called changed on
+    the site on every check, and asking what changed said "nothing" each time.
+
+    Run on the real comparison, with the live article stood in for by the
+    cached one: the same article with its date moved, and then with its text
+    moved too, which must stay a conflict.
+    """
+    print("\na moved date with nothing behind it")
+    import json
+    import shutil
+    import tempfile
+    from api import publish
+    from wa import push as wa_push
+
+    class _Site:
+        """The real push module, with the network and the cache taken out."""
+
+        def __init__(self, cache: pathlib.Path, live: dict) -> None:
+            self.CACHE = cache
+            self.live = live
+
+        def __getattr__(self, name):  # noqa: ANN001, ANN204
+            return getattr(wa_push, name)
+
+        def fetch(self, _wa_id: str) -> dict:
+            return json.loads(json.dumps(self.live))
+
+    clean = entities.uncommitted()
+    dirty = entities.dirty()
+    chosen = None
+    with tempfile.TemporaryDirectory() as scratch:
+        cache = pathlib.Path(scratch)
+        was = publish._push_module, publish.record
+        recorded: list[str] = []
+        try:
+            publish.record = recorded.append
+            # One whose file and cached copy agree, found the way a check
+            # would: the same reading on both sides, and nothing to send.
+            for entity in entities.listing():
+                if not entity.wa_id or dirty.get(entity.slug) or entity.slug in clean:
+                    continue
+                source = wa_push.CACHE / f"{entity.wa_id}.json"
+                if not source.is_file():
+                    continue
+                cached = json.loads(source.read_text(encoding="utf-8"))
+                shutil.copy(source, cache / source.name)
+                publish._push_module = lambda: _Site(cache, cached)
+                plan = publish.status(entity.slug)
+                if not plan["conflict"] and not publish._payload(plan) \
+                        and publish._agrees_both_ways(entity.slug, entities.find(entity.slug),
+                                                      entity.wa_id, cached, plan):
+                    chosen = (entity, cached)
+                    break
+            check("an article whose file and cached copy agree is found",
+                  chosen is not None)
+            if chosen is None:
+                return
+            entity, cached = chosen
+
+            moved = {**cached, "updateDate": {**(cached.get("updateDate") or {}),
+                                              "date": "2099-01-01 00:00:00.000000"}}
+            shutil.copy(wa_push.CACHE / f"{entity.wa_id}.json",
+                        cache / f"{entity.wa_id}.json")
+            publish._push_module = lambda: _Site(cache, moved)
+            recorded.clear()
+            plan = publish.status(entity.slug)
+            check(f"a date moved on its own is not a conflict ({entity.slug})",
+                  plan["conflict"] is None and plan["settled"] is not None,
+                  str(plan["settled"]))
+            kept = json.loads((cache / f"{entity.wa_id}.json").read_text(encoding="utf-8"))
+            check("and the new date is kept as read, so the next check agrees",
+                  kept["updateDate"]["date"] == "2099-01-01 00:00:00.000000"
+                  and recorded == [entity.slug])
+            again = publish.status(entity.slug)
+            check("so the next check has no conflict and nothing to settle",
+                  again["conflict"] is None and again["settled"] is None)
+
+            # The same, with text changed on the site under a heading. That is
+            # somebody's work, and stays a conflict.
+            key = next((k for k, v in cached.items()
+                        if isinstance(v, str) and len(v) > 40
+                        and k in {f.key for f in wa_templates.fields(entity.template)}),
+                       None)
+            if key is None:
+                check("a field with text to change is found", False, entity.slug)
+                return
+            edited = {**moved, key: cached[key] + " Added on the site.",
+                      "updateDate": {**moved["updateDate"],
+                                     "date": "2099-02-02 00:00:00.000000"}}
+            publish._push_module = lambda: _Site(cache, edited)
+            recorded.clear()
+            plan = publish.status(entity.slug)
+            check("a date moved with text behind it is still a conflict",
+                  plan["conflict"] is not None and plan["settled"] is None
+                  and recorded == [], str(plan["conflict"]))
+        finally:
+            publish._push_module, publish.record = was
+
+
+def creating_sends_the_rest() -> None:
+    """Creating an article sends its category, icon and linked rows too.
+
+    The creating request carries the text alone, and creating then recorded
+    the whole file in the manifest, so every later check believed the site
+    held the category and never read the article again. Corabel Hollins and
+    Maribel Ashworth were created that way and sat uncategorised.
+
+    World Anvil, the file and the push are stood in for; what is checked is
+    that a push follows, and that the manifest is left alone when it fails.
+    """
+    print("\ncreating an article")
+    import tempfile
+    import requests
+    from types import SimpleNamespace
+    from api import publish
+
+    with tempfile.TemporaryDirectory() as scratch:
+        root = pathlib.Path(scratch)
+        canon = root / "probe" / "canon.md"
+        canon.parent.mkdir()
+        canon.write_text("---\nentity: probe\ntype: person\nwa_template: person\n"
+                         "wa_category: People\n---\n\n# Probe\n\n## Personal History\n\n"
+                         "Text.\n", encoding="utf-8", newline="\n")
+        (root / "cache").mkdir()
+        site = SimpleNamespace(CACHE=root / "cache",
+                               fetch=lambda wa_id: {"id": wa_id})
+        pushes: list[tuple[str, bool]] = []
+        recorded: list[str] = []
+        was = (publish._push_module, publish.push, publish.record, entities.find,
+               requests.put)
+
+        def outcome(answer):  # noqa: ANN001, ANN202
+            def push(slug, commit=True, force=False):  # noqa: ANN001, ARG001
+                pushes.append((slug, commit))
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return push
+
+        try:
+            publish._push_module = lambda: site
+            publish.record = recorded.append
+            entities.find = lambda slug: canon
+            requests.put = lambda *a, **k: SimpleNamespace(
+                status_code=200, ok=True, json=lambda: {"id": "new-article"})
+            publish.push = outcome({"pushed": ["category", "icon"], "failed": [],
+                                    "commit": {"committed": True, "sha": "abc"}})
+            made = publish.create("probe", commit=False)
+            check("creating pushes the rest straight after",
+                  pushes == [("probe", False)]
+                  and made["pushed"] == ["category", "icon"], str(made))
+            check("and the id is in the file before that push reads it",
+                  "wa_id: new-article" in canon.read_text(encoding="utf-8"))
+            check("the manifest is left to the push, not claimed by the create",
+                  recorded == [], str(recorded))
+
+            # The article exists whatever happens next, so a failed push is
+            # reported, not raised — and nothing claims the file was sent, so
+            # the next check reads it and offers the rest.
+            canon.write_text(canon.read_text(encoding="utf-8").replace(
+                "wa_id: new-article\n", ""), encoding="utf-8", newline="\n")
+            pushes.clear()
+            publish.push = outcome(publish.PublishError("the category is not on World Anvil"))
+            made = publish.create("probe", commit=False)
+            check("a push that fails after creating is reported, not raised",
+                  made["wa_id"] == "new-article"
+                  and "category" in made["reason"] and pushes, str(made))
+            check("and nothing records the file as sent", recorded == [])
+        finally:
+            (publish._push_module, publish.push, publish.record, entities.find,
+             requests.put) = was
