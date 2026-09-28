@@ -1028,6 +1028,9 @@ export type BulkEntry = {
   refused: string[];
   conflict: { cached: string; live: string } | null;
   blocked: string[];
+  /** The file holds work git has not recorded. A push commits it, and sends
+   *  nothing when World Anvil already holds it. */
+  uncommitted: boolean;
 };
 
 export type BulkPlan = {

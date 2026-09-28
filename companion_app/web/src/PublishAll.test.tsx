@@ -26,7 +26,7 @@ type Script = {
 const entry = (slug: string, over: Record<string, unknown> = {}) => ({
   slug, title: slug.toUpperCase(), template: "person", pending: 1,
   fields: ["history"], links: [], panel: false, properties: [], refused: [],
-  conflict: null, blocked: [], ...over,
+  conflict: null, blocked: [], uncommitted: false, ...over,
 });
 
 const pullEntry = (slug: string, over: Record<string, unknown> = {}) => ({
@@ -387,6 +387,36 @@ describe("sending many articles", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Push 2 article/ }));
     await waitFor(() => expect(screen.getAllByText(/culture/).length).toBe(2));
     expect(screen.queryByText(/all verified/)).toBeNull();
+  });
+
+  test("a file already on World Anvil but not committed is offered too", async () => {
+    // Moved from its own page: the site holds it, the manifest records it,
+    // and git does not. It used to be listed as matching and left there.
+    const { started } = await checkedPage({
+      slugs: ["a", "b"],
+      planned: (slug) => ({
+        entry: entry(slug, slug === "a"
+          ? { pending: 0, fields: [], uncommitted: true } : {}),
+      }),
+    });
+    expect(screen.getByText(/pushing commits the file and sends nothing/)).toBeDefined();
+    expect(screen.queryByText(/Already matching/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Push 2 article/ }));
+    await waitFor(() => expect(screen.getByText(/Pushed 2 articles/)).toBeDefined());
+    const push = started().find((a) => (a.body as { kind: string }).kind === "push");
+    expect((push!.body as { slugs: string[] }).slugs).toEqual(["a", "b"]);
+  });
+
+  test("but not one World Anvil has changed since", async () => {
+    await checkedPage({
+      slugs: ["a", "b"],
+      planned: (slug) => ({
+        entry: entry(slug, slug === "a"
+          ? { pending: 0, fields: [], uncommitted: true,
+              conflict: { cached: "2026-09-01", live: "2026-09-20" } } : {}),
+      }),
+    });
+    expect(screen.getByRole("button", { name: /^Push 1 article/ })).toBeDefined();
   });
 
   test("the list is refreshed once it has finished", async () => {

@@ -33,6 +33,7 @@ def main() -> int:
     print("Home Forge selftest")
     untouched = aftermath.corpus_state()
     sidecars = aftermath.sidecar_state()
+    aftermath.forbid_commits()
     templates.registry_is_complete()
     templates.registry_is_consistent()
     converter.converter_round_trips()
@@ -89,6 +90,7 @@ def main() -> int:
     converter.derived_copies_match()
     aftermath.the_corpus_is_as_it_was(untouched)
     aftermath.the_sidecars_are_as_they_were(sidecars)
+    aftermath.nothing_was_committed()
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
     return 1 if FAILURES else 0

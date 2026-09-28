@@ -270,7 +270,9 @@ def what_a_push_would_send() -> None:
                                        "changed": [], "conflict": None,
                                        "sidebarLinks": [], "sidebarPanel": None}
         publish.record = recorded.append
-        sent = publish.push("eastmarch")
+        # Without commit=False this committed Eastmarch and the manifest for
+        # real on every run, since a push with nothing to send commits.
+        sent = publish.push("eastmarch", commit=False)
     finally:
         publish.status, publish.record = was
     check("a push with nothing to send still records the entity",
@@ -538,12 +540,16 @@ def renaming_a_category_carries_its_articles() -> None:
 
     # Renaming the top of a tree has to rewrite every file below it, at every
     # depth, and leave the rest of each path alone.
+    # Which paths hold files is the author's filing and moves; what is checked
+    # is the rule, over whatever is filed under People today.
     plan = publish.category_plan("People", "Folk")
     becomes = {row["was"]: row["becomes"] for row in plan["rewrites"]}
-    check("renaming carries every file under it",
-          becomes.get("People") == "Folk"
-          and becomes.get("People / Notable Persons / Norland (People)")
-          == "Folk / Notable Persons / Norland (People)",
+    under = {e.category for e in entities.listing()
+             if e.category and publish._under("People", e.category)}
+    check("renaming carries every file under it, at every depth",
+          set(becomes) == under
+          and all(new == "Folk" + old[len("People"):] for old, new in becomes.items())
+          and any(old.count(" / ") >= 2 for old in becomes),
           str(list(becomes.items())[:2]))
     check("and says which categories move with it",
           "People / Notable Persons" in plan["descendants"])

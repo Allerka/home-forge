@@ -121,9 +121,12 @@ def the_http_surface_answers() -> None:
     # reads as drifted, having no manifest row, and there is nothing to check
     # it against.
     on_the_site = {e.slug for e in entities.listing() if e.wa_id}
-    check("the default scope is what differs from the manifest",
+    # And what git has not recorded: a change already on World Anvil leaves
+    # the hash matching and the file uncommitted, and was never offered again.
+    check("the default scope is what differs from the manifest or from git",
           set(drifted["slugs"])
-          == {s for s, moved in entities.dirty().items() if moved} & on_the_site,
+          == ({s for s, moved in entities.dirty().items() if moved}
+              | entities.uncommitted()) & on_the_site,
           ", ".join(sorted(drifted["slugs"])[:4]))
 
     # Opening an article is one reading of it. The icon panel and the category

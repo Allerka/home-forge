@@ -88,6 +88,17 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   },
 };
 
+/**
+ * Whether a push has anything to do for an entry: something to send, or a file
+ * holding work git has not recorded. The second is a change already on World
+ * Anvil — a category moved from the article's own page — which a push records
+ * and commits without sending anything. Leaving it out left the file changed
+ * for good with nothing on this page ever offering it.
+ */
+function publishable(e: BulkEntry): boolean {
+  return e.pending > 0 || (Boolean(e.uncommitted) && !e.conflict);
+}
+
 /** How often a running job is asked where it has got to. */
 const EVERY = 800;
 
@@ -172,7 +183,7 @@ export default function PublishAll({
       const found = j.result as BulkPlan;
       setPlan(found);
       setUncreated(found.uncreated);
-      const ticked = fresh(found.entries.filter((e) => e.pending > 0).map((e) => e.slug));
+      const ticked = fresh(found.entries.filter(publishable).map((e) => e.slug));
       if (ticked.length) setChosen((was) => new Set([...was, ...ticked]));
     } else if (j.kind === "look") {
       const found = j.result as BulkPullPlan;
@@ -403,8 +414,8 @@ export default function PublishAll({
     });
   }
 
-  const sendable = plan?.entries.filter((e) => e.pending > 0) ?? [];
-  const quiet = plan?.entries.filter((e) => e.pending === 0) ?? [];
+  const sendable = plan?.entries.filter(publishable) ?? [];
+  const quiet = plan?.entries.filter((e) => !publishable(e)) ?? [];
 
   function summary(e: BulkEntry) {
     const parts: string[] = [];
@@ -413,6 +424,9 @@ export default function PublishAll({
     if (e.panel) parts.push("the sidebar panel");
     if (e.properties?.length) parts.push(e.properties.join(" and "));
     if (e.refused?.length) parts.push(`${e.refused.length} refused`);
+    if (parts.length === 0 && e.uncommitted) {
+      return "already on World Anvil; pushing commits the file and sends nothing";
+    }
     return parts.join(", ");
   }
 
@@ -445,8 +459,9 @@ export default function PublishAll({
       <p className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px] text-slate-500">
         Checking reads each article from World Anvil, one request apiece. By
         default only the articles whose publishable text differs from the
-        manifest are read; a link or a composed panel can differ without that
-        moving, which is what checking everything is for.
+        manifest, or whose file holds work not yet committed, are read; a link
+        or a composed panel can differ without either, which is what checking
+        everything is for.
       </p>
 
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}

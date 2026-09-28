@@ -1745,8 +1745,12 @@ def icon_status(slug: str, live_article: dict | None = None) -> dict:
             "live": live, "differs": local != live}
 
 
-def push_icon(slug: str) -> dict:
-    """Send the icon the file names. An empty value clears the article's."""
+def push_icon(slug: str, commit: bool = True) -> dict:
+    """Send the icon the file names. An empty value clears the article's.
+
+    Committed when it lands, the way a push is. Sending it without committing
+    left the file changed for good: the manifest recorded it, so the publish
+    page saw nothing to send and never offered the file again."""
     plan = icon_status(slug)
     if not plan["tracked"]:
         raise PublishError(plan["reason"])
@@ -1765,8 +1769,10 @@ def push_icon(slug: str) -> dict:
         raise _failure(exc, "sending the icon") from exc
 
     record(slug)
+    verified = landed == plan["local"]
     return {**plan, "live": landed, "differs": landed != plan["local"],
-            "moved": True, "verified": landed == plan["local"]}
+            "moved": True, "verified": verified,
+            "commit": commit_for(slug, ["icon"]) if commit and verified else None}
 
 
 def category_status(slug: str, live_article: dict | None = None) -> dict:
@@ -1805,11 +1811,13 @@ def category_status(slug: str, live_article: dict | None = None) -> dict:
     }
 
 
-def push_category(slug: str) -> dict:
+def push_category(slug: str, commit: bool = True) -> dict:
     """File the article on World Anvil where the frontmatter says it belongs.
 
     This sends the category alone, so no remote prose is at stake and a body
     edited in the editor since the last read is not a reason to refuse.
+
+    Committed when it lands, for the reason the icon is.
     """
     plan = category_status(slug)
     if not plan["tracked"]:
@@ -1835,8 +1843,10 @@ def push_category(slug: str) -> dict:
     landed = (after.get("category") or {}).get("id") if isinstance(after.get("category"), dict) else None
     record(slug)
 
+    verified = landed == target["id"]
     return {**plan, "live": target["path"], "liveId": landed, "differs": False,
-            "moved": True, "verified": landed == target["id"]}
+            "moved": True, "verified": verified,
+            "commit": commit_for(slug, ["category"]) if commit and verified else None}
 
 
 def create_history(key: str) -> dict:
@@ -1942,7 +1952,9 @@ def candidates(only_changed: bool = True) -> dict:
     rows = entities.listing()
     tracked = [e for e in rows if e.wa_id]
     changed_locally = entities.dirty()
-    wanted = ([e for e in tracked if changed_locally.get(e.slug)]
+    held_back = entities.uncommitted()
+    wanted = ([e for e in tracked
+               if changed_locally.get(e.slug) or e.slug in held_back]
               if only_changed else tracked)
     return {
         "slugs": [e.slug for e in wanted],
@@ -1975,11 +1987,17 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
     rows_all = entities.listing()
     tracked = [e for e in rows_all if e.wa_id]
     changed_locally = entities.dirty()
+    # Work git has not seen. A change already on World Anvil — a category
+    # moved from the article's own page — leaves the hash matching and the
+    # file uncommitted, and reading only the drifted ones never offered it
+    # again. A push with nothing to send still records and commits.
+    held_back = entities.uncommitted()
 
     if slugs is not None:
         wanted = [e for e in tracked if e.slug in set(slugs)]
     elif only_changed:
-        wanted = [e for e in tracked if changed_locally.get(e.slug)]
+        wanted = [e for e in tracked
+                  if changed_locally.get(e.slug) or e.slug in held_back]
     else:
         wanted = tracked
     # Worked out once. Asking `candidates` for it walked the corpus again, and
@@ -2033,6 +2051,7 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             "conflict": plan["conflict"],
             "blocked": [row["label"] for row in plan["sidebarLinks"]
                         if not row.get("target") and not row.get("targets")],
+            "uncommitted": entity.slug in held_back,
         })
         time.sleep(module.THROTTLE)
 

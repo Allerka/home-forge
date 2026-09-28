@@ -73,3 +73,37 @@ def the_sidecars_are_as_they_were(before: dict[str, bytes]) -> None:
                    for name, held in before.items()
                    if pathlib.Path(name).read_bytes() != held)
     check("nothing the suite ran wrote to them", not moved, ", ".join(moved))
+
+
+# What the suite tried to commit to the real repository, which is nothing.
+ATTEMPTED: list[str] = []
+
+
+def forbid_commits() -> None:
+    """Stop anything the suite runs from committing to the corpus.
+
+    One check pushed Eastmarch through the real push with nothing to send, and a
+    push with nothing to send commits. So every run since the middle of
+    September committed whatever the author had uncommitted in the manifest,
+    and four times Eastmarch's own files, as "Publish Eastmarch". Fixing that one
+    call fixes that one call; this makes the whole class refuse. A commit to a
+    scratch repository, which is how committing itself is checked, goes
+    through.
+    """
+    from api import publish
+
+    real = publish.commit_paths
+
+    def guarded(repo: pathlib.Path, paths: list[str], subject: str,
+                body: str) -> dict:
+        if pathlib.Path(repo).resolve() == REPO.resolve():
+            ATTEMPTED.append(f"{subject} ({', '.join(paths)})")
+            return {"committed": False, "reason": "the suite does not commit"}
+        return real(repo, paths, subject, body)
+
+    publish.commit_paths = guarded
+
+
+def nothing_was_committed() -> None:
+    check("nothing the suite ran tried to commit to the corpus", not ATTEMPTED,
+          "; ".join(ATTEMPTED[:3]))
