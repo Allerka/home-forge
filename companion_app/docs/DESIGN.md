@@ -1092,6 +1092,22 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **A property sent from the article's own page is committed, and the check
+  reads uncommitted files.** Move it and the icon's send recorded the change in
+  the manifest and left the file uncommitted. The check read only articles
+  whose hash differed from the manifest, so it never offered those files again
+  and they sat changed for good: ten person stubs refiled under Norland
+  (People) on 28 September were on World Anvil and in no commit. Both sends now
+  commit when they land, and the check's default scope adds tracked articles
+  holding work git has not recorded. A push of one with nothing to send
+  records and commits it, which the page says in so many words.
+
+  The suite had its own version of this. A check pushed Eastmarch through the
+  real `push` with nothing to send and left `commit` at its default, so every
+  run since mid-September committed the author's uncommitted manifest, and
+  four times Eastmarch's files, as "Publish Eastmarch". The call passes
+  `commit=False` now, and `aftermath.forbid_commits` makes any commit to the
+  real repository during a run refuse and fail the suite.
 - **The publish page's long work runs on the backend too.** A check, the
   reading of what moved, a pull, a push and a create across many articles were
   loops in the page, a few articles per request, and leaving the page ended

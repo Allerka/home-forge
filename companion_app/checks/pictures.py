@@ -107,7 +107,7 @@ def the_icon_sets_are_vendored() -> None:
                 publishing.icon_status = lambda _slug: dict(plan)
                 publishing._push_module = lambda: site
                 publishing.record = lambda _slug: None
-                result = call("rivermouth")
+                result = call("rivermouth", commit=False)
             finally:
                 (publishing.icon_status, publishing._push_module,
                  publishing.record) = was
@@ -116,6 +116,29 @@ def the_icon_sets_are_vendored() -> None:
                   written.is_file(), "the cache was not written")
             check(f"and {label} is verified against what came back",
                   result["verified"] and not result["differs"])
+
+    # Sent from the article's own page, it is committed the way a push is.
+    # It was not: the manifest recorded it, so the publish page saw nothing to
+    # send, and the file sat changed for good. The commit is stood in for.
+    committed: list[tuple[str, list[str]]] = []
+    with tempfile.TemporaryDirectory() as scratch:
+        site = _Site(pathlib.Path(scratch))
+        was = (publishing.icon_status, publishing._push_module,
+               publishing.record, publishing.commit_for)
+        try:
+            publishing.icon_status = lambda _slug: {
+                "tracked": True, "wa_id": "probe-id", "local": "ra ra-probe",
+                "live": "", "differs": True}
+            publishing._push_module = lambda: site
+            publishing.record = lambda _slug: None
+            publishing.commit_for = lambda slug, sent: (
+                committed.append((slug, sent)), {"committed": True})[1]
+            publishing.push_icon("rivermouth")
+        finally:
+            (publishing.icon_status, publishing._push_module,
+             publishing.record, publishing.commit_for) = was
+    check("an icon sent from its own page is committed, as a push is",
+          committed == [("rivermouth", ["icon"])], str(committed))
 
     # The icon is an ordinary string over the API, so the file holds it and a
     # push sends it, the same as the category.
