@@ -77,7 +77,10 @@ def referenced(wa_id: str, template: str, article: dict | None = None) -> list[d
         if not isinstance(value, dict) or int(value.get("id", NO_IMAGE)) <= 0:
             continue
         out.append({"key": key, "label": label, "id": int(value["id"]),
-                    "title": value.get("title") or ""})
+                    "title": value.get("title") or "",
+                    # The file's address as the article has it now. An image
+                    # can have its file replaced on the site and keep its id.
+                    "url": value.get("url") or ""})
     return out
 
 
@@ -105,30 +108,73 @@ def shown(wa_id: str, template: str, article: dict | None = None) -> list[dict]:
                 continue
             already.add(int(found))
             out.append({"key": key, "label": labels.get(key, key),
-                        "id": int(found), "title": ""})
+                        "id": int(found), "title": "", "url": ""})
     return out
 
 
-def resolve(image_ids: list[int], fetch=None) -> dict[str, dict]:
+def _file(url: str) -> str:
+    """The stored file an address points at, whichever host it is served from.
+
+    World Anvil has served the same upload from its own domain and from its
+    CDN; the name of the file is what says whether it is the same picture."""
+    return (url or "").rsplit("/", 1)[-1]
+
+
+def _catalogue_urls() -> dict[str, str]:
+    """id -> address, from the last reading of the whole library."""
+    rows = catalogue_load().get("images") or {}
+    return {str(i): row["url"] for i, row in rows.items()
+            if isinstance(row, dict) and row.get("url")}
+
+
+def resolve(image_ids: list[int], fetch=None,
+            current: dict[str, str] | None = None) -> dict[str, dict]:
     """id -> {url, width, height, title}, fetching only what is not cached.
 
     `fetch` is the one credentialed call, passed in so the editor can ask for
     what it already holds without a key configured.
+
+    A picture's file can be replaced on the site under the same id, and this
+    cache, keyed on the id alone, went on handing out the old file's address
+    for good: the Pictures page showed the new portrait and the article showed
+    the old one. So a cached record is checked against whatever knows better —
+    `current`, the addresses the live article gives for its own pictures, and
+    failing that the last reading of the library — and read again when it
+    points at a different file.
     """
     records = _cached()
-    missing = [i for i in image_ids if str(i) not in records]
-    if missing and fetch is not None:
-        for image_id in missing:
+    fresher = {**_catalogue_urls(), **(current or {})}
+    fresher = {i: url for i, url in fresher.items() if url}
+    stale = [i for i in image_ids
+             if str(i) in records and str(i) in fresher
+             and _file(records[str(i)].get("url") or "") != _file(fresher[str(i)])]
+    missing = [i for i in image_ids if str(i) not in records] + stale
+    changed = False
+    for image_id in missing:
+        body = None
+        if fetch is not None:
             try:
                 body = fetch(image_id)
             except Exception:  # noqa: BLE001 - a missing picture is not an error
-                continue
+                body = None
+        if body:
             records[str(image_id)] = {
                 "url": body.get("url") or "",
                 "width": body.get("width"),
                 "height": body.get("height"),
                 "title": body.get("title") or "",
             }
+        elif str(image_id) in fresher:
+            # Nothing to ask with, but the address alone is the right picture.
+            # Its size went with the old file.
+            was = records.get(str(image_id)) or {}
+            records[str(image_id)] = {"url": fresher[str(image_id)],
+                                      "width": None, "height": None,
+                                      "title": was.get("title") or ""}
+        else:
+            continue
+        changed = True
+    if changed:
         _remember(records)
     return {str(i): records[str(i)] for i in image_ids if str(i) in records}
 

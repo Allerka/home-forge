@@ -1256,7 +1256,10 @@ def images(slug: str, live_article: dict | None = None) -> dict:
     except PublishError:
         pass
 
-    records = wa_images.resolve([f["id"] for f in found], fetch)
+    # The article's own reference to a picture carries the file's address as
+    # it is now, which is what the cache is checked against.
+    records = wa_images.resolve([f["id"] for f in found], fetch,
+                                {str(f["id"]): f["url"] for f in found if f.get("url")})
     out = []
     for field in found:
         record = records.get(str(field["id"]))

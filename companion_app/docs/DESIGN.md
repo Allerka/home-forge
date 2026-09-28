@@ -778,6 +778,21 @@ nothing has to be proxied.
 World Anvil gives every article a default cover with id `-1` and no file behind
 it. That is not a picture and is not shown.
 
+**A picture's file can change under the same id.** Replacing an image on the
+site keeps its id and gives it a new stored file, so a cache keyed on the id
+alone goes on handing out the old address. It did: on 28 September 2026, 31 of
+the 56 addresses in `_images.json` named files the site had since replaced, and
+articles showed old portraits while the Pictures page, which reads the library
+afresh, showed the new ones. Elias I's portrait, id 4249157, was one.
+
+The article's own reference to a picture carries the file's current `url` and
+an `updateDate`, so the live reading already says what the address is now.
+`resolve` checks each cached record against that, and for a picture placed in
+text, which the article names only by id, against the last library reading;
+one that points at a different file is read again. Files are compared by name,
+since the same upload has been served from `www.worldanvil.com` and from the
+CDN.
+
 **Uploading one does not work.** `OPTIONS /image` answers `Allow: GET, PUT,
 PATCH, DELETE`, and `PUT /image` does create a record: the required fields are
 `world`, `filename`, `state`, `isFeatured` and `data`, each one learned from
