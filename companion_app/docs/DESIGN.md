@@ -1167,6 +1167,16 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **A sidebar field that takes several articles is edited as several.** The
+  push has resolved and sent a list for these (Included Organizations,
+  Recognised/Official Languages and the rest) since they were first published,
+  but the editor gave each one a single select, so picking a second article
+  replaced the first and several could only be had by typing them with a
+  separator nobody was told about. Each chosen article is now a chip with its
+  own remove, and a list of the rest adds another. Titles are joined with
+  " / ", the corpus's own form, and with "; " when a chosen title holds a
+  slash itself — Druids/Druidism — and resolving now tries each separator in
+  turn, where it used to split on "/" and give up.
 - **A template can be changed until the article is on World Anvil.** Marlene
   was made a Settlement and meant to be a Person; `type` in the frontmatter is
   a label and moved nothing, and `wa_template` was not editable, so deleting

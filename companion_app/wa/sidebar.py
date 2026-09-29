@@ -283,6 +283,11 @@ def resolve_many(field: wa_templates.Field, value: str,
     except Unresolved:
         pass
 
+    # Each separator in turn, and the first failure is the one reported. A
+    # title can hold one of them itself — "Druids/Druidism" — so a row listing
+    # it beside another is written with ";", and splitting on "/" first failed
+    # before ";" was ever tried.
+    first_failure: Unresolved | None = None
     for sep in SEPARATORS:
         if sep not in value:
             continue
@@ -290,12 +295,18 @@ def resolve_many(field: wa_templates.Field, value: str,
         if len(parts) < 2:
             continue
         found = []
-        for part in parts:
-            try:
-                found.append(resolve(single, part, template))
-            except Unresolved as exc:
-                raise Unresolved(f"{part!r}: {exc}") from exc
+        try:
+            for part in parts:
+                try:
+                    found.append(resolve(single, part, template))
+                except Unresolved as exc:
+                    raise Unresolved(f"{part!r}: {exc}") from exc
+        except Unresolved as exc:
+            first_failure = first_failure or exc
+            continue
         return found
+    if first_failure is not None:
+        raise first_failure
 
     # Nothing answered whole and there was nothing to split on, so report the
     # whole-value failure rather than a split that never happened.

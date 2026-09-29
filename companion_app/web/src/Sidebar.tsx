@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Detail } from "./api";
 import type { SidebarLabel } from "./api";
 import { saveSidebar, sidebarChoices } from "./api";
+import { joinMany, parseMany } from "./many";
 
 type Row = { label: string; value: string };
 
@@ -65,7 +66,8 @@ export default function Sidebar({
   function freeText(slot: string, on: boolean) {
     setTyping((was) => {
       const next = new Set(was);
-      on ? next.add(slot) : next.delete(slot);
+      if (on) next.add(slot);
+      else next.delete(slot);
       return next;
     });
   }
@@ -126,6 +128,91 @@ export default function Sidebar({
         )}
         <option value="TYPE_IT_IN">Type something else…</option>
       </select>
+    );
+  }
+
+  /** Several articles for one field: each a chip that can be taken off, and
+   *  a list of the rest to add from. A single select could only ever hold
+   *  one, and picking a second replaced the first. */
+  function MultiPicker({
+    slot,
+    label,
+    value,
+    options,
+    closed,
+    onPick,
+  }: {
+    slot: string;
+    label: string;
+    value: string;
+    options: string[];
+    closed: boolean;
+    onPick: (next: string) => void;
+  }) {
+    const chosen = parseMany(value, options);
+    const rest = options.filter((o) => !chosen.includes(o));
+    const add = (title: string) => {
+      const next = title.trim();
+      if (next && !chosen.includes(next)) onPick(joinMany([...chosen, next]));
+    };
+    return (
+      <div className={`flex flex-1 flex-wrap items-center gap-1 ${BOX}`}>
+        {chosen.map((title) => (
+          <span
+            key={title}
+            className={`flex items-center gap-1 rounded bg-slate-200 px-1.5 py-px ${
+              closed && !options.includes(title) ? "text-amber-800" : "text-slate-800"
+            }`}
+          >
+            {title}
+            <button
+              aria-label={`Remove ${title} from ${label}`}
+              onClick={() => onPick(joinMany(chosen.filter((t) => t !== title)))}
+              className="text-slate-500 hover:text-red-700"
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        {typing.has(slot) ? (
+          <input
+            autoFocus
+            aria-label={`Type an article for ${label}`}
+            placeholder="A title, then Enter"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                add(e.currentTarget.value);
+                freeText(slot, false);
+              } else if (e.key === "Escape") {
+                freeText(slot, false);
+              }
+            }}
+            onBlur={(e) => {
+              add(e.currentTarget.value);
+              freeText(slot, false);
+            }}
+            className="min-w-[10rem] flex-1 outline-none"
+          />
+        ) : (
+          <select
+            aria-label={`Add to ${label}`}
+            value=""
+            onChange={(e) => {
+              if (e.target.value === "TYPE_IT_IN") freeText(slot, true);
+              else add(e.target.value);
+            }}
+            className="min-w-[8rem] flex-1 bg-transparent text-slate-500 outline-none"
+          >
+            <option value="">{chosen.length ? "Add another…" : "Choose one or more…"}</option>
+            {rest.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+            <option value="TYPE_IT_IN">Type something else…</option>
+          </select>
+        )}
+      </div>
     );
   }
 
@@ -225,6 +312,18 @@ export default function Sidebar({
             {(() => {
               const found = spec(row.label);
               const options = found?.options ?? [];
+              if (found?.multi && options.length) {
+                return (
+                  <MultiPicker
+                    slot={`value-${i}`}
+                    label={row.label}
+                    value={row.value}
+                    options={options}
+                    closed={Boolean(found.closed)}
+                    onPick={(next) => edit(i, { value: next })}
+                  />
+                );
+              }
               if (!options.length) {
                 return (
                   <input
@@ -232,7 +331,9 @@ export default function Sidebar({
                     placeholder={
                       found?.composed
                         ? "Value · written into the sidebar panel"
-                        : "Value"
+                        : found?.multi
+                          ? "Value, or several separated by /"
+                          : "Value"
                     }
                     onChange={(e) => edit(i, { value: e.target.value })}
                     className={`flex-1 ${BOX}`}
@@ -245,7 +346,7 @@ export default function Sidebar({
                   value={row.value}
                   options={options}
                   closed={Boolean(found?.closed)}
-                  placeholder={found?.multi ? "Value, or several separated by /" : "Value"}
+                  placeholder="Value"
                   onPick={(next) => edit(i, { value: next })}
                   className="flex-1"
                 />
