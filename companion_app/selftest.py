@@ -51,6 +51,7 @@ def main() -> int:
     sidebar.sidebar_choices_offered()
     templates.the_editor_prompts_are_carried()
     pictures.article_images_resolve()
+    pictures.the_world_default_cover_is_not_an_articles_own()
     pictures.the_icon_sets_are_vendored()
     corpus.every_row_names_something()
     publishing.bootstrap_guards_hold()
