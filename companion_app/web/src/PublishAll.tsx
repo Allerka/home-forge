@@ -3,7 +3,7 @@ import type {
   BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, CreatedAll,
   JobKind, PublishJob, Uncreated,
 } from "./api";
-import { publishJob, readable, startJob, stopJob } from "./api";
+import { categoriesToMake, publishJob, readable, startJob, stopJob } from "./api";
 import { forget, remember, stored } from "./prefs";
 
 /**
@@ -398,7 +398,10 @@ export default function PublishAll({
 ` +
           "Each arrives as a private draft and stays off the live world until " +
           "you publish it there. Its category, icon and linked rows are sent " +
-          "straight after.",
+          "straight after." +
+          categoriesToMake(uncreated
+            .filter((u) => making.has(u.slug))
+            .flatMap((u) => u.newCategories ?? [])),
       )
     ) {
       return;

@@ -599,6 +599,21 @@ read-back returns the title World Anvil holds, and a rename or a creation uses
 that for the path it reports and for every file it rewrites, and says when it
 differs from what was typed.
 
+**Creating an article makes the category its file names**, a level at a time
+from the top, before the article itself is sent. The Legacy of Meridia import
+arrived as thirty-odd files naming a branch of categories the world did not
+have, and creating each into a category that did not exist left it filed
+nowhere. The confirmation, for one article or many, lists the categories that
+will be made. A title World Anvil stores differently, such as one with
+parentheses, stops the create before the article is made, since every level
+below it and the article would name a path that does not exist.
+
+A push still refuses a path naming no category and reports it. Creating is a
+confirmed act that says what it will make; a push is the everyday one, and a
+slip typed by hand into a file's frontmatter would otherwise become a category
+nobody asked for. A bare title shared by several categories stays ambiguous,
+and it is never taken as a request for another category by that name.
+
 **A rename made on the site is followed by reading the categories again.** A
 rename in World Anvil's own editor left every file filed in the category naming
 a path that no longer existed. Categories are known by id under their paths, so

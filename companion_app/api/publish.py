@@ -722,7 +722,11 @@ def status(slug: str) -> dict:
     try:
         _, wa_id = push.resolve(slug)
     except SystemExit:
-        return {"slug": slug, "tracked": False, "reason": "no wa_id; this entity is not on World Anvil yet"}
+        return {"slug": slug, "tracked": False,
+                "reason": "no wa_id; this entity is not on World Anvil yet",
+                # Named here so the confirmation can say what creating makes.
+                "newCategories": missing_categories(
+                    entities.summarise(path).category or "")}
 
     try:
         live = push.fetch(wa_id)
@@ -1362,6 +1366,11 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
     if wa_create.frontmatter_value(text, "wa_id"):
         raise PublishError(f"{slug} already has a wa_id; push it instead")
 
+    # The category comes first. An article created while its category is
+    # missing is filed nowhere, and the push that follows can only report it.
+    made_categories = ensure_category(
+        entities._frontmatter(text).get("wa_category") or "")
+
     try:
         payload = wa_create.build_payload(path, WORLD)
     except SystemExit as exc:
@@ -1420,7 +1429,7 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
         reason = str(exc)
     return {"slug": slug, "wa_id": article_id, "state": payload.get("state"),
             "pushed": sent, "failed": failed, "reason": reason,
-            "commit": committed}
+            "commit": committed, "categoriesMade": made_categories}
 
 
 def _with_wa_id(text: str, article_id: str) -> str:
@@ -1595,6 +1604,59 @@ def create_category(title: str, parent: str = "") -> dict:
             "verified": held == title,
             # What was asked for, when World Anvil stored something else.
             "asked": title}
+
+
+def missing_categories(path: str) -> list[str]:
+    """The categories a frontmatter path names that World Anvil does not have.
+
+    -> each missing level as a full path, the top first, which is the order
+    they have to be made in. A path that resolves, including a bare title
+    naming exactly one category, is missing nothing.
+    """
+    path = path.strip()
+    if not path:
+        return []
+    try:
+        resolve_category(path)
+        return []
+    except PublishError:
+        pass
+    known = _category_by_path()
+    # A bare title several categories share is ambiguous, which the push
+    # reports. It is not a request for yet another category by that name.
+    if " / " not in path and any(c["title"] == path for c in known.values()):
+        return []
+    parts = [p.strip() for p in path.split(" / ")]
+    levels = [" / ".join(parts[:i + 1]) for i in range(len(parts))]
+    return [level for level in levels if level not in known]
+
+
+def ensure_category(path: str) -> list[str]:
+    """Make whatever part of this category path World Anvil lacks.
+
+    Only creating an article calls this. A push that names an unknown
+    category still reports it, since a path typed by hand with a slip in it
+    would otherwise become a category nobody asked for. Creating is its own
+    confirmed act, and the confirmation names the categories it will make.
+
+    -> the paths made, the top first. Raises before anything further is made
+    if World Anvil stores a title other than the one asked for, since every
+    level below it and the article itself would then name a path that does
+    not exist.
+    """
+    made: list[str] = []
+    for level in missing_categories(path):
+        if made:
+            time.sleep(_push_module().THROTTLE)
+        parent, _, title = level.rpartition(" / ")
+        result = create_category(title, parent)
+        if result["path"] != level:
+            raise PublishError(
+                f"World Anvil stored the category {level!r} as "
+                f"{result['path']!r}. Change the file's category to match, "
+                "then create the article again.")
+        made.append(level)
+    return made
 
 
 def rename_category(path: str, title: str = "", parent: str | None = None,
@@ -2045,8 +2107,7 @@ def candidates(only_changed: bool = True) -> dict:
         # there is no article yet — and leaving them out of the count entirely
         # meant a new article could sit unpublished without the page that
         # publishes everything ever mentioning it.
-        "uncreated": [{"slug": e.slug, "title": e.title, "template": e.template}
-                      for e in rows if not e.wa_id],
+        "uncreated": [_uncreated(e) for e in rows if not e.wa_id],
     }
 
 
@@ -2081,8 +2142,8 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
         wanted = tracked
     # Worked out once. Asking `candidates` for it walked the corpus again, and
     # the watch asks for the answer before every article.
-    uncreated = ([{"slug": e.slug, "title": e.title, "template": e.template}
-                  for e in rows_all if not e.wa_id] if slugs is None else [])
+    uncreated = ([_uncreated(e) for e in rows_all if not e.wa_id]
+                 if slugs is None else [])
 
     rows, unreadable = [], []
 
@@ -2145,6 +2206,13 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
 
 def _titles() -> dict[str, str]:
     return {e.slug: e.title for e in entities.listing()}
+
+
+def _uncreated(entity) -> dict:  # noqa: ANN001 - an entities.listing() row
+    """An entity with no article yet, and the categories creating it makes."""
+    return {"slug": entity.slug, "title": entity.title,
+            "template": entity.template,
+            "newCategories": missing_categories(entity.category or "")}
 
 
 def create_all(slugs: list[str], watch: Watch | None = None) -> dict:
