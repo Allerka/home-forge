@@ -634,6 +634,17 @@ category goes out with the next push. A bare title shared by several
 categories stays ambiguous, and it is never taken as a request for another
 category by that name.
 
+**A category made is recorded, not re-read.** Making one used to re-read every
+category in the world, a request each, to learn of it. Making the Legacy of
+Meridia branch was hundreds of requests, and on 29 September 2026 World Anvil
+dropped the connection (an SSL EOF) partway through one of those re-reads,
+after the category it followed had been made. The local list never learned of
+it, so trying again would have made it twice. The category is now written into
+the local list from what the create returned. And before making any level, the
+world's categories are listed once, and one with the same title under the same
+parent is taken instead, so a run that stopped partway is picked up where it
+left off.
+
 **A rename made on the site is followed by reading the categories again.** A
 rename in World Anvil's own editor left every file filed in the category naming
 a path that no longer existed. Categories are known by id under their paths, so
