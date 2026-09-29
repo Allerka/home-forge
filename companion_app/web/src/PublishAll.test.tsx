@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import PublishAll from "./PublishAll";
 
@@ -455,6 +455,21 @@ describe("articles that are not on World Anvil yet", () => {
     await waitFor(() => expect(screen.getByText("Gravelmaw")).toBeDefined());
     expect(screen.getByText(/exists here and not on World Anvil/)).toBeDefined();
     expect(screen.getByRole("button", { name: /Create 1 on World Anvil/ })).toBeDefined();
+  });
+
+  test("all and none tick and untick every one of them", async () => {
+    await serve({ slugs: ["a"], uncreated: [
+      ...gravelmaw, { slug: "ossik", title: "Ossik", template: "species" }] });
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(screen.getByText("Ossik")).toBeDefined());
+    const box = screen.getByText(/exist here and not on World Anvil/).closest("div")!;
+    await userEvent.click(within(box).getByRole("button", { name: "none" }));
+    expect(within(box).getByRole("button", { name: "Create 0 on World Anvil" }))
+      .toHaveProperty("disabled", true);
+    await userEvent.click(within(box).getByRole("button", { name: "all" }));
+    expect(within(box).getByRole("button", { name: "Create 2 on World Anvil" }))
+      .toHaveProperty("disabled", false);
   });
 
   test("creating them is its own job, and asks first", async () => {
