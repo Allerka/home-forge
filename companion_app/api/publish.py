@@ -825,15 +825,16 @@ def status(slug: str) -> dict:
     plan["recorded"] = False
     plan["settled"] = None
     template = entities.summarise(path).template
-    if conflict and not _moved_where_a_push_writes(template, cached, live, push):
-        # The site moved, but not anywhere a push writes: the article was
-        # opened and saved in World Anvil's editor, which stamps it without
-        # changing a word, or given a picture, which a push never sends.
-        # Nothing records a reading except a push or a pull, so the same
-        # article was called changed on the site on every check, and asking
-        # what changed said "nothing" every time. Nothing a push could
-        # overwrite has changed, so the reading is taken as read, and whatever
-        # the file has to send goes as it would have without the stamp.
+    if conflict and not _moved_where_it_matters(slug, path, wa_id, template,
+                                                cached, live, plan, push):
+        # The site moved, but nowhere a push would overwrite or a pull would
+        # bring back: the article was opened and saved in World Anvil's
+        # editor, which stamps it without changing a word, or given a picture,
+        # or changed to what the file already says. Nothing records a reading
+        # except a push or a pull, so the same article was called changed on
+        # the site on every check, and asking what changed said "nothing"
+        # every time. The reading is taken as read, and whatever the file has
+        # to send goes as it would have without the stamp.
         cached_path.write_text(json.dumps(live, indent=2, ensure_ascii=False),
                                encoding="utf-8")
         plan.update(conflict=None, settled=conflict)
@@ -866,24 +867,37 @@ def _same(was, now, normalise) -> bool:  # noqa: ANN001
     return flat(was) == flat(now)
 
 
-def _moved_where_a_push_writes(template: str, was: dict, now: dict,
-                               module) -> bool:  # noqa: ANN001
-    """Whether the site changed, since the last reading, anything a push writes.
+def _moved_where_it_matters(slug: str, path: pathlib.Path, wa_id: str,
+                            template: str, was: dict, now: dict, plan: dict,
+                            module) -> list[str]:  # noqa: ANN001
+    """What the site changed since the last reading that is still at stake.
 
-    What the conflict guard is for is a push overwriting work done on the
-    site. That can only happen in a field a push writes: the template's own
-    fields other than pictures, which a push never sends, and the article's
-    properties. A moved date, a new portrait, a word count, which editor last
-    opened it — none of those can be overwritten, and none of them is a reason
-    to refuse. Anything else that moved is.
+    The conflict guard is there so a push does not overwrite work done on the
+    site, and so that work is noticed and brought back. A field the site
+    changed matters when a push would send over it — the file says something
+    else — or when a pull would bring it back. A moved date, a new portrait, a
+    word count, or a field changed on the site to what the file already says
+    is neither. The last of those looped: Daikol's category and type were set
+    after its reading was taken, to exactly what the file names, and every
+    check called it a conflict while asking what changed said "nothing".
+
+    -> the keys that moved and matter; empty means the reading can be taken.
     """
     from wa import templates as wa_templates
 
     keys = {f.key for f in wa_templates.fields(template)
             if f.input.lower() != "image"}
     keys |= {prop.key for prop in wa_properties.PROPERTIES}
-    return any(not _same(was.get(key), now.get(key), module.normalise)
-               for key in keys)
+    moved = {key for key in keys
+             if not _same(was.get(key), now.get(key), module.normalise)}
+    if not moved:
+        return []
+    sending = set(_payload(plan))
+    back = _pull_compare(slug, path, wa_id, now)
+    by_front = {prop.front: prop.key for prop in wa_properties.PROPERTIES}
+    coming = ({item["key"] for item in back["sections"] + back["rows"]}
+              | {by_front.get(item["key"], item["key"]) for item in back["metadata"]})
+    return sorted(moved & (sending | coming))
 
 
 def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
