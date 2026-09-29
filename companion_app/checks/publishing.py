@@ -1364,3 +1364,86 @@ def a_stale_index_is_not_work() -> None:
               and entities.changed_paths(root, "entity") == [], str(out))
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+def an_article_can_be_made_public_or_private() -> None:
+    """The public/private switch: what it sends, and what it believes.
+
+    World Anvil answers a write it quietly ignored with the same success as one
+    it kept, so the switch reads the article back and records what the site
+    holds. Run on a scratch entity with the site stood in for, once keeping the
+    change and once ignoring it.
+    """
+    print("\npublic or private")
+    import tempfile
+    from types import SimpleNamespace
+    from api import publish
+
+    class _Site:
+        def __init__(self, cache: pathlib.Path, keeps: bool) -> None:
+            self.CACHE = cache
+            self.keeps = keeps
+            self.held = {"id": "probe", "state": "private"}
+            self.sent: list[dict] = []
+
+        def fetch(self, _wa_id: str) -> dict:
+            return dict(self.held)
+
+        def patch(self, _wa_id: str, payload: dict) -> dict:
+            self.sent.append(payload)
+            if self.keeps:
+                self.held.update(payload)
+            return {"success": True}
+
+    slug = "selftest-state-probe"
+    was = publish._push_module
+    try:
+        entities.create_entity("Selftest State Probe", "person", "meridia/persons")
+        path = entities.find(slug)
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("wa_template: person",
+                                     "wa_id: probe-id\nwa_template: person"),
+                        encoding="utf-8", newline="\n")
+        with tempfile.TemporaryDirectory() as scratch:
+            site = _Site(pathlib.Path(scratch), keeps=True)
+            publish._push_module = lambda: site
+            done = publish.set_state(slug, "public", commit=False)
+            check("making an article public sends the state and nothing else",
+                  site.sent == [{"state": "public"}], str(site.sent))
+            check("and it is believed because it was read back",
+                  done["verified"] and done["state"] == "public" and done["changed"],
+                  str({k: done[k] for k in ("state", "verified", "changed")}))
+            check("the file records what the site holds",
+                  done["frontmatter"].get("wa_state") == "public",
+                  str(done["frontmatter"]))
+            check("and the read-back is the copy a check compares against",
+                  (pathlib.Path(scratch) / "probe-id.json").is_file())
+
+            site.sent.clear()
+            again = publish.set_state(slug, "public", commit=False)
+            check("asking for what it already is sends nothing",
+                  site.sent == [] and again["verified"] and not again["changed"])
+
+            stubborn = _Site(pathlib.Path(scratch), keeps=False)
+            publish._push_module = lambda: stubborn
+            refused = publish.set_state(slug, "public", commit=False)
+            check("a change World Anvil did not keep is reported as not taken",
+                  not refused["verified"] and refused["state"] == "private",
+                  str({k: refused[k] for k in ("state", "verified")}))
+            check("and the file says what the site holds, not what was asked",
+                  refused["frontmatter"].get("wa_state") == "private")
+
+        for bad, why in (("hidden", "a state that is not public or private"),):
+            try:
+                publish.set_state(slug, bad, commit=False)
+                check(f"refuses {why}", False, "it was sent")
+            except publish.PublishError as exc:
+                check(f"refuses {why}", "public or private" in str(exc), str(exc))
+    finally:
+        publish._push_module = was
+        try:
+            entities.remove(slug)
+        except Exception:  # noqa: BLE001 - cleanup of a scratch entity
+            pass
+    check("and the scratch entity is gone",
+          not any(e.slug == slug for e in entities.listing()))

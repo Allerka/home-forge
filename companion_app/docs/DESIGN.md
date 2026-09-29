@@ -458,6 +458,18 @@ changes nothing today. The world also carries `articlesPrivateOnCreation`
 and an `accessCode` for sharing a private world — that code is a secret and does
 not belong in this file or in any output.
 
+**An article is made public or private from the frontmatter panel.** A switch
+there sends `PATCH /article` with `{"state": "public"}` or `"private"` and
+nothing else, reads the article back through the cache, and writes whatever
+the site then holds into the file's `wa_state`. Creating had always sent
+`private`, and nothing changed it afterwards. The read-back is the point: World
+Anvil answers a write it quietly ignored with the same success as one it
+kept, as the calendar setting showed, so the switch says "did not take" when
+the site still holds the old value, and commits the file only when the change
+landed. Whether a PATCH of `state` is kept had not been tried when this was
+built; the first press answers that. The world's own state gates every
+article, so while the world is private a public article is still unseen.
+
 `isDraft` and `isWip` are two further flags, independent of `state` and of each
 other; all four combinations exist in this world. World Anvil's own guides
 describe WIP as having no functional effect at all, a marker that drives a list

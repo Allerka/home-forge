@@ -841,6 +841,21 @@ def category_push(slug: str) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class StateRequest(BaseModel):
+    state: str
+
+
+@app.put("/api/entities/{slug}/state")
+def state_push(slug: str, body: StateRequest) -> dict:
+    """Make the article public or private on World Anvil, and read it back."""
+    try:
+        return publish.set_state(slug, body.state)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/entities/{slug}/create")
 def publish_create(slug: str, body: CreateRequest) -> dict:
     """Create the entity on World Anvil as a private draft."""
