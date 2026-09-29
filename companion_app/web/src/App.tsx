@@ -762,6 +762,10 @@ export default function App() {
               <Publish
                 slug={detail.entity.slug}
                 title={detail.entity.title}
+                goesAs={{
+                  state: detail.frontmatter.wa_state === "public" ? "public" : "private",
+                  draft: detail.frontmatter.wa_draft !== "false",
+                }}
                 onPushed={() => {
                   void listEntities().then((r) => setEntities(r.entities));
                   void getEntity(detail.entity.slug).then(setDetail);

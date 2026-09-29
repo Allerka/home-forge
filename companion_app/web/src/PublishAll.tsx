@@ -87,7 +87,7 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   },
   create: {
     done: "Created", doing: "creating",
-    note: "Each arrives on World Anvil as a private draft.",
+    note: "Each arrives on World Anvil as its file says: private and a Draft unless chosen otherwise.",
   },
 };
 
@@ -422,9 +422,9 @@ export default function PublishAll({
         `Create ${slugs.length} article${slugs.length === 1 ? "" : "s"} on World Anvil?
 
 ` +
-          "Each arrives as a private draft and stays off the live world until " +
-          "you publish it there. Its category, icon and linked rows are sent " +
-          "straight after." +
+          "Each arrives as its file says: private and a Draft unless another " +
+          "was chosen when it was made. Its category, icon and linked rows are " +
+          "sent straight after." +
           categoriesToMake(uncreated
             .filter((u) => making.has(u.slug))
             .flatMap((u) => u.newCategories ?? [])),
@@ -631,8 +631,8 @@ export default function PublishAll({
                     on World Anvil.
                   </strong>{" "}
                   A push has nothing to send for one until it has been created.
-                  Each arrives as a private draft, off the live world until you
-                  publish it there.
+                  Each arrives as its file says: private and a Draft unless
+                  another was chosen when it was made.
                 </p>
                 {uncreated.map((u) => (
                   <label
@@ -664,9 +664,7 @@ export default function PublishAll({
                 >
                   {busy === "creating"
                     ? "Creating…"
-                    : `Create ${making.size} as private draft${
-                        making.size === 1 ? "" : "s"
-                      }`}
+                    : `Create ${making.size} on World Anvil`}
                 </button>
               </div>
             )}

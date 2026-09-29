@@ -30,7 +30,7 @@ SIDEBAR_SECTION = "Vital Statistics"
 # The article's own properties sit among these, and come from the table that
 # declares them rather than being spelt out again here.
 FRONTMATTER_KEYS = ("entity", "type", "era", "status", "wa_id", "wa_template",
-                    "wa_state", *wa_properties.front_keys(), "nations",
+                    "wa_state", "wa_draft", *wa_properties.front_keys(), "nations",
                     "spouses")
 
 # The corpus's own entity kind, where it differs from the World Anvil template.
@@ -490,7 +490,8 @@ def slugify(title: str) -> str:
 
 
 def create_entity(title: str, template: str, folder: str,
-                  era: str = "post-fall", category: str = "") -> dict:
+                  era: str = "post-fall", category: str = "",
+                  state: str = "private", draft: bool = True) -> dict:
     """Write a new canon.md and return it in the shape the editor wants.
 
     The file starts with frontmatter and an empty Vital Statistics block.
@@ -502,6 +503,8 @@ def create_entity(title: str, template: str, folder: str,
         raise ValueError("an entity needs a title")
     if template.lower() not in wa_templates.registry():
         raise ValueError(f"no template named {template!r}")
+    if state not in WA_STATES:
+        raise ValueError(f"an article goes on World Anvil {' or '.join(WA_STATES)}")
 
     # An entity folder sits exactly two levels down — `meridia/persons/<slug>`
     # — because that is where `canon_paths` looks for one. Anywhere else and
@@ -537,6 +540,10 @@ def create_entity(title: str, template: str, folder: str,
         f"era: {era}\n"
         "status: draft\n"
         f"wa_template: {template}\n"
+        # How it goes onto World Anvil when it is created there. Every article
+        # used to go as a private Draft with no say in it.
+        f"wa_state: {state}\n"
+        f"wa_draft: {'true' if draft else 'false'}\n"
         + (f"wa_category: {category.strip()}\n" if category.strip() else "")
         + "---\n"
         "\n"
@@ -642,7 +649,12 @@ def change_template(slug: str, template: str) -> dict:
 # folder name and rename moves it, wa_id and wa_template are set on adoption or
 # creation, wa_state reports what World Anvil holds.
 EDITABLE_FRONTMATTER = ("type", "era", "status", *wa_properties.front_keys(),
-                        "nations", "spouses")
+                        "nations", "spouses", "wa_state", "wa_draft")
+
+# How an article goes onto World Anvil, chosen before it does. Once it is there
+# these record what the site holds, and the switch changes them.
+WA_STATES = ("private", "public")
+WA_DRAFT = ("true", "false")
 
 ERAS = ("pre-fall", "post-fall", "both")
 STATUSES = ("canon", "derived", "frozen", "draft", "stub")
@@ -709,6 +721,18 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
         raise ValueError(
             f"{slug} is on World Anvil, so its type is fixed here; the "
             "template is changed in the article's settings there.")
+    # Chosen here before the article is created; after that they say what the
+    # site holds, and the public/private switch is what changes them.
+    for key in ("wa_state", "wa_draft"):
+        if (key in values and front.get("wa_id")
+                and values[key].strip() != (front.get(key) or "")):
+            raise ValueError(
+                f"{slug} is on World Anvil, so {key} records what the site "
+                "holds; the public/private switch changes it there.")
+    if values.get("wa_state", "").strip() not in ("", *WA_STATES):
+        raise ValueError(f"wa_state is one of {', '.join(WA_STATES)}")
+    if values.get("wa_draft", "").strip() not in ("", *WA_DRAFT):
+        raise ValueError(f"wa_draft is one of {', '.join(WA_DRAFT)}")
     retemplated = None
     wanted = (values.get("type") or "").strip().lower()
     wanted = TYPE_TO_TEMPLATE.get(wanted, wanted).lower()

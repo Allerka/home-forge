@@ -136,7 +136,22 @@ describe("creating the file", () => {
       folder: "meridia/nations",
       era: "post-fall",
       category: "Locations / Nations",
+      // How it goes onto World Anvil: a private Draft unless chosen otherwise,
+      // which is how every article went before there was a choice.
+      state: "private",
+      draft: true,
     });
+  });
+
+  test("how it goes onto World Anvil can be chosen before it is made", async () => {
+    const { sent } = await opened();
+    await userEvent.type(screen.getByPlaceholderText("The Green Plague"), "Gravelmaw");
+    await userEvent.selectOptions(screen.getByLabelText("On World Anvil"), "public");
+    await userEvent.click(screen.getByRole("checkbox", { name: /Draft/ }));
+    expect(screen.getByText(/goes out public, not a Draft/)).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toMatchObject({ state: "public", draft: false });
   });
 
   test("an unfiled entity sends an empty category rather than leaving it out", async () => {

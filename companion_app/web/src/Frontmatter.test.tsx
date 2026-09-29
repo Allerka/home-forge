@@ -495,8 +495,28 @@ describe("the category, and where World Anvil thinks it is", () => {
       local.entity.wa_id = null;
       render(<Frontmatter detail={local} live={null} onLive={() => {}}
         onRefiled={() => {}} onSaved={() => {}} />);
-      expect(await screen.findByText(/not yet; it is created private/)).toBeDefined();
       expect(screen.queryByRole("switch")).toBeNull();
+      // What it goes out as instead, from the file, and changeable until then.
+      const goes = await screen.findByLabelText("goes onto World Anvil as") as HTMLSelectElement;
+      expect(goes.value).toBe("public");       // the file's wa_state, in this fixture
+      expect((screen.getByRole("checkbox", { name: "as a Draft" }) as HTMLInputElement).checked)
+        .toBe(true);
+    });
+
+    test("before it is created, how it goes is saved into the file", async () => {
+      const served = serving();
+      vi.stubGlobal("fetch", served.fetcher);
+      const local = detail({ wa_id: "", wa_state: "private", wa_draft: "true" });
+      local.entity.wa_id = null;
+      render(<Frontmatter detail={local} live={null} onLive={() => {}}
+        onRefiled={() => {}} onSaved={() => {}} />);
+      await userEvent.selectOptions(
+        await screen.findByLabelText("goes onto World Anvil as"), "public");
+      await userEvent.click(screen.getByRole("checkbox", { name: "as a Draft" }));
+      await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
+      await waitFor(() =>
+        expect(served.sent.find((s) => s.url.endsWith("/frontmatter"))?.body)
+          .toEqual({ values: { wa_state: "public", wa_draft: "false" } }));
     });
   });
 });

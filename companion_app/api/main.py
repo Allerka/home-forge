@@ -184,6 +184,9 @@ class NewEntityRequest(BaseModel):
     folder: str
     era: str = "post-fall"
     category: str = ""
+    # How it goes onto World Anvil when it is created there.
+    state: str = "private"
+    draft: bool = True
 
 
 @app.post("/api/entities")
@@ -191,7 +194,7 @@ def create_entity(body: NewEntityRequest) -> dict:
     """Write a new canon.md. Local only; publishing it is a separate step."""
     try:
         return entities.create_entity(body.title, body.template, body.folder,
-                                      body.era, body.category)
+                                      body.era, body.category, body.state, body.draft)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

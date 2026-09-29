@@ -76,6 +76,7 @@ def main() -> int:
     publishing.a_rename_on_the_site_is_followed()
     publishing.a_date_alone_is_taken_as_read()
     publishing.creating_sends_the_rest()
+    publishing.how_a_new_article_goes_out_is_chosen()
     publishing.an_article_can_be_made_public_or_private()
     publishing.creating_makes_its_category()
     publishing.reading_back_holds()

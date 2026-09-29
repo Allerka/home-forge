@@ -368,6 +368,9 @@ export function createEntity(body: {
   folder: string;
   era: string;
   category?: string;
+  /** How it goes onto World Anvil when it is created there. */
+  state?: "private" | "public";
+  draft?: boolean;
 }) {
   return json<Detail>("/api/entities", {
     method: "POST",
@@ -382,6 +385,8 @@ export type Created = {
   slug: string;
   wa_id: string;
   state: string;
+  /** Whether World Anvil holds it as a Draft, read back after creating. */
+  draft?: boolean;
   pushed?: string[];
   failed?: string[];
   /** Why the follow-up push did not happen, when it did not. */

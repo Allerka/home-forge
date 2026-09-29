@@ -480,6 +480,14 @@ private leaves Draft alone. The panel says when an article is public and still
 a Draft, with a way to take it out. The first press of the switch kept `state`,
 which answered whether a PATCH of it holds.
 
+**How a new article goes out is chosen when it is made.** The New dialog asks
+public or private, and Draft or not, and writes the answer into the file as
+`wa_state` and `wa_draft`; the frontmatter panel can change it until the
+article is created. The creating request sends it — a file with neither goes
+as a private Draft, as every article did before — and creation reads back
+what the site holds and writes that into the same two keys, which from then
+on say what the site holds and are changed only by the switch.
+
 `isDraft` and `isWip` are two further flags, independent of `state` and of each
 other; all four combinations exist in this world. World Anvil's own guides
 describe WIP as having no functional effect at all, a marker that drives a list

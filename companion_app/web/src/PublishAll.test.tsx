@@ -454,7 +454,7 @@ describe("articles that are not on World Anvil yet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(screen.getByText("Gravelmaw")).toBeDefined());
     expect(screen.getByText(/exists here and not on World Anvil/)).toBeDefined();
-    expect(screen.getByRole("button", { name: /Create 1 as private draft/ })).toBeDefined();
+    expect(screen.getByRole("button", { name: /Create 1 on World Anvil/ })).toBeDefined();
   });
 
   test("creating them is its own job, and asks first", async () => {
@@ -464,11 +464,11 @@ describe("articles that are not on World Anvil yet", () => {
     page();
     await userEvent.click(screen.getByRole("button", { name: "Check" }));
     await waitFor(() => expect(screen.getByText("Gravelmaw")).toBeDefined());
-    await userEvent.click(screen.getByRole("button", { name: /Create 1 as private draft/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Create 1 on World Anvil/ }));
     await waitFor(() =>
       expect(started().map((a) => a.body)).toContainEqual(
         { kind: "create", slugs: ["gravelmaw"] }));
-    expect(String(asked.mock.calls[0][0])).toMatch(/private draft/);
+    expect(String(asked.mock.calls[0][0])).toMatch(/private and a Draft/);
     // Once made, it is no longer listed as missing.
     await waitFor(() => expect(screen.queryByText("Gravelmaw")).toBeNull());
   });
