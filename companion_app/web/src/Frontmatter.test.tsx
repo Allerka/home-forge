@@ -70,6 +70,16 @@ function serving() {
       const { title, parent } = JSON.parse(String(init.body));
       return answer({ id: "new", title, path: parent ? `${parent} / ${title}` : title });
     }
+    if (url === "/api/folders") {
+      return answer({ folders: [], templates: ["organization", "person", "settlement"] });
+    }
+    if (url.endsWith("/template")) {
+      const made = detail({ wa_template: "person", wa_id: "" });
+      made.entity.wa_id = null;
+      made.entity.template = "person";
+      made.entity.path = "meridia/persons/norland/canon.md";
+      return answer({ ...made, moved: { from: "meridia/nations", to: "meridia/persons" } });
+    }
     if (url === "/api/categories/plan") {
       return answer({
         path: "Locations / Regions", id: "2", becomes: "Locations / Realms",
@@ -349,5 +359,48 @@ describe("the category, and where World Anvil thinks it is", () => {
     await userEvent.selectOptions(screen.getByLabelText(/^status/), "draft");
     await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
     await waitFor(() => expect(sent.some((s) => s.url.endsWith("/frontmatter"))).toBe(true));
+  });
+
+  describe("the template", () => {
+    function localOnly() {
+      const local = detail({ wa_id: "" });
+      local.entity.wa_id = null;
+      return local;
+    }
+
+    test("can be changed before the article is on World Anvil", async () => {
+      vi.stubGlobal("confirm", () => true);
+      const served = serving();
+      vi.stubGlobal("fetch", served.fetcher);
+      const onSaved = vi.fn();
+      const onRefiled = vi.fn();
+      render(<Frontmatter detail={localOnly()} live={null} onLive={() => {}}
+        onRefiled={onRefiled} onSaved={onSaved} />);
+      await userEvent.click(await screen.findByRole("button", { name: "change" }));
+      await userEvent.selectOptions(await screen.findByLabelText("wa_template"), "person");
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      const sent = served.sent.find((s) => s.url.endsWith("/template"));
+      expect(sent?.method).toBe("PUT");
+      expect(sent?.body).toEqual({ template: "person" });
+      expect(screen.getByText(/moved from meridia\/nations to meridia\/persons/)).toBeDefined();
+      expect(onRefiled).toHaveBeenCalled();
+    });
+
+    test("asks first, and answering no changes nothing", async () => {
+      vi.stubGlobal("confirm", () => false);
+      const served = serving();
+      vi.stubGlobal("fetch", served.fetcher);
+      render(<Frontmatter detail={localOnly()} live={null} onLive={() => {}}
+        onRefiled={() => {}} onSaved={() => {}} />);
+      await userEvent.click(await screen.findByRole("button", { name: "change" }));
+      await userEvent.selectOptions(await screen.findByLabelText("wa_template"), "person");
+      expect(served.sent.some((s) => s.url.endsWith("/template"))).toBe(false);
+    });
+
+    test("is read-only once the article is on World Anvil, and says where it changes", async () => {
+      await mounted(agreeing);
+      expect(screen.queryByRole("button", { name: "change" })).toBeNull();
+      expect(screen.getByText(/changed in its article settings there/)).toBeDefined();
+    });
   });
 });

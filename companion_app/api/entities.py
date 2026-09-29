@@ -379,10 +379,29 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
         updated = updated[:start] + lead + value.strip() + trail + updated[end:]
 
     if updated != text:
-        path.write_text(updated, encoding="utf-8", newline="\n")
+        save_text(path, updated)
         _wrote(path)
         rebuild(path.parent)
     return detail(slug)
+
+
+def save_text(path: pathlib.Path, text: str) -> None:
+    """Write a corpus file, trying again while the sync client has it.
+
+    The repository sits in a synced folder, which now and then refuses a write it is
+    in the middle of syncing, with errno 22 or a permission error. A save in
+    the editor that met one failed outright, and on 28 September three suite
+    runs in a row met one each.
+    """
+    import time
+    for attempt in range(6):
+        try:
+            path.write_text(text, encoding="utf-8", newline="\n")
+            return
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 def _wrote(path: pathlib.Path) -> None:
@@ -538,6 +557,87 @@ def create_entity(title: str, template: str, folder: str,
     return detail(slug)
 
 
+def change_template(slug: str, template: str) -> dict:
+    """Make an entity another template, before it is on World Anvil.
+
+    A template is chosen when an entity is made and the file is written for
+    it: its fields, the folder it sits in. Choosing the wrong one left nothing
+    to do but delete it and start again — `type` in the frontmatter is a label
+    and moves nothing, and `wa_template` is not a field a person edits.
+
+    Local only. An article World Anvil already holds has its template there,
+    and nothing here has been checked to change one over the API, so that is
+    refused and said. So is a change that would strand writing: a section
+    whose heading is a field of the old template and not of the new one.
+
+    -> the entity, as the editor wants it, and where it went.
+    """
+    import shutil
+
+    path = find(slug)
+    text = _read(path)
+    front = _frontmatter(text)
+    template = template.strip()
+    if template.lower() not in wa_templates.registry():
+        raise ValueError(f"no template named {template!r}")
+    template = next(t for t in wa_templates.registry() if t.lower() == template.lower())
+    was = _template_of(front)
+    if front.get("wa_id"):
+        raise ValueError(
+            f"{slug} is on World Anvil as a {was}, and its template is changed "
+            "there, in the article's settings. Nothing here has been checked to "
+            "change one over the API. Once it is changed on the site, set "
+            "wa_template in the file to match.")
+    if template == was:
+        return {**detail(slug), "moved": None}
+
+    fields_before = {f.label for f in wa_templates.fields(was)}
+    fields_after = {f.label for f in wa_templates.fields(template)}
+    headings = re.findall(r"^## (.+?)\s*$", text, re.M)
+    stranded = [h for h in headings if h in fields_before and h not in fields_after]
+    if stranded:
+        raise ValueError(
+            f"{template} has no field for {', '.join(stranded)}, so the writing "
+            "under those headings would be left where nothing publishes it. Move "
+            "it into a field the new template has, or empty them, first.")
+
+    close = text.find("\n---", 3)
+    block, rest = text[:close], text[close:]
+
+    def put(block: str, key: str, value: str) -> str:
+        if re.search(rf"^{key}:", block, re.M):
+            return re.sub(rf"^{key}:.*$", f"{key}: {value}", block, count=1, flags=re.M)
+        return block + f"\n{key}: {value}"
+
+    block = put(block, "wa_template", template)
+    # `type` follows when it named the old template, which is what creating
+    # writes. A label somebody chose — city, ritual — is theirs.
+    kind = (front.get("type") or "").lower()
+    if not kind or TYPE_TO_TEMPLATE.get(kind, kind) == was:
+        block = put(block, "type", template)
+    save_text(path, block + rest)
+
+    # The folder follows too, when the corpus has one that holds this
+    # template: a person filed under cities is found there by nobody.
+    here = path.parent.parent.relative_to(REPO).as_posix()
+    homes = sorted((f for f in folder_options()["folders"] if f["template"] == template),
+                   key=lambda f: -f["count"])
+    moved = None
+    if homes and homes[0]["folder"] != here:
+        target = REPO / homes[0]["folder"] / path.parent.name
+        if target.exists():
+            raise ValueError(f"{homes[0]['folder']} already holds a {path.parent.name}")
+        shutil.move(str(path.parent), str(target))
+        moved = {"from": here, "to": homes[0]["folder"]}
+        path = target / "canon.md"
+    _wrote(path)
+    # A publishing copy follows the template's field order, so it is
+    # regenerated rather than left in the old one's.
+    if (path.parent / "wa-article.bbcode").is_file():
+        rebuild(path.parent)
+    return {**detail(slug), "moved": moved}
+
+
 # Frontmatter a person edits. The rest is machine-managed: entity follows the
 # folder name and rename moves it, wa_id and wa_template are set on adoption or
 # creation, wa_state reports what World Anvil holds.
@@ -622,7 +722,7 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
 
     updated = "---\n" + "\n".join(lines) + text[close:]
     if updated != text:
-        path.write_text(updated, encoding="utf-8", newline="\n")
+        save_text(path, updated)
         _wrote(path)
     return detail(slug)
 
@@ -749,7 +849,7 @@ def rename(slug: str, title: str | None = None,
     if target_slug != slug:
         text = re.sub(r"^entity: .+$", f"entity: {target_slug}", text,
                       count=1, flags=re.M)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    save_text(path, text)
     _wrote(path)
 
     if target_slug != slug:
@@ -798,7 +898,7 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
         updated = text[:start] + lead + block + trail + text[end:]
 
     if updated != text:
-        path.write_text(updated, encoding="utf-8", newline="\n")
+        save_text(path, updated)
         _wrote(path)
     return detail(slug)
 

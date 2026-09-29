@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Detail, LiveView } from "./api";
-import { listCategories, pushCategory, readable, saveFrontmatter } from "./api";
+import {
+  changeTemplate, listCategories, listFolders, pushCategory, readable,
+  saveFrontmatter,
+} from "./api";
 import IconPicker from "./IconPicker";
 import Categories from "./Categories";
 
@@ -102,9 +105,46 @@ export default function Frontmatter({
     }
   }
 
+  // Changing the template, which is only offered before the article is on
+  // World Anvil: after that its template lives there.
+  const [templates, setTemplates] = useState<string[] | null>(null);
+  const [retemplated, setRetemplated] = useState<string | null>(null);
+
+  async function retemplate(next: string) {
+    const was = detail.entity.template;
+    if (!next || next === was) {
+      setTemplates(null);
+      return;
+    }
+    if (!window.confirm(
+      `Make ${detail.entity.title} a ${next} instead of a ${was}?
+
+` +
+      "Its fields become the new template's, and it moves to the folder " +
+      "where that template's articles are kept.",
+    )) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await changeTemplate(detail.entity.slug, next);
+      setTemplates(null);
+      setDraft(null);
+      setRetemplated(
+        `Now a ${made.entity.template}` +
+        (made.moved ? `, moved from ${made.moved.from} to ${made.moved.to}.` : "."));
+      onSaved(made);
+      onRefiled();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const readOnly = [
     ["entity", detail.frontmatter.entity ?? detail.entity.slug],
-    ["wa_template", detail.frontmatter.wa_template ?? "—"],
     ["wa_id", detail.frontmatter.wa_id ?? "not on World Anvil"],
     ["wa_state", detail.frontmatter.wa_state ?? "—"],
   ] as const;
@@ -250,7 +290,10 @@ export default function Frontmatter({
         </div>
 
         <label className="col-span-2 xl:col-span-1">
-          <span className="mb-0.5 block text-slate-500">type</span>
+          <span className="mb-0.5 block text-slate-500">
+            type{" "}
+            <span className="text-slate-400">· a label; the template decides the fields</span>
+          </span>
           <input
             value={current.type ?? ""}
             onChange={(e) => edit("type", e.target.value)}
@@ -290,6 +333,44 @@ export default function Frontmatter({
       </div>
 
       <dl className="mt-2 grid grid-cols-2 gap-x-4 text-[11px] text-slate-500 xl:grid-cols-4">
+        <div className="truncate">
+          <dt className="inline text-slate-400">wa_template: </dt>
+          {templates ? (
+            <select
+              autoFocus
+              aria-label="wa_template"
+              value={detail.entity.template}
+              disabled={busy}
+              onChange={(e) => void retemplate(e.target.value)}
+              onBlur={() => setTemplates(null)}
+              className="rounded border border-slate-300 bg-white px-1 py-0 font-mono text-[11px]"
+            >
+              {templates.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          ) : (
+            <dd className="inline font-mono">
+              {detail.frontmatter.wa_template ?? detail.entity.template}
+              {detail.entity.wa_id ? (
+                <span className="ml-1.5 font-sans text-slate-400">
+                  · on World Anvil, changed in its article settings there
+                </span>
+              ) : (
+                <button
+                  onClick={() =>
+                    listFolders()
+                      .then((f) => setTemplates(f.templates))
+                      .catch((e) => setError(readable(e)))}
+                  className="ml-1.5 font-sans text-slate-500 underline"
+                >
+                  change
+                </button>
+              )}
+            </dd>
+          )}
+          {retemplated && <span className="ml-1.5 text-emerald-800">{retemplated}</span>}
+        </div>
         {readOnly.map(([key, value]) => (
           <div key={key} className="truncate">
             <dt className="inline text-slate-400">{key}: </dt>

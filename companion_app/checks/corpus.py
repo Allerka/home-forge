@@ -573,3 +573,62 @@ def every_row_names_something() -> None:
         stranded += [f"{entity.slug}: {label}" for label in plan["unknown"]]
     check("no row names a field the template does not have", not stranded,
           "; ".join(stranded[:6]))
+
+
+def a_template_can_be_changed_before_publishing() -> None:
+    """The wrong template, chosen at creation, put right without starting over.
+
+    Marlene was made a Settlement and meant to be a Person. `type` in the
+    frontmatter is a label and moved nothing, and `wa_template` was not
+    editable, so the only way out was deleting her. Run on scratch entities,
+    removed afterwards.
+    """
+    print("\nchanging a template")
+    made: list[str] = []
+    try:
+        entities.create_entity("Selftest Template Probe", "settlement", "meridia/cities")
+        made.append("selftest-template-probe")
+        done = entities.change_template("selftest-template-probe", "person")
+        front = done["frontmatter"]
+        check("an entity not yet on World Anvil can be made another template",
+              front.get("wa_template") == "person" and front.get("type") == "person"
+              and done["entity"]["template"] == "person", str(front))
+        check("and it moves to the folder that template's articles are in",
+              done["moved"] == {"from": "meridia/cities", "to": "meridia/persons"}
+              and done["entity"]["path"].startswith("meridia/persons/"),
+              str(done["moved"]))
+
+        # Writing under a heading the new template has no field for would be
+        # stranded where nothing publishes it.
+        entities.create_entity("Selftest Template Stranded", "settlement", "meridia/cities")
+        made.append("selftest-template-stranded")
+        entities.rewrite("selftest-template-stranded", {"Demographics": "Some writing."})
+        try:
+            entities.change_template("selftest-template-stranded", "person")
+            check("writing the new template has no field for is not stranded", False,
+                  "it was changed")
+        except ValueError as exc:
+            check("writing the new template has no field for is not stranded",
+                  "Demographics" in str(exc), str(exc))
+        check("and the refused one is left as it was",
+              entities.summarise(entities.find("selftest-template-stranded")).template
+              == "settlement")
+    finally:
+        for slug in made:
+            try:
+                entities.remove(slug)
+            except Exception:  # noqa: BLE001 - cleanup of a scratch entity
+                pass
+
+    # On World Anvil the template is the site's, and nothing here has been
+    # checked to change it there.
+    published = next(e for e in entities.listing() if e.wa_id)
+    try:
+        entities.change_template(published.slug, "species" if published.template != "species"
+                                 else "person")
+        check("one already on World Anvil is refused", False, "it was changed")
+    except ValueError as exc:
+        check("one already on World Anvil is refused, and says where it changes",
+              "World Anvil" in str(exc), str(exc))
+    left = [e.slug for e in entities.listing() if e.slug.startswith("selftest-template")]
+    check("and the scratch entities are gone", not left, ", ".join(left))
