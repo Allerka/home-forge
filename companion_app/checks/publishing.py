@@ -1099,6 +1099,22 @@ def a_date_alone_is_taken_as_read() -> None:
             check("and what the file has to send is still sent",
                   key in publish._payload(plan) and recorded == [],
                   str(sorted(publish._payload(plan))))
+
+            # Changed on the site to what the file already says: Daikol's
+            # category and type were set after its reading was taken, to what
+            # its file names. Neither a push nor a pull has anything to do, and
+            # calling it a conflict looped forever.
+            behind = {**cached, key: cached[key] + " What the site used to say."}
+            (cache / f"{entity.wa_id}.json").write_text(
+                json.dumps(behind), encoding="utf-8")
+            caught_up = {**cached, "updateDate": {**moved["updateDate"],
+                                                  "date": "2099-04-04 00:00:00.000000"}}
+            publish._push_module = lambda: _Site(cache, caught_up)
+            recorded.clear()
+            plan = publish.status(entity.slug)
+            check("a field changed on the site to what the file says is not a conflict",
+                  plan["conflict"] is None and plan["settled"] is not None
+                  and recorded == [entity.slug], str(plan["conflict"]))
         finally:
             publish._push_module, publish.record = was
 

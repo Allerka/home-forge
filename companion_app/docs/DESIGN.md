@@ -1183,6 +1183,11 @@ this tool. Uploading stays a thing to do in the editor.
   categories were still waiting to be sent. What moved between two readings of
   those, besides the portrait: `updateDate`, `editor`, `wordcount` and the
   nested `world`, none of which a push writes. The page lists what it settled.
+  That rule still looped on a field changed on the site to what the file
+  already says: Daikol's category and type were set after its reading was
+  taken, and nothing a push or a pull would do touched either. So a field
+  that moved matters only when a push would send over it or a pull would
+  bring it back.
 - **Creating an article sends the rest of it.** The creating request carries
   the text; the category, the icon, linked rows and the composed panel are
   what a push sends. Creating stopped at the text and then recorded the whole
