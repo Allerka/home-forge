@@ -381,8 +381,10 @@ def every_write_reads_itself_back() -> None:
     # request out into a helper does not take its callers out of this check.
     sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\("
                        r"|_world_patch[,)(]")
-    refreshes = re.compile(r"_cache\(|refetch_categories\(|chronology\.remember\("
-                           r"|wa_images\.catalogue_save\(")
+    # `remember_category` records the one category a write made or moved,
+    # where `refetch_categories` re-reads them all.
+    refreshes = re.compile(r"_cache\(|refetch_categories\(|remember_category\("
+                           r"|chronology\.remember\(|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
     excused = {
@@ -819,20 +821,45 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
               == [("eastmarch", ["History"]), ("southmere", ["History"])],
               str(out["pulled"]))
 
-        # Nothing answering is different: the rest would each wait out a
-        # timeout first, so the loop stops instead.
+        # One article going unanswered is World Anvil being slow, and a sweep
+        # of the whole corpus once ended forty articles in because of it. It
+        # goes to the back and is asked again.
+        import requests
+        asked = []
+
+        def slow_once(slug, commit=True):  # noqa: ANN001, ARG001
+            asked.append(slug)
+            if slug == "eastmarch" and asked.count("eastmarch") == 1:
+                raise publish._failure(requests.exceptions.Timeout("slow"),
+                                       "reading the article")
+            return {"pulled": ["History"], "failed": [], "kept": None,
+                    "commit": None}
+
+        publish.pull = slow_once
+        out = publish.pull_all(["eastmarch", "norland", "southmere"])
+        check("one unanswered article does not stop the rest",
+              asked[:3] == ["eastmarch", "norland", "southmere"], str(asked))
+        check("and is asked again once they are done",
+              asked == ["eastmarch", "norland", "southmere", "eastmarch"], str(asked))
+        check("its first failure is gone once the second try lands",
+              out["failed"] == [] and len(out["pulled"]) == 3, str(out)[:120])
+
+        # Nothing answering at all is different: the rest would each wait out
+        # a timeout first, so the loop stops instead.
         stopped = []
 
         def dead(slug, commit=True):  # noqa: ANN001, ARG001
             stopped.append(slug)
-            raise publish._failure(
-                __import__("requests").exceptions.ConnectionError("gone"),
-                "reading the article")
+            raise publish._failure(requests.exceptions.ConnectionError("gone"),
+                                   "reading the article")
 
         publish.pull = dead
-        out = publish.pull_all(["eastmarch", "norland", "southmere"])
-        check("but nothing answering stops it at the first",
-              stopped == ["eastmarch"], str(stopped))
+        everyone = ["eastmarch", "norland", "southmere", "sunhold", "westerra"]
+        out = publish.pull_all(everyone)
+        check("but several in a row unanswered stops it there",
+              stopped == everyone[:publish.UNANSWERED_IN_A_ROW], str(stopped))
+        check("and every one it gave up on is reported",
+              [f["slug"] for f in out["failed"]] == stopped, str(out["failed"]))
         check("and a run where nothing landed is not called verified",
               out["verified"] is False, str(out["verified"]))
 

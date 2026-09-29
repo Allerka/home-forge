@@ -32,6 +32,7 @@ for path in (str(HERE), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 from api import entities  # noqa: E402
+from wa import reading  # noqa: E402
 
 WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
 
@@ -53,12 +54,11 @@ def _wire() -> tuple[dict, dict, str]:
 
 def list_categories() -> list[dict]:
     """The world's categories as World Anvil lists them: id and title, no parent."""
-    import requests
 
     _, post, base = _wire()
     categories, offset = [], 0
     while True:
-        r = requests.post(f"{base}/world/categories", params={"id": WORLD},
+        r = reading.listing(f"{base}/world/categories", params={"id": WORLD},
                           json={"limit": 50, "offset": offset}, headers=post, timeout=25)
         r.raise_for_status()
         if r.json().get("success") is False:
@@ -72,10 +72,9 @@ def list_categories() -> list[dict]:
 
 def parent_of(cat_id: str) -> str | None:
     """The id of the category this one is filed inside, None at the top level."""
-    import requests
 
     headers, _, base = _wire()
-    r = requests.get(f"{base}/category", params={"id": cat_id, "granularity": 2},
+    r = reading.get(f"{base}/category", params={"id": cat_id, "granularity": 2},
                      headers=headers, timeout=25)
     r.raise_for_status()
     parent = r.json().get("parent")
@@ -105,12 +104,11 @@ def refetch_categories() -> int:
     refresh what the picker offers, and re-reading 145 articles to learn about
     a category nothing is filed in yet is a minute spent on nothing.
     """
-    import requests
 
     headers, post, base = _wire()
     categories, offset = [], 0
     while True:
-        r = requests.post(f"{base}/world/categories", params={"id": WORLD},
+        r = reading.listing(f"{base}/world/categories", params={"id": WORLD},
                           json={"limit": 50, "offset": offset}, headers=post, timeout=25)
         r.raise_for_status()
         batch = r.json().get("entities", [])
@@ -129,7 +127,7 @@ def refetch_categories() -> int:
     # deleted on the site and could not offer one newly made there.
     nested = {}
     for row in categories:
-        r = requests.get(f"{base}/category", params={"id": row["id"], "granularity": 2},
+        r = reading.get(f"{base}/category", params={"id": row["id"], "granularity": 2},
                          headers=headers, timeout=25)
         if r.status_code == 404:
             continue
@@ -149,14 +147,13 @@ def refetch_categories() -> int:
 
 def refetch() -> int:
     """Re-read the categories and every article, so the cache is current."""
-    import requests
 
     headers, post, base = _wire()
     refetch_categories()
 
     stubs, offset = [], 0
     while True:
-        r = requests.post(f"{base}/world/articles", params={"id": WORLD},
+        r = reading.listing(f"{base}/world/articles", params={"id": WORLD},
                           json={"limit": 50, "offset": offset}, headers=post, timeout=25)
         r.raise_for_status()
         batch = r.json().get("entities", [])
@@ -177,7 +174,7 @@ def refetch() -> int:
             stale.append(stub)
 
     for stub in stale:
-        r = requests.get(f"{base}/article", params={"id": stub["id"], "granularity": 2},
+        r = reading.get(f"{base}/article", params={"id": stub["id"], "granularity": 2},
                          headers=headers, timeout=30)
         r.raise_for_status()
         (CACHE / f"{stub['id']}.json").write_text(

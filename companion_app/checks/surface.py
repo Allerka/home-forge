@@ -254,6 +254,49 @@ def a_failed_call_is_said_in_words() -> None:
     check("a timeout is told apart from a refusal",
           "did not answer in time" in str(slow) and slow.kind == "offline")
 
+    # A read is asked again when the site is slow or busy, and only a read.
+    from wa import reading
+    calls: list[str] = []
+
+    def answering(*codes):  # noqa: ANN001, ANN202
+        queue = list(codes)
+
+        def get(url, **kwargs):  # noqa: ANN001, ANN202, ARG001
+            calls.append(url)
+            code = queue.pop(0)
+            if code == 0:
+                raise requests.exceptions.Timeout("slow")
+            made = requests.Response()
+            made.status_code = code
+            return made
+        return get
+
+    was_get, was_pauses = requests.get, reading.PAUSES
+    try:
+        reading.PAUSES = (0, 0)
+        requests.get = answering(0, 200)
+        check("a read that timed out is asked again",
+              reading.get("x").status_code == 200 and len(calls) == 2, str(calls))
+        calls.clear()
+        requests.get = answering(503, 502, 200)
+        check("so is one the site answered as busy",
+              reading.get("x").status_code == 200 and len(calls) == 3, str(calls))
+        calls.clear()
+        requests.get = answering(404, 200)
+        check("an answer that means something is not asked again",
+              reading.get("x").status_code == 404 and len(calls) == 1, str(calls))
+        calls.clear()
+        requests.get = answering(0, 0, 0, 200)
+        try:
+            reading.get("x")
+            gave_up = False
+        except requests.exceptions.Timeout:
+            gave_up = True
+        check("and a read that never answers gives up after three tries",
+              gave_up and len(calls) == 3, str(calls))
+    finally:
+        requests.get, reading.PAUSES = was_get, was_pauses
+
     answer = requests.Response()
     answer.status_code = 401
     refused = publish._failure(
@@ -261,17 +304,19 @@ def a_failed_call_is_said_in_words() -> None:
     check("a refused credential names the likely cause",
           "credentials" in str(refused) and refused.kind == "refused", str(refused))
 
-    # The loop over the corpus stops at the first sign of it rather than
-    # waiting out a timeout for every article in the world.
+    # The loop over the corpus stops once several in a row go unanswered,
+    # rather than waiting out a timeout for every article in the world.
     from wa import push as wa_push
-    was = wa_push.BASE
+    was, was_pauses = wa_push.BASE, reading.PAUSES
     try:
         wa_push.BASE = "https://not-a-real-host.invalid/api"
+        reading.PAUSES = (0, 0)
         plan = publish.plan_all(only_changed=False)
     finally:
-        wa_push.BASE = was
+        wa_push.BASE, reading.PAUSES = was, was_pauses
+    stops_at = publish.UNANSWERED_IN_A_ROW
     check("a bulk check stops when nothing is answering",
-          plan["considered"] == 1 and len(plan["unreadable"]) == 1,
+          plan["considered"] == stops_at and len(plan["unreadable"]) == stops_at,
           f"{plan['considered']} considered")
     check("and says why, in the same words",
           "could not be reached" in plan["unreadable"][0]["reason"])

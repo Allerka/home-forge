@@ -27,6 +27,7 @@ import time
 import requests
 
 from wa.env import credentials
+from wa import reading
 from wa import templates as wa_templates
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
@@ -57,7 +58,7 @@ WRITE_HEADERS = {**HEADERS, "Content-type": "application/json"}
 
 
 def fetch(article_id: str) -> dict:
-    r = requests.get(
+    r = reading.get(
         f"{BASE}/article", params={"id": article_id, "granularity": 2},
         headers=HEADERS, timeout=30,
     )
@@ -199,7 +200,7 @@ if __name__ == "__main__":
 
 
 def fetch_history(entry_id: str) -> dict:
-    r = requests.get(f"{BASE}/history", params={"id": entry_id, "granularity": 1},
+    r = reading.get(f"{BASE}/history", params={"id": entry_id, "granularity": 1},
                      headers=HEADERS, timeout=30)
     r.raise_for_status()
     body = r.json()
