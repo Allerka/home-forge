@@ -113,9 +113,9 @@ export default function Frontmatter({
     }
   }
 
-  // The template names, offered in `type` while the article is not on World
-  // Anvil: a `type` naming a template makes it that template on Save. A
-  // separate picker for this sat in small grey text below, and was missed.
+  // The template names, which `type` is chosen from while the article is not
+  // on World Anvil: choosing one makes it that template on Save. A separate
+  // picker for this sat in small grey text below, and was missed.
   const [templates, setTemplates] = useState<string[]>([]);
   const [retemplated, setRetemplated] = useState<string | null>(null);
   useEffect(() => {
@@ -275,21 +275,28 @@ export default function Frontmatter({
             <span className="text-slate-400">
               {detail.entity.wa_id
                 ? "· a label; the template is set on World Anvil"
-                : "· a template's name makes it that template on Save"}
+                : "· the template; changing it changes the fields, on Save"}
             </span>
           </span>
-          <input
-            value={current.type ?? ""}
-            list={detail.entity.wa_id ? undefined : "frontmatter-templates"}
-            onChange={(e) => edit("type", e.target.value)}
-            className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
-          />
-          {!detail.entity.wa_id && (
-            <datalist id="frontmatter-templates">
-              {templates.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
+          {detail.entity.wa_id ? (
+            <input
+              value={current.type ?? ""}
+              onChange={(e) => edit("type", e.target.value)}
+              className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+            />
+          ) : (
+            // Every template, with the one it has chosen. A list that
+            // filtered as it was typed in hid the rest until something was.
+            <select
+              value={(draft?.type ?? detail.entity.template).toLowerCase()}
+              onChange={(e) => edit("type", e.target.value)}
+              className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
+            >
+              {(templates.length ? templates : [detail.entity.template.toLowerCase()])
+                .map((t) => (
+                  <option key={t} value={t.toLowerCase()}>{t}</option>
+                ))}
+            </select>
           )}
         </label>
 

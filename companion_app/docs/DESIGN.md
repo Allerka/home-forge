@@ -1097,8 +1097,10 @@ this tool. Uploading stays a thing to do in the editor.
   a label and moved nothing, and `wa_template` was not editable, so deleting
   her was the only way out. While the entity has no `wa_id`, a `type` naming a
   template now makes it that template on Save: `wa_template` is rewritten and
-  the entity moves to the folder where that template's articles are kept. The
-  field offers the template names as it is typed in. A first version put a
+  the entity moves to the folder where that template's articles are kept.
+  Before publishing the field is a drop-down of every template, with the
+  entity's own selected; a list that filtered as it was typed in hid the rest
+  until something was typed. A first version put a
   separate picker beside `wa_template`, in the small grey text under the
   panel, and it went unnoticed while Marlene was retyped several times to no
   effect; `type` is where a person reaches, so `type` is the control. The
