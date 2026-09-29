@@ -1092,6 +1092,26 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **A template can be changed until the article is on World Anvil.** Marlene
+  was made a Settlement and meant to be a Person; `type` in the frontmatter is
+  a label and moved nothing, and `wa_template` was not editable, so deleting
+  her was the only way out. The frontmatter panel now offers the change while
+  the entity has no `wa_id`: `wa_template` is rewritten, `type` follows when it
+  named the old template, and the entity moves to the folder where that
+  template's articles are kept. A change that would strand writing — a section
+  whose heading is a field of the old template and not the new one — is
+  refused with the headings named. Once the article is on World Anvil the
+  template is read-only here and the panel says it is changed in the article's
+  settings there: nothing has been checked to change one over the API.
+- **Writes to the corpus retry while OneDrive has the file.** The repository is
+  in OneDrive, which refuses a write it is mid-way through syncing with errno
+  22. On 28 September three suite runs in a row met one each, in a canon file
+  and in two publishing copies, and the restore that should have undone the
+  probe returned early because the canon file was already right — leaving
+  Tourism missing from Rivermouth's copy and a probe line in Norland's until
+  they were restored from git. Canon, chronology and publishing-copy writes
+  now go through helpers that try again a few times, and the suite's restore
+  regenerates the copy whether or not the canon needed rewriting.
 - **A conflict is a change where a push writes, not a moved date.** Opening
   an article in World Anvil's editor saves it, which moves its date and nothing
   else, and adding a portrait moves it too. Only a push or a pull recorded a

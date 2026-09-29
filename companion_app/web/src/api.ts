@@ -341,6 +341,19 @@ export function saveSidebar(slug: string, rows: { label: string; value: string }
   });
 }
 
+/** Make an entity another template. Local only, and only before it is on
+ *  World Anvil; it moves to the folder that template's articles sit in. */
+export function changeTemplate(slug: string, template: string) {
+  return json<Detail & { moved: { from: string; to: string } | null }>(
+    `/api/entities/${slug}/template`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ template }),
+    },
+  );
+}
+
 export function listFolders() {
   return json<{
     folders: {

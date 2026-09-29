@@ -286,7 +286,8 @@ def _key_of(rows: list[dict], index: int) -> str:
 
 
 def _write(preamble: str, rows: list[dict]) -> None:
-    SOURCE.write_text(render(preamble, rows), encoding="utf-8", newline="\n")
+    from api import entities
+    entities.save_text(SOURCE, render(preamble, rows))
 
 
 def _move_sidecars(was: str, now: str) -> None:

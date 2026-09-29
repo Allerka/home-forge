@@ -357,8 +357,23 @@ def read(path):
 
 
 def write(path, text):
-    with open(str(path), "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
+    """Write a publishing copy, trying again while the sync client has it.
+
+    The repository sits in OneDrive, which now and then refuses a write it is
+    in the middle of syncing, with errno 22 or a permission error. Every save
+    in the editor regenerates a copy through here, so one refusal left the
+    canon saved and its copy stale.
+    """
+    import time
+    for attempt in range(6):
+        try:
+            with open(str(path), "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+            return
+        except OSError:
+            if attempt == 5:
+                raise
+            time.sleep(0.2 * (attempt + 1))
 
 
 # --------------------------------------------------------------------------

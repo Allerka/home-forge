@@ -1391,7 +1391,7 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
     # confirm it landed. A failure here names the id so it can be put in by
     # hand; it is not something to discover later.
     updated = _with_wa_id(text, article_id)
-    path.write_text(updated, encoding="utf-8", newline="\n")
+    entities.save_text(path, updated)
     if entities._frontmatter(path.read_text(encoding="utf-8")).get("wa_id") != article_id:
         raise PublishError(
             f"{slug} was created on World Anvil as {article_id}, but its id "

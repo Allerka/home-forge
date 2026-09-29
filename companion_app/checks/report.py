@@ -37,10 +37,14 @@ def put_back(path: pathlib.Path, before: bytes, rebuild: bool = False) -> None:
     import time
     for attempt in range(4):
         try:
+            if path.read_bytes() != before:
+                path.write_bytes(before)
             if path.read_bytes() == before:
-                return
-            path.write_bytes(before)
-            if path.read_bytes() == before:
+                # Regenerated even when the file was already right. The write
+                # that put it right may have been a save whose regeneration
+                # failed after it, and returning early left the publishing
+                # copy holding the probe: Tourism went missing from Rivermouth's
+                # that way, and a stray line appeared in Norland's.
                 if rebuild:
                     entities.rebuild(path.parent)
                 return
