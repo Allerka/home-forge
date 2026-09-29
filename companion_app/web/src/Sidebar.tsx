@@ -6,6 +6,164 @@ import { joinMany, parseMany } from "./many";
 
 type Row = { label: string; value: string };
 
+const BOX =
+  "rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-500";
+
+/*
+ * The two pickers are declared here, outside the sidebar, and never inside it.
+ * A component declared inside another is a new component on every render of
+ * it, so React throws the old one away and builds another — and a `<select>`
+ * that is thrown away closes its list. The page is re-rendered every half
+ * minute by the backend health check, and the label list shut itself while
+ * somebody was scrolling it.
+ */
+
+/** A select over a known list, with the current value kept and a way out. */
+function Picker({
+  value,
+  options,
+  closed,
+  placeholder,
+  typing,
+  onTyping,
+  onPick,
+  className,
+}: {
+  value: string;
+  options: string[];
+  closed: boolean;
+  placeholder: string;
+  /** Whether a value off the list is being typed in instead. */
+  typing: boolean;
+  onTyping: (on: boolean) => void;
+  onPick: (next: string) => void;
+  className: string;
+}) {
+  const unknown = Boolean(value) && !options.includes(value);
+  if (typing) {
+    return (
+      <input
+        autoFocus
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onPick(e.target.value)}
+        onBlur={() => onTyping(false)}
+        className={`${className} ${BOX}`}
+      />
+    );
+  }
+  return (
+    <select
+      value={value}
+      onChange={(e) =>
+        e.target.value === "TYPE_IT_IN" ? onTyping(true) : onPick(e.target.value)
+      }
+      className={`${className} ${BOX}`}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((o) => (
+        <option key={o} value={o}>
+          {o}
+        </option>
+      ))}
+      {unknown && (
+        <option value={value}>
+          {value}
+          {closed ? " — not one World Anvil offers" : ""}
+        </option>
+      )}
+      <option value="TYPE_IT_IN">Type something else…</option>
+    </select>
+  );
+}
+
+/** Several articles for one field: each a chip that can be taken off, and
+ *  a list of the rest to add from. A single select could only ever hold
+ *  one, and picking a second replaced the first. */
+function MultiPicker({
+  label,
+  value,
+  options,
+  closed,
+  typing,
+  onTyping,
+  onPick,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  closed: boolean;
+  typing: boolean;
+  onTyping: (on: boolean) => void;
+  onPick: (next: string) => void;
+}) {
+  const chosen = parseMany(value, options);
+  const rest = options.filter((o) => !chosen.includes(o));
+  const add = (title: string) => {
+    const next = title.trim();
+    if (next && !chosen.includes(next)) onPick(joinMany([...chosen, next]));
+  };
+  return (
+    <div className={`flex flex-1 flex-wrap items-center gap-1 ${BOX}`}>
+      {chosen.map((title) => (
+        <span
+          key={title}
+          className={`flex items-center gap-1 rounded bg-slate-200 px-1.5 py-px ${
+            closed && !options.includes(title) ? "text-amber-800" : "text-slate-800"
+          }`}
+        >
+          {title}
+          <button
+            aria-label={`Remove ${title} from ${label}`}
+            onClick={() => onPick(joinMany(chosen.filter((t) => t !== title)))}
+            className="text-slate-500 hover:text-red-700"
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      {typing ? (
+        <input
+          autoFocus
+          aria-label={`Type an article for ${label}`}
+          placeholder="A title, then Enter"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              add(e.currentTarget.value);
+              onTyping(false);
+            } else if (e.key === "Escape") {
+              onTyping(false);
+            }
+          }}
+          onBlur={(e) => {
+            add(e.currentTarget.value);
+            onTyping(false);
+          }}
+          className="min-w-[10rem] flex-1 outline-none"
+        />
+      ) : (
+        <select
+          aria-label={`Add to ${label}`}
+          value=""
+          onChange={(e) => {
+            if (e.target.value === "TYPE_IT_IN") onTyping(true);
+            else add(e.target.value);
+          }}
+          className="min-w-[8rem] flex-1 bg-transparent text-slate-500 outline-none"
+        >
+          <option value="">{chosen.length ? "Add another…" : "Choose one or more…"}</option>
+          {rest.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+          <option value="TYPE_IT_IN">Type something else…</option>
+        </select>
+      )}
+    </div>
+  );
+}
+
 /**
  * The Vital Statistics block, which feeds World Anvil's sidebar. These are short
  * values rather than prose, so they are edited as a table instead of a textarea.
@@ -70,150 +228,6 @@ export default function Sidebar({
       else next.delete(slot);
       return next;
     });
-  }
-
-  const BOX =
-    "rounded border border-slate-300 bg-white px-2 py-1 text-xs outline-none focus:border-slate-500";
-
-  /** A select over a known list, with the current value kept and a way out. */
-  function Picker({
-    slot,
-    value,
-    options,
-    closed,
-    placeholder,
-    onPick,
-    className,
-  }: {
-    slot: string;
-    value: string;
-    options: string[];
-    closed: boolean;
-    placeholder: string;
-    onPick: (next: string) => void;
-    className: string;
-  }) {
-    const unknown = Boolean(value) && !options.includes(value);
-    if (typing.has(slot)) {
-      return (
-        <input
-          autoFocus
-          value={value}
-          placeholder={placeholder}
-          onChange={(e) => onPick(e.target.value)}
-          onBlur={() => freeText(slot, false)}
-          className={`${className} ${BOX}`}
-        />
-      );
-    }
-    return (
-      <select
-        value={value}
-        onChange={(e) =>
-          e.target.value === "TYPE_IT_IN" ? freeText(slot, true) : onPick(e.target.value)
-        }
-        className={`${className} ${BOX}`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
-        {unknown && (
-          <option value={value}>
-            {value}
-            {closed ? " — not one World Anvil offers" : ""}
-          </option>
-        )}
-        <option value="TYPE_IT_IN">Type something else…</option>
-      </select>
-    );
-  }
-
-  /** Several articles for one field: each a chip that can be taken off, and
-   *  a list of the rest to add from. A single select could only ever hold
-   *  one, and picking a second replaced the first. */
-  function MultiPicker({
-    slot,
-    label,
-    value,
-    options,
-    closed,
-    onPick,
-  }: {
-    slot: string;
-    label: string;
-    value: string;
-    options: string[];
-    closed: boolean;
-    onPick: (next: string) => void;
-  }) {
-    const chosen = parseMany(value, options);
-    const rest = options.filter((o) => !chosen.includes(o));
-    const add = (title: string) => {
-      const next = title.trim();
-      if (next && !chosen.includes(next)) onPick(joinMany([...chosen, next]));
-    };
-    return (
-      <div className={`flex flex-1 flex-wrap items-center gap-1 ${BOX}`}>
-        {chosen.map((title) => (
-          <span
-            key={title}
-            className={`flex items-center gap-1 rounded bg-slate-200 px-1.5 py-px ${
-              closed && !options.includes(title) ? "text-amber-800" : "text-slate-800"
-            }`}
-          >
-            {title}
-            <button
-              aria-label={`Remove ${title} from ${label}`}
-              onClick={() => onPick(joinMany(chosen.filter((t) => t !== title)))}
-              className="text-slate-500 hover:text-red-700"
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        {typing.has(slot) ? (
-          <input
-            autoFocus
-            aria-label={`Type an article for ${label}`}
-            placeholder="A title, then Enter"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                add(e.currentTarget.value);
-                freeText(slot, false);
-              } else if (e.key === "Escape") {
-                freeText(slot, false);
-              }
-            }}
-            onBlur={(e) => {
-              add(e.currentTarget.value);
-              freeText(slot, false);
-            }}
-            className="min-w-[10rem] flex-1 outline-none"
-          />
-        ) : (
-          <select
-            aria-label={`Add to ${label}`}
-            value=""
-            onChange={(e) => {
-              if (e.target.value === "TYPE_IT_IN") freeText(slot, true);
-              else add(e.target.value);
-            }}
-            className="min-w-[8rem] flex-1 bg-transparent text-slate-500 outline-none"
-          >
-            <option value="">{chosen.length ? "Add another…" : "Choose one or more…"}</option>
-            {rest.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-            <option value="TYPE_IT_IN">Type something else…</option>
-          </select>
-        )}
-      </div>
-    );
   }
 
   function edit(index: number, patch: Partial<Row>) {
@@ -289,7 +303,6 @@ export default function Sidebar({
                 Anvil field either, but they are composed into the sidebar
                 panel, so they are on the list and are not flagged. */}
             <Picker
-              slot={`label-${i}`}
               value={row.label}
               options={labels
                 .filter(
@@ -304,6 +317,8 @@ export default function Sidebar({
                 .map((l) => l.label)}
               closed={false}
               placeholder="Label"
+              typing={typing.has(`label-${i}`)}
+              onTyping={(on) => freeText(`label-${i}`, on)}
               onPick={(next) => edit(i, { label: next })}
               className={`w-56 shrink-0 ${
                 row.label.trim() && !spec(row.label) ? "text-amber-700" : ""
@@ -328,11 +343,12 @@ export default function Sidebar({
               if (found?.multi && options.length) {
                 return (
                   <MultiPicker
-                    slot={`value-${i}`}
                     label={row.label}
                     value={row.value}
                     options={options}
                     closed={Boolean(found.closed)}
+                    typing={typing.has(`value-${i}`)}
+                    onTyping={(on) => freeText(`value-${i}`, on)}
                     onPick={(next) => edit(i, { value: next })}
                   />
                 );
@@ -355,11 +371,12 @@ export default function Sidebar({
               }
               return (
                 <Picker
-                  slot={`value-${i}`}
                   value={row.value}
                   options={options}
                   closed={Boolean(found?.closed)}
                   placeholder="Value"
+                  typing={typing.has(`value-${i}`)}
+                  onTyping={(on) => freeText(`value-${i}`, on)}
                   onPick={(next) => edit(i, { value: next })}
                   className="flex-1"
                 />

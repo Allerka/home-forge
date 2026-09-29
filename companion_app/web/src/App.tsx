@@ -553,7 +553,9 @@ export default function App() {
       (w) => w.what === "publish" && !now.some((n) => n.what === "publish"));
     if (gone && !onPublishPage.current) setEnded(gone.kind);
     wasWorking.current = now;
-    setWorking(now);
+    // The same answer is not a change. A new array every half minute re-drew
+    // the whole page, and a drop-down being scrolled closed under the cursor.
+    setWorking((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now));
   }, []);
 
   // Asked when a screen opens and every half minute after, or every couple of
