@@ -255,7 +255,19 @@ def _choice_free_types() -> dict[str, dict]:
 # child's Location Under, and a PATCH is rejected with "Tried to update
 # association from owned side". Confirmed for children; others are found the
 # same way, by the API saying so.
-INVERSE_KEYS = frozenset({"children"})
+# Fields that are the far side of a relationship another article owns, and
+# where that relationship is set. World Anvil refuses a write to one with
+# "Tried to update association from owned side". Included Organizations was
+# found the way Included Locations was: pushing Earth's was refused, and every
+# location in the world that has one is named by that organization's
+# Geographic Location / Base Settlement / HQ — Eastland by Norland, Eastmarch and
+# Southmere, Thornbury by the Order of Dawn.
+INVERSE = {
+    "children": "each location's Location Under",
+    "includedOrganizations": "each organization's Geographic Location / "
+                             "Base Settlement / HQ",
+}
+INVERSE_KEYS = frozenset(INVERSE)
 
 # How a row separates several articles. A value is tried whole first, so
 # "Druids/Druidism" resolves as the one article it names rather than splitting
@@ -273,8 +285,8 @@ def resolve_many(field: wa_templates.Field, value: str,
     if field.key in INVERSE_KEYS:
         raise Unresolved(
             f"{field.label} is the other side of another field's relationship "
-            "and World Anvil refuses to write it directly. It follows from the "
-            "articles that point here")
+            "and World Anvil refuses to write it directly. It follows from "
+            f"{INVERSE[field.key]}, so set it there")
 
     single = wa_templates.Field(field.label, field.key, field.section,
                                 field.input.replace(wa_templates.MULTI_MARK, "").strip())
@@ -634,7 +646,12 @@ def field_choices(template: str) -> list[dict]:
         row = {"label": field.label, "key": field.key, "kind": field.kind,
                "multi": field.is_multi, "options": [], "closed": False,
                "composed": False, "offered": True,
-               "order": 3000 + len(out)}
+               "order": 3000 + len(out),
+               # Filled in from the other article's side and refused here, so
+               # it is recognised on a row that has it and not suggested.
+               "inverse": INVERSE.get(field.key, "")}
+        if row["inverse"]:
+            row["offered"] = False
 
         if field.kind == "choice":
             entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}

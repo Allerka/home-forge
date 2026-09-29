@@ -20,7 +20,7 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from .report import check, put_back  # noqa: E402
 
 
 def the_http_surface_answers() -> None:
@@ -49,7 +49,7 @@ def the_http_surface_answers() -> None:
         check("and says so when a module has changed under it",
               main.health()["stale"] is True)
     finally:
-        probe.write_bytes(before)
+        put_back(probe, before)
     clock.sleep(2.1)
     check("and stops saying it once the file is back",
           main.health()["stale"] is False)
@@ -86,7 +86,7 @@ def the_http_surface_answers() -> None:
         check("a file git has not seen is reported against its entity",
               "elias-i" in entities.uncommitted())
     finally:
-        probe.write_bytes(before)
+        put_back(probe, before)
     check("and it stops being reported once the file is back",
           "elias-i" not in entities.uncommitted())
 

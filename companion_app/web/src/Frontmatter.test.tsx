@@ -442,8 +442,9 @@ describe("the category, and where World Anvil thinks it is", () => {
       vi.stubGlobal("confirm", asked);
       const { sent, onSaved, onLive } = await mounted(privately);
       await userEvent.click(screen.getByRole("switch", { name: "public on World Anvil" }));
-      await waitFor(() => expect(screen.getByText(/Now public on World Anvil \(abc1234\)/))
-        .toBeDefined());
+      await waitFor(() =>
+        expect(screen.getByText(/Now public and out of Draft on World Anvil \(abc1234\)/))
+          .toBeDefined());
       expect(String(asked.mock.calls[0][0])).toMatch(/Make Norland public/);
       const put = sent.find((s) => s.url.endsWith("/state"));
       expect(put?.method).toBe("PUT");
@@ -470,6 +471,21 @@ describe("the category, and where World Anvil thinks it is", () => {
       await waitFor(() =>
         expect(screen.getByText(/World Anvil kept it private; the change to public did not take/))
           .toBeDefined());
+    });
+
+    test("public but still a Draft says readers cannot see it, and offers to fix it", async () => {
+      vi.stubGlobal("confirm", () => true);
+      const drafted = { ...agreeing, state: "public", draft: true } as LiveView;
+      const { sent } = await mounted(drafted);
+      expect(screen.getByText(/Still a Draft, so readers cannot see it/)).toBeDefined();
+      await userEvent.click(screen.getByRole("button", { name: "take it out of Draft" }));
+      await waitFor(() => expect(sent.some((s) => s.url.endsWith("/state"))).toBe(true));
+      expect(sent.find((s) => s.url.endsWith("/state"))?.body).toEqual({ state: "public" });
+    });
+
+    test("public and out of Draft says nothing more", async () => {
+      await mounted({ ...agreeing, state: "public", draft: false } as LiveView);
+      expect(screen.queryByText(/Still a Draft/)).toBeNull();
     });
 
     test("an article not on World Anvil has no switch", async () => {

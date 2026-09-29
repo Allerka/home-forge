@@ -18,6 +18,11 @@ const labels = [
     closed: false, composed: false, offered: true, order: 3000,
   },
   {
+    label: "Included Locations", key: "children", kind: "link", multi: true,
+    options: ["Eastland"], closed: false, composed: false, offered: false, order: 3002,
+    inverse: "each location's Location Under",
+  },
+  {
     label: "Owning Organization", key: "owner", kind: "link", multi: false,
     options: ["Order of Dawn", "Star League"], closed: false, composed: false,
     offered: true, order: 3001,
@@ -138,6 +143,16 @@ describe("a field that takes several articles", () => {
       rows={[{ label: "Owning Organization", value: "Star League" }]} onSaved={() => {}} />);
     await waitFor(() =>
       expect(screen.getByRole("option", { name: "Order of Dawn" })).toBeDefined());
+    expect(screen.queryByRole("combobox", { name: /^Add to/ })).toBeNull();
+  });
+
+  test("a field World Anvil fills from the other side says where to set it", async () => {
+    serving();
+    render(<Sidebar slug="earth" template="location"
+      rows={[{ label: "Included Locations", value: "Eastland" }]} onSaved={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByText(/World Anvil fills this from each location's Location Under/))
+        .toBeDefined());
     expect(screen.queryByRole("combobox", { name: /^Add to/ })).toBeNull();
   });
 });

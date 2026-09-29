@@ -320,7 +320,7 @@ def saving_is_lossless() -> None:
         check("a row just saved reaches the sidebar without a restart",
               now - was_offered == {"Religious makeup"}, str(sorted(now)))
     finally:
-        path.write_bytes(before)
+        put_back(path, before)
         entities.rebuild(path.parent)
         wa_sidebar.forget_corpus()
     check("and taking it away puts the offer back",
@@ -339,7 +339,7 @@ def saving_is_lossless() -> None:
         check("a saved file is hashed again rather than remembered",
               wa_manifest.describe(path)["hash"] != quiet)
     finally:
-        path.write_bytes(before)
+        put_back(path, before)
         entities.rebuild(path.parent)
         wa_sidebar.forget_corpus()
     check("and undoing the save brings the hash back",
@@ -354,7 +354,7 @@ def saving_is_lossless() -> None:
     except ValueError:
         check("a field the template does not have is refused", True)
     finally:
-        entities.find(slug).write_bytes(before)
+        put_back(entities.find(slug), before)
 
 
 def entity_lifecycle_holds() -> None:

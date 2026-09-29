@@ -130,12 +130,19 @@ export default function Frontmatter({
   const [switching, setSwitching] = useState(false);
   const [stateSaid, setStateSaid] = useState<{ text: string; bad: boolean } | null>(null);
 
-  async function toggleState() {
-    const next = shownState === "public" ? "private" : "public";
+  // Public is not visible while it is still a Draft, and every article made
+  // here starts as one. Nineteen switched to public were all still Drafts.
+  const shownDraft = Boolean(live?.draft);
+
+  async function toggleState(target?: "public" | "private") {
+    const next = target ?? (shownState === "public" ? "private" : "public");
     if (!window.confirm(
-      `Make ${detail.entity.title} ${next} on World Anvil?` +
+      (next === "public" && shownState === "public"
+        ? `Take ${detail.entity.title} out of Draft on World Anvil?`
+        : `Make ${detail.entity.title} ${next} on World Anvil?`) +
       (next === "public"
-        ? " While the world itself is private, readers still cannot see it."
+        ? " Draft is turned off with it, since a Draft is kept from readers." +
+          " While the world itself is private, readers still cannot see it."
         : " It leaves the live world for anyone but you."),
     )) {
       return;
@@ -150,10 +157,12 @@ export default function Frontmatter({
       // World Anvil answers a write it ignored with the same success as one it
       // kept, so this says what it holds now, read back.
       setStateSaid(done.verified
-        ? { text: `Now ${done.state} on World Anvil` +
+        ? { text: `Now ${done.state}${done.state === "public" ? " and out of Draft" : ""}` +
+            " on World Anvil" +
             (done.commit?.committed ? ` (${done.commit.sha}).` : "."), bad: false }
-        : { text: `World Anvil kept it ${done.state || "unchanged"}; ` +
-            `the change to ${next} did not take.`, bad: true });
+        : { text: `World Anvil kept it ${done.state || "unchanged"}` +
+            (done.draft ? " and a Draft" : "") +
+            `; the change to ${next} did not take.`, bad: true });
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -363,6 +372,14 @@ export default function Frontmatter({
             </div>
           ) : (
             <p className="py-1 text-slate-400">not yet; it is created private</p>
+          )}
+          {detail.entity.wa_id && shownState === "public" && shownDraft && !switching && (
+            <p className="text-amber-800">
+              Still a Draft, so readers cannot see it.{" "}
+              <button onClick={() => void toggleState("public")} className="underline">
+                take it out of Draft
+              </button>
+            </p>
           )}
           {stateSaid && (
             <p className={stateSaid.bad ? "text-red-700" : "text-emerald-800"}>{stateSaid.text}</p>

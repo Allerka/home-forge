@@ -283,6 +283,9 @@ export type LiveView = {
   wa_id?: string;
   url?: string;
   state?: string;
+  /** Kept from readers whatever `state` says. Every article created here
+   *  starts as one. */
+  draft?: boolean;
   icon: IconStatus;
   category: CategoryStatus;
   images: ArticleImage[];
@@ -943,6 +946,10 @@ export type CategoryStatus = {
 export type StateChange = Detail & {
   state: string;
   was: string;
+  /** Draft after the change, and before it. Making an article public turns
+   *  Draft off, which is what lets a reader see it. */
+  draft: boolean;
+  wasDraft: boolean;
   changed: boolean;
   verified: boolean;
   commit: Commit | null;
@@ -1347,6 +1354,9 @@ export type SidebarLabel = {
   composed: boolean;
   /** Whether to suggest it. A label is listed for recognition either way. */
   offered: boolean;
+  /** Set when World Anvil fills this field from the other article's side and
+   *  refuses it here: says where it is set instead. */
+  inverse?: string;
   /** Where the value sits on the published article, reading down. */
   order: number;
 };

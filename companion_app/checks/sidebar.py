@@ -21,7 +21,7 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from .report import check, put_back  # noqa: E402
 
 
 def sidebar_kinds_hold() -> None:
@@ -295,7 +295,7 @@ def open_blocks_are_editable() -> None:
         check("and it reaches the publishing copy",
               b"Selftest probe." in copy.read_bytes())
     finally:
-        path.write_bytes(before)
+        put_back(path, before)
         entities.rebuild(path.parent)
     check("and the files are left as they were",
           path.read_bytes() == before and copy.read_bytes() == derived)
@@ -358,7 +358,7 @@ def a_new_property_wires_itself() -> None:
                                 "metadata": plan}) == 1)
     finally:
         wa_properties.PROPERTIES = was
-        path.write_bytes(before)
+        put_back(path, before)
     check("the corpus is as it was found", path.read_bytes() == before)
 
 
@@ -391,7 +391,7 @@ def a_refused_property_speaks_up() -> None:
                                 "sidebarLinks": [], "sidebarPanel": None,
                                 "metadata": plan}) == 0)
     finally:
-        path.write_bytes(before)
+        put_back(path, before)
     check("the file is as it was found", path.read_bytes() == before)
 
 
@@ -414,7 +414,7 @@ def several_articles_in_one_row() -> None:
         raise wa_sidebar.Unresolved(f"no article titled {value.strip()!r}")
 
     field = next(f for f in wa_templates.fields("location", "sidebar")
-                 if f.key == "includedOrganizations")
+                 if f.key == "contenders")
     was = wa_sidebar.resolve
     try:
         wa_sidebar.resolve = looked_up
@@ -432,3 +432,18 @@ def several_articles_in_one_row() -> None:
                   str(exc))
     finally:
         wa_sidebar.resolve = was
+
+    # Included Organizations is filled from each organization's HQ field, and
+    # pushing Earth's was refused, which stopped the whole push.
+    included = next(f for f in wa_templates.fields("location", "sidebar")
+                    if f.key == "includedOrganizations")
+    try:
+        wa_sidebar.resolve_many(included, "Star League", "location")
+        check("Included Organizations is not sent from the location", False, "it resolved")
+    except wa_sidebar.Unresolved as exc:
+        check("Included Organizations is not sent from the location, and says where it is set",
+              "Geographic Location" in str(exc), str(exc))
+    offered = {row["label"]: row for row in wa_sidebar.field_choices("location")}
+    row = offered.get("Included Organizations") or {}
+    check("and the editor is told, and does not suggest it",
+          bool(row.get("inverse")) and row.get("offered") is False, str(row)[:120])

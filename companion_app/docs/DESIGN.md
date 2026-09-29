@@ -470,6 +470,16 @@ landed. Whether a PATCH of `state` is kept had not been tried when this was
 built; the first press answers that. The world's own state gates every
 article, so while the world is private a public article is still unseen.
 
+**Making an article public turns Draft off.** Every article created here
+starts as a private Draft (`isDraft: true` in the creating payload), and the
+switch at first changed `state` alone. On 29 September nineteen articles
+switched to public were all still Drafts and none showed on the site; World
+Anvil's own guides describe Draft as hiding an article. So going public sends
+`isDraft: false` with it and is only called done when both read back; going
+private leaves Draft alone. The panel says when an article is public and still
+a Draft, with a way to take it out. The first press of the switch kept `state`,
+which answered whether a PATCH of it holds.
+
 `isDraft` and `isWip` are two further flags, independent of `state` and of each
 other; all four combinations exist in this world. World Anvil's own guides
 describe WIP as having no functional effect at all, a marker that drives a list
@@ -530,6 +540,12 @@ objects a single one takes, and a write replaces the list rather than adding to
 it. A field that is the far side of another field's relationship cannot be
 written at all: `children` follows from each child's `parent` and a PATCH is
 refused with "Tried to update association from owned side".
+`includedOrganizations` on a Location is another: pushing Earth's was refused
+the same way on 29 September, and every location in the world that has one is
+named by that organization's `geographicLocation` (Geographic Location / Base
+Settlement / HQ) — Eastland by Norland, Eastmarch and Southmere, Thornbury by the Order
+of Light. `wa/sidebar.py` holds these in `INVERSE` with where each is set; a
+row naming one is not sent, and the editor shows it with that note.
 
 **The Character naming fields sit in the header**, not the body — `honorific`,
 `firstname`, `middlename`, `lastname`, `maidenname`, `suffix`, `nickname` — with
@@ -1215,7 +1231,9 @@ this tool. Uploading stays a thing to do in the editor.
   Tourism missing from Rivermouth's copy and a probe line in Norland's until
   they were restored from git. Canon, chronology and publishing-copy writes
   now go through helpers that try again a few times, and the suite's restore
-  regenerates the copy whether or not the canon needed rewriting.
+  regenerates the copy whether or not the canon needed rewriting. Every
+  check's own restore goes through `put_back` too: a plain `write_bytes` in
+  one of them left a probe row in Elias I when OneDrive refused it.
 - **A conflict is a change where a push writes, not a moved date.** Opening
   an article in World Anvil's editor saves it, which moves its date and nothing
   else, and adding a portrait moves it too. Only a push or a pull recorded a
