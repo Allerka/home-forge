@@ -1095,14 +1095,19 @@ this tool. Uploading stays a thing to do in the editor.
 - **A template can be changed until the article is on World Anvil.** Marlene
   was made a Settlement and meant to be a Person; `type` in the frontmatter is
   a label and moved nothing, and `wa_template` was not editable, so deleting
-  her was the only way out. The frontmatter panel now offers the change while
-  the entity has no `wa_id`: `wa_template` is rewritten, `type` follows when it
-  named the old template, and the entity moves to the folder where that
-  template's articles are kept. A change that would strand writing — a section
+  her was the only way out. While the entity has no `wa_id`, a `type` naming a
+  template now makes it that template on Save: `wa_template` is rewritten and
+  the entity moves to the folder where that template's articles are kept. The
+  field offers the template names as it is typed in. A first version put a
+  separate picker beside `wa_template`, in the small grey text under the
+  panel, and it went unnoticed while Marlene was retyped several times to no
+  effect; `type` is where a person reaches, so `type` is the control. The
+  template changes before the rest of the save, so a refused change leaves the
+  file as it was. A change that would strand writing — a section
   whose heading is a field of the old template and not the new one — is
-  refused with the headings named. Once the article is on World Anvil the
-  template is read-only here and the panel says it is changed in the article's
-  settings there: nothing has been checked to change one over the API.
+  refused with the headings named. Once the article is on World Anvil `type`
+  is a label again and the panel says the template is set there: nothing has
+  been checked to change one over the API.
 - **Writes to the corpus retry while OneDrive has the file.** The repository is
   in OneDrive, which refuses a write it is mid-way through syncing with errno
   22. On 28 September three suite runs in a row met one each, in a canon file

@@ -588,15 +588,25 @@ def a_template_can_be_changed_before_publishing() -> None:
     try:
         entities.create_entity("Selftest Template Probe", "settlement", "meridia/cities")
         made.append("selftest-template-probe")
-        done = entities.change_template("selftest-template-probe", "person")
+        # Through `type`, the way the panel saves it: a type naming a
+        # template makes it that template.
+        done = entities.set_frontmatter("selftest-template-probe", {"type": "person"})
         front = done["frontmatter"]
-        check("an entity not yet on World Anvil can be made another template",
+        check("a type naming a template makes an unpublished entity that template",
               front.get("wa_template") == "person" and front.get("type") == "person"
-              and done["entity"]["template"] == "person", str(front))
+              and done["entity"]["template"] == "person"
+              and any(f["label"] == "Body Features" for f in done["fields"])
+              and not any(f["label"] == "Demographics" for f in done["fields"]),
+              str(front))
         check("and it moves to the folder that template's articles are in",
-              done["moved"] == {"from": "meridia/cities", "to": "meridia/persons"}
+              (done["retemplated"] or {}).get("moved")
+              == {"from": "meridia/cities", "to": "meridia/persons"}
               and done["entity"]["path"].startswith("meridia/persons/"),
-              str(done["moved"]))
+              str(done["retemplated"]))
+        again = entities.set_frontmatter("selftest-template-probe", {"type": "character"})
+        check("a type that maps to the template it already has changes nothing else",
+              again["retemplated"] is None and again["frontmatter"]["type"] == "character"
+              and again["entity"]["template"] == "person", str(again["retemplated"]))
 
         # Writing under a heading the new template has no field for would be
         # stranded where nothing publishes it.
@@ -604,15 +614,17 @@ def a_template_can_be_changed_before_publishing() -> None:
         made.append("selftest-template-stranded")
         entities.rewrite("selftest-template-stranded", {"Demographics": "Some writing."})
         try:
-            entities.change_template("selftest-template-stranded", "person")
+            entities.set_frontmatter("selftest-template-stranded", {"type": "person"})
             check("writing the new template has no field for is not stranded", False,
                   "it was changed")
         except ValueError as exc:
             check("writing the new template has no field for is not stranded",
                   "Demographics" in str(exc), str(exc))
-        check("and the refused one is left as it was",
-              entities.summarise(entities.find("selftest-template-stranded")).template
-              == "settlement")
+        left = entities.detail("selftest-template-stranded")
+        check("and the refused one is left as it was, type included",
+              left["entity"]["template"] == "settlement"
+              and left["frontmatter"].get("type") == "settlement",
+              str(left["frontmatter"]))
     finally:
         for slug in made:
             try:
@@ -621,7 +633,8 @@ def a_template_can_be_changed_before_publishing() -> None:
                 pass
 
     # On World Anvil the template is the site's, and nothing here has been
-    # checked to change it there.
+    # checked to change it there. `type` stays a label, which is checked
+    # without writing: the refusal below is what saving it would reach.
     published = next(e for e in entities.listing() if e.wa_id)
     try:
         entities.change_template(published.slug, "species" if published.template != "species"

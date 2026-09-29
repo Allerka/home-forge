@@ -474,22 +474,6 @@ def rename_entity(slug: str, body: RenameRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-class TemplateRequest(BaseModel):
-    template: str
-
-
-@app.put("/api/entities/{slug}/template")
-def change_template(slug: str, body: TemplateRequest) -> dict:
-    """Make an entity another template, and move it to that template's folder.
-    Local only, and refused for an article already on World Anvil."""
-    try:
-        return entities.change_template(slug, body.template)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
 @app.get("/api/search")
 def search_corpus(q: str) -> dict:
     """Full text across every canon file. Reads on each call; no index."""

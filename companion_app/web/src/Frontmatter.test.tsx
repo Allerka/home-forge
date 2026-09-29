@@ -73,13 +73,6 @@ function serving() {
     if (url === "/api/folders") {
       return answer({ folders: [], templates: ["organization", "person", "settlement"] });
     }
-    if (url.endsWith("/template")) {
-      const made = detail({ wa_template: "person", wa_id: "" });
-      made.entity.wa_id = null;
-      made.entity.template = "person";
-      made.entity.path = "meridia/persons/norland/canon.md";
-      return answer({ ...made, moved: { from: "meridia/nations", to: "meridia/persons" } });
-    }
     if (url === "/api/categories/plan") {
       return answer({
         path: "Locations / Regions", id: "2", becomes: "Locations / Realms",
@@ -107,7 +100,18 @@ function serving() {
     }
     if (url === "/api/categories") return answer(state.known);
     if (url === "/icons/icons.json") return answer([]);
-    if (url.endsWith("/frontmatter")) return answer(detail());
+    if (url.endsWith("/frontmatter")) {
+      const values = init?.body ? JSON.parse(String(init.body)).values : {};
+      if (values.type === "person") {
+        const made = detail({ wa_template: "person", type: "person", wa_id: "" });
+        made.entity.wa_id = null;
+        made.entity.template = "person";
+        return answer({ ...made, retemplated: {
+          from: "organization", to: "person",
+          moved: { from: "meridia/nations", to: "meridia/persons" } } });
+      }
+      return answer(detail());
+    }
     return answer({ slug: "norland", tracked: true, local: "", moved: true });
   });
   return { fetcher, sent };
@@ -362,45 +366,49 @@ describe("the category, and where World Anvil thinks it is", () => {
   });
 
   describe("the template", () => {
+    /**
+     * `type` is where a person reaches to say what a thing is. It was a label
+     * that moved nothing, and a separate picker below it went unnoticed:
+     * Marlene was retyped several times and kept a Settlement's fields.
+     */
     function localOnly() {
       const local = detail({ wa_id: "" });
       local.entity.wa_id = null;
       return local;
     }
 
-    test("can be changed before the article is on World Anvil", async () => {
-      vi.stubGlobal("confirm", () => true);
+    test("a type naming a template changes it on Save, before World Anvil", async () => {
       const served = serving();
       vi.stubGlobal("fetch", served.fetcher);
       const onSaved = vi.fn();
       const onRefiled = vi.fn();
       render(<Frontmatter detail={localOnly()} live={null} onLive={() => {}}
         onRefiled={onRefiled} onSaved={onSaved} />);
-      await userEvent.click(await screen.findByRole("button", { name: "change" }));
-      await userEvent.selectOptions(await screen.findByLabelText("wa_template"), "person");
+      expect(await screen.findByText(/a template's name makes it that template on Save/))
+        .toBeDefined();
+      const type = screen.getByLabelText(/^type/);
+      await userEvent.clear(type);
+      await userEvent.type(type, "person");
+      await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
-      const sent = served.sent.find((s) => s.url.endsWith("/template"));
-      expect(sent?.method).toBe("PUT");
-      expect(sent?.body).toEqual({ template: "person" });
-      expect(screen.getByText(/moved from meridia\/nations to meridia\/persons/)).toBeDefined();
+      expect(screen.getByText(/Now a person, with its fields, and moved from meridia\/nations to meridia\/persons/))
+        .toBeDefined();
       expect(onRefiled).toHaveBeenCalled();
     });
 
-    test("asks first, and answering no changes nothing", async () => {
-      vi.stubGlobal("confirm", () => false);
+    test("the template names are offered while typing", async () => {
       const served = serving();
       vi.stubGlobal("fetch", served.fetcher);
-      render(<Frontmatter detail={localOnly()} live={null} onLive={() => {}}
-        onRefiled={() => {}} onSaved={() => {}} />);
-      await userEvent.click(await screen.findByRole("button", { name: "change" }));
-      await userEvent.selectOptions(await screen.findByLabelText("wa_template"), "person");
-      expect(served.sent.some((s) => s.url.endsWith("/template"))).toBe(false);
+      const { container } = render(<Frontmatter detail={localOnly()} live={null}
+        onLive={() => {}} onRefiled={() => {}} onSaved={() => {}} />);
+      await waitFor(() =>
+        expect(container.querySelectorAll("#frontmatter-templates option").length).toBe(3));
     });
 
-    test("is read-only once the article is on World Anvil, and says where it changes", async () => {
+    test("once on World Anvil, type is a label and says where the template is set", async () => {
       await mounted(agreeing);
-      expect(screen.queryByRole("button", { name: "change" })).toBeNull();
-      expect(screen.getByText(/changed in its article settings there/)).toBeDefined();
+      expect(screen.getByText(/a label; the template is set on World Anvil/)).toBeDefined();
+      expect(screen.getByLabelText(/^type/).getAttribute("list")).toBeNull();
     });
   });
 });
