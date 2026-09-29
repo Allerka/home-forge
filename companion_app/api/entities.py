@@ -773,6 +773,11 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
     if updated != text:
         save_text(path, updated)
         _wrote(path)
+        # The publishing copy carries the frontmatter in its header. Saving
+        # the frontmatter without regenerating it left SAS Rampart's copy
+        # filed under a category its canon had already left.
+        if (path.parent / "wa-article.bbcode").is_file():
+            rebuild(path.parent)
     return {**detail(slug), "retemplated": retemplated}
 
 

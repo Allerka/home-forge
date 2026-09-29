@@ -612,10 +612,13 @@ def renaming_a_category_carries_its_articles() -> None:
           done["becomes"] == "People / Notable Persons / Norland Folk"
           and done["asked"] == "People / Notable Persons / Norland (Folk)"
           and done["verified"] is False, str({k: done[k] for k in ("becomes", "asked")}))
+    # Every file below it follows, sub-categories included — Royal Family sits
+    # under it now — and none is left naming the path that was only asked for.
     check("and the files follow the path that exists, not the one asked for",
-          rewritten and set(rewritten.values())
-          == {"People / Notable Persons / Norland Folk"},
-          str(set(rewritten.values())))
+          rewritten and all(v == "People / Notable Persons / Norland Folk"
+                            or v.startswith("People / Notable Persons / Norland Folk / ")
+                            for v in rewritten.values()),
+          str(sorted(set(rewritten.values()))))
 
     # Moving one sends its new parent and not its title. "Norland (People)"
     # kept parentheses from before World Anvil stopped allowing them, and

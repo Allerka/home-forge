@@ -43,6 +43,7 @@ def main() -> int:
     corpus.saving_is_lossless()
     corpus.entity_lifecycle_holds()
     corpus.a_template_can_be_changed_before_publishing()
+    corpus.a_frontmatter_save_regenerates_the_copy()
     corpus.searching_and_listing_hold()
     sidebar.sidebar_kinds_hold()
     corpus.resolution_rules_hold()

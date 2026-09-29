@@ -654,3 +654,27 @@ def a_template_can_be_changed_before_publishing() -> None:
               and entities.find(published.slug).read_bytes() == before, str(exc))
     left = [e.slug for e in entities.listing() if e.slug.startswith("selftest-template")]
     check("and the scratch entities are gone", not left, ", ".join(left))
+
+
+def a_frontmatter_save_regenerates_the_copy() -> None:
+    """The publishing copy carries the frontmatter in its header, so saving
+    the frontmatter regenerates it. It did not, and SAS Rampart's copy stayed
+    filed under a category its canon had left. Run on a real entity with a
+    copy, and put back."""
+    print("\na frontmatter save and the publishing copy")
+    held = next(e for e in entities.listing()
+                if (entities.find(e.slug).parent / "wa-article.bbcode").is_file()
+                and e.category)
+    canon = entities.find(held.slug)
+    copy = canon.parent / "wa-article.bbcode"
+    before_canon, before_copy = canon.read_bytes(), copy.read_bytes()
+    try:
+        entities.set_frontmatter(held.slug, {"wa_category": held.category + " / Selftest Probe"})
+        check("saving the frontmatter carries it into the publishing copy",
+              f"wa_category: {held.category} / Selftest Probe" in copy.read_text(encoding="utf-8"),
+              held.slug)
+    finally:
+        put_back(canon, before_canon)
+        put_back(copy, before_copy)
+    check("and both are as they were", canon.read_bytes() == before_canon
+          and copy.read_bytes() == before_copy)
