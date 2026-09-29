@@ -339,8 +339,20 @@ def pushing_every_entry_holds() -> None:
         done = publish.create_histories("ad")
         check("a refusal is reported and the run carries on",
               done["failed"][0]["key"] == "2" and "4" in sent)
-        check("a failure saying World Anvil is unreachable stops the run",
-              sent == ["2", "4"] and [f["key"] for f in done["failed"]] == ["2", "4"],
+        # One entry unanswered is the site being slow, and the next may well
+        # be answered. It is not sent again: it may have been made anyway.
+        check("one entry going unanswered does not stop the run, and is not sent twice",
+              sent == ["2", "4", "5"] and [f["key"] for f in done["failed"]] == ["2", "4"],
               str(sent))
+
+        sent.clear()
+        outcome.clear()
+        rows[:] = [{"key": str(n), "heading": f"{n} AD", "titled": True, "wa_id": None}
+                   for n in range(1, 7)]
+        outcome.update({key: publish.PublishError("unreachable", "offline")
+                        for key in ("1", "2", "3", "4", "5", "6")})
+        done = publish.create_histories("ad")
+        check("several in a row unanswered stops the run",
+              sent == ["1", "2", "3"], str(sent))
     finally:
         publish._chronicle, publish.create_history, publish._push_module = was

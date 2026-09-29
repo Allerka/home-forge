@@ -199,8 +199,9 @@ before it is taken, the same way:
 
   Both run the way the bulk check does, as a job on the backend: the page
   says where it has got to, leaving it does not stop the run, a failure on one
-  carries on, and nothing answering stops at the first rather than waiting out
-  a timeout per article.
+  carries on, and an article that goes unanswered is asked again at the end.
+  Only three in a row unanswered stop the run, rather than waiting out a
+  timeout per article.
 - A row is matched to an existing one loosely, on case and punctuation, so
   "Location under" is filled rather than joined by a second "Location Under".
 - The file is copied to `schemas/pulled-over/` first when git does not already
@@ -531,9 +532,9 @@ left there.
 2026: an entry is a dated line on a timeline already chosen for publishing,
 and the world itself is private, so nothing reaches a reader until the world is
 opened. Articles still arrive private. Both chronologies have a Push all that
-creates every titled entry not yet live, throttled, stopping at the first
-failure that says World Anvil cannot be reached, and naming any untitled
-entries it left out.
+creates every titled entry not yet live, throttled, stopping when three in a
+row go unanswered, and naming any untitled entries it left out. An entry that
+went unanswered is not sent again, since it may have been made anyway.
 
 **Drop-down and type lists are read off the editor page.** Each is a real
 `<select>` with the id `contentbundle_<template>_<key>`, and the option's value
@@ -1252,6 +1253,20 @@ this tool. Uploading stays a thing to do in the editor.
   regenerates the copy whether or not the canon needed rewriting. Every
   check's own restore goes through `put_back` too: a plain `write_bytes` in
   one of them left a probe row in Elias I when the sync client refused it.
+- **Reads from World Anvil are asked again; writes are not.** On 29 September
+  a full check stopped partway through the corpus because one read timed
+  out, and the site answered the next at once. The loop had taken any
+  unanswered request to mean the connection was gone. Every GET, and every
+  POST that only lists a collection, now goes through `wa/reading.py`. That
+  module tries twice more, after 2 and 6 seconds, on a timeout, a dropped
+  connection, a 429 or a 5xx, and hands back any other answer as it came.
+  The bulk loops (check, pull check, pull, push) put an article that still
+  went unanswered at the back of the queue for one more go, and stop only
+  when three in a row go unanswered. A PUT or PATCH is never repeated, and
+  neither is a creation in the bulk loops. A write that timed out may have
+  landed, and a second creation would leave two articles. A push asked again
+  is safe, because it reads the article first: a write that landed shows as a
+  moved date whose fields already match, and is taken as read.
 - **A conflict is a change where a push writes, not a moved date.** Opening
   an article in World Anvil's editor saves it, which moves its date and nothing
   else, and adding a portrait moves it too. Only a push or a pull recorded a

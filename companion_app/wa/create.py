@@ -21,6 +21,7 @@ import time
 import requests
 
 from wa.env import credentials
+from wa import reading
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 REPO = HERE.parent
@@ -133,7 +134,7 @@ def main() -> None:
     print(f"\ncreated article {article_id}")
 
     time.sleep(0.5)
-    fetched = requests.get(
+    fetched = reading.get(
         f"{BASE}/article", params={"id": article_id, "granularity": 2},
         headers=HEADERS, timeout=30,
     ).json()

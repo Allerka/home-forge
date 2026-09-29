@@ -193,10 +193,15 @@ def searching_and_listing_hold() -> None:
     # The list groups by the World Anvil category, so the summary has to carry
     # it, and a category the world does not have would file an article into a
     # heading of its own with nothing else in it.
+    # Compared with the file itself: the category tree is the author's, and
+    # naming a path here broke the check each time they refiled somebody.
+    aldwin = entities.find("aldwin-viii")
+    written = next(line.split(":", 1)[1].strip()
+                   for line in aldwin.read_text(encoding="utf-8").splitlines()
+                   if line.startswith("wa_category:"))
     check("a summary carries the article's category",
-          entities.summarise(entities.find("aldwin-viii")).category
-          == "People / Notable Persons / Norland (People)",
-          entities.summarise(entities.find("aldwin-viii")).category)
+          entities.summarise(aldwin).category == written,
+          f"{entities.summarise(aldwin).category} against {written}")
     filed = {e.category for e in entities.listing() if e.category}
     check("every category an article names is one the world has",
           filed <= paths, ", ".join(sorted(filed - paths)[:3]))

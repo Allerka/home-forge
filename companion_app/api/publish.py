@@ -23,6 +23,7 @@ for path in (str(APP), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 from wa import properties as wa_properties  # noqa: E402
+from wa import reading  # noqa: E402
 from api import entities  # noqa: E402
 from api.jobs import Watch  # noqa: E402
 
@@ -268,7 +269,7 @@ def set_image_details(image_id: int, values: dict[str, str]) -> dict:
         if answer.status_code == 422:
             raise PublishError(f"World Anvil refused it: {answer.text[:200]}")
         answer.raise_for_status()
-        back = requests.get(f"{module.BASE}/image",
+        back = reading.get(f"{module.BASE}/image",
                             params={"id": image_id, "granularity": 1},
                             headers=module.HEADERS, timeout=30)
         back.raise_for_status()
@@ -397,10 +398,9 @@ def pull_images() -> dict:
     module = _push_module()
 
     def listing(collection: str) -> list[dict]:
-        import requests
         rows, offset = [], 0
         while True:
-            answer = requests.post(
+            answer = reading.listing(
                 f"{module.BASE}/world/{collection}", params={"id": WORLD},
                 json={"limit": 50, "offset": offset},
                 headers=module.HEADERS, timeout=30)
@@ -412,8 +412,7 @@ def pull_images() -> dict:
             offset += 50
 
     def one(kind: str, thing_id, granularity: int = 1) -> dict:
-        import requests
-        answer = requests.get(f"{module.BASE}/{kind}",
+        answer = reading.get(f"{module.BASE}/{kind}",
                               params={"id": thing_id, "granularity": granularity},
                               headers=module.HEADERS, timeout=30)
         answer.raise_for_status()
@@ -463,9 +462,8 @@ def stop_pulling_images() -> dict:
 
 
 def _world_live() -> dict:
-    import requests
     module = _push_module()
-    answer = requests.get(f"{module.BASE}/world",
+    answer = reading.get(f"{module.BASE}/world",
                           params={"id": WORLD, "granularity": 2},
                           headers=module.HEADERS, timeout=30)
     answer.raise_for_status()
@@ -500,16 +498,15 @@ def _calendars() -> list[dict]:
     an article's image slots come back with its live reading: the settings page
     needs both together and there is no second question to ask.
     """
-    import requests
     module = _push_module()
-    listing = requests.post(f"{module.BASE}/world/calendars",
+    listing = reading.listing(f"{module.BASE}/world/calendars",
                             params={"id": WORLD},
                             json={"limit": 50, "offset": 0},
                             headers=module.HEADERS, timeout=30)
     listing.raise_for_status()
     out = []
     for row in listing.json().get("entities") or []:
-        answer = requests.get(f"{module.BASE}/calendar",
+        answer = reading.get(f"{module.BASE}/calendar",
                               params={"id": row["id"], "granularity": 2},
                               headers=module.HEADERS, timeout=30)
         out.append(answer.json() if answer.status_code == 200 else row)
@@ -633,11 +630,10 @@ def images_are_current() -> dict:
     from wa import images as wa_images
 
     module = _push_module()
-    import requests
     rows, offset = [], 0
     try:
         while True:
-            answer = requests.post(
+            answer = reading.listing(
                 f"{module.BASE}/world/images", params={"id": WORLD},
                 json={"limit": 50, "offset": offset},
                 headers=module.HEADERS, timeout=30)
@@ -1360,8 +1356,7 @@ def images(slug: str, live_article: dict | None = None) -> dict:
         module = _push_module()
 
         def fetch(image_id: int) -> dict:  # noqa: F811
-            import requests
-            answer = requests.get(module.BASE + "/image",
+            answer = reading.get(module.BASE + "/image",
                                   params={"id": image_id, "granularity": 0},
                                   headers=module.HEADERS, timeout=30)
             answer.raise_for_status()
@@ -1530,7 +1525,6 @@ def _category_settles(cat_id: str, title: str, was: str = "",
     does not match is the answer, and it is returned for the caller to use
     rather than the title it asked for.
     """
-    import requests
     from wa import categories as wa_categories
 
     headers, _, base = wa_categories._wire()
@@ -1538,7 +1532,7 @@ def _category_settles(cat_id: str, title: str, was: str = "",
     for attempt in range(tries):
         time.sleep(0.5 if attempt else 0.2)
         try:
-            answer = requests.get(f"{base}/category",
+            answer = reading.get(f"{base}/category",
                                   params={"id": cat_id, "granularity": 2},
                                   headers=headers, timeout=25)
         except Exception:  # noqa: BLE001 - one attempt of several
@@ -2218,12 +2212,11 @@ def _legacy_timeline() -> str:
     if held:
         return held
     from wa import categories as wa_categories
-    import requests
     headers, post, base = wa_categories._wire()
     try:
         found, offset = [], 0
         while True:
-            r = requests.post(f"{base}/world/timelines", params={"id": ad.WORLD},
+            r = reading.listing(f"{base}/world/timelines", params={"id": ad.WORLD},
                               json={"limit": 50, "offset": offset}, headers=post,
                               timeout=25)
             r.raise_for_status()
@@ -2235,7 +2228,7 @@ def _legacy_timeline() -> str:
                 break
             offset += 50
         chosen = ad.pick_timeline(found)
-        r = requests.get(f"{base}/timeline",
+        r = reading.get(f"{base}/timeline",
                          params={"id": chosen["id"], "granularity": 2},
                          headers=headers, timeout=25)
         r.raise_for_status()
@@ -2303,25 +2296,29 @@ def create_history(key: str, book: str = "ce") -> dict:
 def create_histories(book: str = "ce") -> dict:
     """Create every titled entry not yet on World Anvil, one at a time.
 
-    Throttled between writes, and stopped at the first failure that says World
-    Anvil cannot be reached, since every later one would wait out the same
-    timeout. An entry with no title is left out and named, the way pushing one
-    alone refuses it.
+    Throttled between writes, and stopped when several in a row go unanswered,
+    since every later one would wait out the same timeout. One that went
+    unanswered is not asked again: it may have been made all the same. An
+    entry with no title is left out and named, the way pushing one alone
+    refuses it.
     """
     chronology = _chronicle(book)
     module = _push_module()
     waiting = [e for e in chronology.entries() if not e["wa_id"]]
     created, failed = [], []
     untitled = [e["heading"] for e in waiting if not e["titled"]]
-    for entry in (e for e in waiting if e["titled"]):
+    tries = _Tries([e for e in waiting if e["titled"]], again=False)
+    for _, entry, _ in tries:
         if created or failed:
             time.sleep(module.THROTTLE)
         try:
             created.append(create_history(entry["key"], book)["key"])
+            tries.answered()
         except PublishError as exc:
             failed.append({"key": entry["key"], "heading": entry["heading"],
                            "reason": str(exc)})
-            if exc.kind == "offline":
+            tries.failed(entry, exc)
+            if tries.hopeless:
                 break
     return {"created": created, "failed": failed, "untitled": untitled}
 
@@ -2404,6 +2401,67 @@ def candidates(only_changed: bool = True) -> dict:
     }
 
 
+# How many in a row may go unanswered before a sweep gives up on the rest.
+UNANSWERED_IN_A_ROW = 3
+
+
+class _Tries:
+    """The articles a sweep goes through, with a second go for any that timed out.
+
+    A sweep used to stop at the first article World Anvil did not answer, on
+    the reasoning that the rest would not be answered either. The site does
+    not fail that way: it lets one read hang past its timeout and answers the
+    next at once, and a sweep of the whole corpus ended forty articles in
+    because of it. So one unanswered article goes to the back of the queue and
+    is asked again when everything else has been, and only several in a row
+    going unanswered is taken to mean the connection is gone.
+
+    `again` is false for a loop that writes something new. A creation that
+    timed out may still have made its article, and making it again would leave
+    two.
+    """
+
+    def __init__(self, items: list, again: bool = True) -> None:
+        self.queue = list(items)
+        self.first = len(self.queue)
+        self.retry = again
+        self.retried: set[int] = set()
+        self.streak = 0
+
+    def __iter__(self):  # noqa: ANN204 - yields (at, item, whether it is the second go)
+        at = 0
+        while at < len(self.queue):
+            # Everything past the first run through is an item asked again.
+            yield at, self.queue[at], at >= self.first
+            at += 1
+
+    @property
+    def total(self) -> int:
+        return len(self.queue)
+
+    @property
+    def hopeless(self) -> bool:
+        return self.streak >= UNANSWERED_IN_A_ROW
+
+    def answered(self) -> None:
+        self.streak = 0
+
+    def failed(self, item, exc: PublishError) -> None:  # noqa: ANN001 - whatever the queue holds
+        """Count a failure, and queue the item again if nothing answered."""
+        if exc.kind != "offline":
+            self.streak = 0
+            return
+        self.streak += 1
+        if self.retry and not self.hopeless and id(item) not in self.retried:
+            self.retried.add(id(item))
+            self.queue.append(item)
+
+
+def _forget(rows: list[dict], slug: str) -> None:
+    """Take a first try's failure out of the list before the second try."""
+    rows[:] = [row for row in rows if row.get("slug") != slug]
+
+
 def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
              watch: Watch | None = None) -> dict:
     """What a push would send across the corpus, without sending anything.
@@ -2454,19 +2512,24 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             "unreadable": list(unreadable),
         }
 
-    for at, entity in enumerate(wanted):
-        if watch and watch(at, len(wanted), entity.title, answer()):
+    tries = _Tries(wanted)
+    for at, entity, again in tries:
+        if watch and watch(at, tries.total, entity.title, answer()):
             break
+        if again:
+            _forget(unreadable, entity.slug)
         try:
             plan = status(entity.slug)
         except PublishError as exc:
             unreadable.append({"slug": entity.slug, "title": entity.title,
                                "reason": str(exc)})
-            # Nothing answered. The next hundred would not answer either, and
-            # each of them waits out its own timeout first.
-            if exc.kind == "offline":
+            tries.failed(entity, exc)
+            # Several in a row unanswered, and the rest would each wait out
+            # their own timeouts before saying the same.
+            if tries.hopeless:
                 break
             continue
+        tries.answered()
         rows.append({
             "slug": entity.slug,
             "title": entity.title,
@@ -2495,7 +2558,7 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
 
     found = answer()
     if watch:
-        watch(found["considered"], len(wanted), "", found)
+        watch(found["considered"], tries.total, "", found)
     return found
 
 
@@ -2524,14 +2587,17 @@ def create_all(slugs: list[str], watch: Watch | None = None) -> dict:
     def answer() -> dict:
         return {"created": list(made), "failed": list(failed)}
 
-    for at, slug in enumerate(slugs):
+    tries = _Tries(slugs, again=False)
+    for at, slug, _ in tries:
         if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
             break
         try:
             made.append(create(slug))
+            tries.answered()
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
-            if exc.kind == "offline":
+            tries.failed(slug, exc)
+            if tries.hopeless:
                 break
         except KeyError:
             failed.append({"slug": slug, "reason": "no entity by that name"})
@@ -2567,24 +2633,27 @@ def pull_plan_all(slugs: list[str], watch: Watch | None = None) -> dict:
                           if r["sections"] or r["rows"] or r["metadata"]),
         }
 
-    for at, slug in enumerate(slugs):
+    tries = _Tries(slugs)
+    for at, slug, again in tries:
         title = known[slug].title if slug in known else slug
-        if watch and watch(at, len(slugs), title, answer()):
+        if watch and watch(at, tries.total, title, answer()):
             break
         if slug not in known:
             unreadable.append({"slug": slug, "title": slug,
                                "reason": "no entity by that name"})
             continue
+        if again:
+            _forget(unreadable, slug)
         try:
             plan = pull_status(slug)
         except PublishError as exc:
             unreadable.append({"slug": slug, "title": known[slug].title,
                                "reason": str(exc)})
-            # Nothing answered, and the rest would each wait out a timeout
-            # before saying so.
-            if exc.kind == "offline":
+            tries.failed(slug, exc)
+            if tries.hopeless:
                 break
             continue
+        tries.answered()
         if not plan["tracked"]:
             unreadable.append({"slug": slug, "title": known[slug].title,
                                "reason": plan["reason"]})
@@ -2611,7 +2680,7 @@ def pull_plan_all(slugs: list[str], watch: Watch | None = None) -> dict:
 
     found = answer()
     if watch:
-        watch(found["considered"], len(slugs), "", found)
+        watch(found["considered"], tries.total, "", found)
     return found
 
 
@@ -2630,19 +2699,24 @@ def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
         return {"pulled": list(done), "failed": list(failed), "quiet": list(quiet),
                 "verified": bool(done) and not any(d["failed"] for d in done)}
 
-    for at, slug in enumerate(slugs):
-        if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
+    tries = _Tries(slugs)
+    for at, slug, again in tries:
+        if watch and watch(at, tries.total, titles.get(slug, slug), answer()):
             break
+        if again:
+            _forget(failed, slug)
         try:
             result = pull(slug)
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
-            if exc.kind == "offline":
+            tries.failed(slug, exc)
+            if tries.hopeless:
                 break
             continue
         except KeyError:
             failed.append({"slug": slug, "reason": "no entity by that name"})
             continue
+        tries.answered()
         if not result["pulled"]:
             quiet.append({"slug": slug, "reason": "the file already said it"})
         else:
@@ -2654,7 +2728,7 @@ def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
 
     found = answer()
     if watch:
-        watch(len(done) + len(failed) + len(quiet), len(slugs), "", found)
+        watch(len(done) + len(failed) + len(quiet), tries.total, "", found)
     return found
 
 
@@ -2677,19 +2751,28 @@ def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
                 "skipped": list(skipped),
                 "verified": bool(done) and all(d["verified"] for d in done)}
 
-    for at, slug in enumerate(slugs):
-        if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
+    # Asked again when a push goes unanswered, which is safe for a push where
+    # it is not for a creation: a second go reads the article first, so a
+    # write that did land shows as a moved date whose fields already match,
+    # and is taken as read; one that half landed is refused as a conflict.
+    tries = _Tries(slugs)
+    for at, slug, again in tries:
+        if watch and watch(at, tries.total, titles.get(slug, slug), answer()):
             break
+        if again:
+            _forget(failed, slug)
         try:
             result = push(slug)
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
-            if exc.kind == "offline":
+            tries.failed(slug, exc)
+            if tries.hopeless:
                 break
             continue
         except KeyError:
             failed.append({"slug": slug, "reason": "no entity by that name"})
             continue
+        tries.answered()
         if not result["pushed"]:
             skipped.append({"slug": slug, "reason": "nothing differed",
                             "commit": result.get("commit")})
@@ -2702,5 +2785,5 @@ def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
 
     found = answer()
     if watch:
-        watch(len(done) + len(failed) + len(skipped), len(slugs), "", found)
+        watch(len(done) + len(failed) + len(skipped), tries.total, "", found)
     return found
