@@ -3,7 +3,10 @@ import type {
   BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, CreatedAll,
   JobKind, PublishJob, Uncreated,
 } from "./api";
-import { categoriesToMake, publishJob, readable, startJob, stopJob } from "./api";
+import {
+  categoriesToMake, confirmCategories, ensureCategory, publishJob, readable,
+  startJob, stopJob,
+} from "./api";
 import { forget, remember, stored } from "./prefs";
 
 /**
@@ -143,6 +146,7 @@ export default function PublishAll({
   // nothing about it. Creating stays its own act, and its own button.
   const [uncreated, setUncreated] = useState<Uncreated[]>(was.uncreated);
   const [making, setMaking] = useState<Set<string>>(new Set(was.making));
+  const [makingCategories, setMakingCategories] = useState(false);
   const [adopted, setAdopted] = useState(was.adopted);
   // The job this page is watching, as last reported.
   const [job, setJob] = useState<PublishJob | null>(null);
@@ -336,6 +340,28 @@ export default function PublishAll({
     setResult(null);
     setBrought(null);
     setNote("");
+  }
+
+  /** Make the categories the checked files name and World Anvil lacks, once
+   *  the author says the paths are meant, then check again so each article's
+   *  category is offered as an ordinary pending change. */
+  async function makeCategories(entries: BulkEntry[]) {
+    const levels = entries.flatMap((e) => e.newCategories ?? []);
+    if (!confirmCategories(levels)) return;
+    setMakingCategories(true);
+    setError(null);
+    try {
+      // Each distinct deepest path once; its parents come with it.
+      const paths = [...new Set(levels)].filter(
+        (p) => !levels.some((q) => q.startsWith(p + " / ")));
+      for (const path of paths) await ensureCategory(path);
+    } catch (e) {
+      setError(readable(e));
+      return;
+    } finally {
+      setMakingCategories(false);
+    }
+    await check();
   }
 
   async function check() {
@@ -641,6 +667,23 @@ export default function PublishAll({
                     : `Create ${making.size} as private draft${
                         making.size === 1 ? "" : "s"
                       }`}
+                </button>
+              </div>
+            )}
+
+            {plan.entries.some((e) => e.newCategories?.length) && (
+              <div className="mt-3 rounded border border-red-300 bg-red-50 p-2 text-[11px] text-red-900">
+                <strong>Filed under a category World Anvil does not have:</strong>{" "}
+                {plan.entries.filter((e) => e.newCategories?.length)
+                  .map((e) => e.title).join(", ")}. Their category is not sent
+                until it exists.
+                <button
+                  onClick={() => void makeCategories(
+                    plan.entries.filter((e) => e.newCategories?.length))}
+                  disabled={busy !== "" || makingCategories}
+                  className="ml-2 rounded bg-slate-800 px-1.5 py-px font-medium text-white disabled:opacity-50"
+                >
+                  {makingCategories ? "Making…" : "Make them on World Anvil"}
                 </button>
               </div>
             )}

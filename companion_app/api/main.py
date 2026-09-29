@@ -413,6 +413,19 @@ def create_category(body: NewCategoryRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class EnsureCategoryRequest(BaseModel):
+    path: str
+
+
+@app.post("/api/categories/ensure")
+def ensure_category(body: EnsureCategoryRequest) -> dict:
+    """Make whatever part of a category path World Anvil lacks, the top first."""
+    try:
+        return {"made": publish.ensure_category(body.path)}
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/categories/plan")
 def category_plan(body: CategoryRenameRequest) -> dict:
     """What renaming or moving a category would rewrite. Changes nothing."""

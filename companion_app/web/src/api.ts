@@ -213,6 +213,8 @@ export type PublishStatus = {
     local: string;
     live: string;
     problem?: string;
+    /** For a category it could not send: the levels World Anvil lacks. */
+    newCategories?: string[];
   }[];
   sidebarWarnings?: {
     label: string;
@@ -490,6 +492,28 @@ export function createCategory(title: string, parent: string) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title, parent }),
     },
+  );
+}
+
+/** Make whatever part of a category path World Anvil lacks, the top first. */
+export function ensureCategory(path: string) {
+  return json<{ made: string[] }>("/api/categories/ensure", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path }),
+  });
+}
+
+/** Ask before making the categories a path is missing. -> whether to go on. */
+export function confirmCategories(paths: string[]): boolean {
+  const unique = [...new Set(paths)].sort();
+  const which = unique.length === 1 ? "This category does" : "These categories do";
+  return window.confirm(
+    `${which} not exist on World Anvil:\n` +
+      unique.map((p) => `  ${p}`).join("\n") +
+      "\n\nMake " + (unique.length === 1 ? "it" : "them") +
+      " now, as private? If a path is mistyped, cancel and correct the " +
+      "file's category instead.",
   );
 }
 
@@ -1051,6 +1075,8 @@ export type BulkEntry = {
   properties: string[];
   /** Properties the file names that World Anvil cannot take, with the reason. */
   refused: string[];
+  /** Categories its file names that World Anvil lacks, which could be made. */
+  newCategories?: string[];
   conflict: { cached: string; live: string } | null;
   blocked: string[];
   /** The file holds work git has not recorded. A push commits it, and sends

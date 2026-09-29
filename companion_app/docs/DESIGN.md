@@ -608,11 +608,15 @@ will be made. A title World Anvil stores differently, such as one with
 parentheses, stops the create before the article is made, since every level
 below it and the article would name a path that does not exist.
 
-A push still refuses a path naming no category and reports it. Creating is a
-confirmed act that says what it will make; a push is the everyday one, and a
-slip typed by hand into a file's frontmatter would otherwise become a category
-nobody asked for. A bare title shared by several categories stays ambiguous,
-and it is never taken as a request for another category by that name.
+A push never makes one by itself. A slip typed by hand into a file's
+frontmatter would otherwise become a category nobody asked for. The check
+refuses the path and names the levels World Anvil lacks, and the page offers to
+make them: a button on the refusal for one article, one notice across the bulk
+check for all of them. Either asks first, listing the categories and saying to
+cancel and correct the file if a path is mistyped, then checks again so the
+category goes out with the next push. A bare title shared by several
+categories stays ambiguous, and it is never taken as a request for another
+category by that name.
 
 **A rename made on the site is followed by reading the categories again.** A
 rename in World Anvil's own editor left every file filed in the category naming

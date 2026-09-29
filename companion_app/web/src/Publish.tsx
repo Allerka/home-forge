@@ -2,7 +2,9 @@ import { useState } from "react";
 import type { Created, PublishStatus, PullStatus } from "./api";
 import {
   categoriesToMake,
+  confirmCategories,
   createOnWorldAnvil,
+  ensureCategory,
   publishPush,
   publishStatus,
   pullApply,
@@ -54,6 +56,24 @@ export default function Publish({
     } finally {
       setBusy(false);
     }
+  }
+
+  // A category the check could not send because World Anvil lacks it. Made
+  // only when the author says the path is meant, then checked again, so the
+  // category goes out with the next push like any other pending property.
+  async function makeCategory(path: string, levels: string[]) {
+    if (!confirmCategories(levels)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await ensureCategory(path);
+    } catch (e) {
+      setError(readable(e));
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    await check();
   }
 
   async function check() {
@@ -417,6 +437,15 @@ export default function Publish({
               <strong>{m.label}</strong> — not sent: {m.problem} The file says{" "}
               <span className="font-mono">{m.local}</span>; the article is filed
               under <span className="font-mono">{m.live || "nothing"}</span>.
+              {(m.newCategories?.length ?? 0) > 0 && (
+                <button
+                  onClick={() => void makeCategory(m.local, m.newCategories!)}
+                  disabled={busy}
+                  className="ml-2 rounded bg-slate-800 px-1.5 py-px font-medium text-white disabled:opacity-50"
+                >
+                  Make it on World Anvil
+                </button>
+              )}
             </p>
           ))}
         </div>
