@@ -9,6 +9,8 @@ canon and none of it is edited by hand.
 | `chronology-overlay.json` | the chronology editor | yes |
 | `chronology-state.json` | the original chronology import | no, gitignored |
 | `chronology.json` | the original chronology import | yes, and stale |
+| `legacy-chronology-overlay.json` | the chronology editor, AD tab | yes |
+| `legacy-chronology-state.json` | pushing AD entries | no, gitignored |
 
 `manifest.json` is one row per entity: the path, the World Anvil id, a hash of
 the publishable fields as they would be sent, and the remote `updateDate` seen

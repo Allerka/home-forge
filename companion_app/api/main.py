@@ -24,7 +24,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import chronology, entities, jobs, publish, todo  # noqa: E402
+from api import chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
@@ -323,6 +323,53 @@ def chronology_update(key: str) -> dict:
         return publish.update_history(key)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class LegacyChronologyEdit(BaseModel):
+    title: str | None = None
+    significance: int | None = None
+
+
+@app.get("/api/legacy-chronology")
+def legacy_chronology_survey() -> dict:
+    """The AD entries of the Legacy of Meridia chronology. Local only."""
+    return legacy_chronology.survey()
+
+
+@app.patch("/api/legacy-chronology/{key}")
+def legacy_chronology_edit(key: str, body: LegacyChronologyEdit) -> dict:
+    """Set an AD entry's title or significance. Local only.
+
+    Its year and prose live in the markdown and are edited there.
+    """
+    try:
+        return legacy_chronology.set_overlay(key, body.title, body.significance)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/legacy-chronology/{key}/publish")
+def legacy_chronology_publish(key: str) -> dict:
+    """Create the AD entry on its own timeline as a private draft."""
+    try:
+        return publish.create_history(key, book="ad")
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.patch("/api/legacy-chronology/{key}/publish")
+def legacy_chronology_update(key: str) -> dict:
+    """Send a live AD entry's title, significance and text again."""
+    try:
+        return publish.update_history(key, book="ad")
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 

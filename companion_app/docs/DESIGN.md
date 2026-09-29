@@ -481,6 +481,22 @@ significance, year, month, day, content, world and timelines all return 200. It
 is set once at creation and never resent. The entry's `state` is not resent
 either, so publishing a draft stays the author's decision.
 
+**The AD chronology has its own timeline.** Legacy of Meridia is dated in AD,
+and an entry carries no calendar: it is read in the one its timeline is linked
+to. So `api/legacy_chronology.py` parses
+`starverse/_world/Legacy_of_Meridia_chronology.md` and sends its entries,
+a year and nothing finer, to a timeline titled "Legacy of Meridia". The app
+has never created a timeline or linked a calendar through the API, so neither
+payload is known; the author makes the timeline on the site and links the AD
+calendar there. The first push finds it by title through `POST
+/world/timelines`, reads it at granularity 2, and refuses it with no calendar
+linked or with Common Era linked. Its id is then kept in
+`state/legacy-chronology-state.json`. Creating and updating go through the same
+`create_history` and `update_history` as the Common Era entries, told which
+chronology they are for. Years and prose are edited in the markdown; the AD tab
+sets titles and significance only. The file's undated entries are counted and
+left there.
+
 **Drop-down and type lists are read off the editor page.** Each is a real
 `<select>` with the id `contentbundle_<template>_<key>`, and the option's value
 is what the form posts: a plain string for a choicesList field, a uuid where the
