@@ -634,6 +634,20 @@ export default function PublishAll({
                   Each arrives as its file says: private and a Draft unless
                   another was chosen when it was made.
                 </p>
+                <div className="mb-1 flex gap-3">
+                  <button
+                    onClick={() => setMaking(new Set(uncreated.map((u) => u.slug)))}
+                    className="text-slate-500 underline"
+                  >
+                    all
+                  </button>
+                  <button
+                    onClick={() => setMaking(new Set())}
+                    className="text-slate-500 underline"
+                  >
+                    none
+                  </button>
+                </div>
                 {uncreated.map((u) => (
                   <label
                     key={u.slug}
