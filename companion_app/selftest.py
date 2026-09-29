@@ -71,6 +71,7 @@ def main() -> int:
     publishing.a_rename_on_the_site_is_followed()
     publishing.a_date_alone_is_taken_as_read()
     publishing.creating_sends_the_rest()
+    publishing.creating_makes_its_category()
     publishing.reading_back_holds()
     surface.the_http_surface_answers()
     corpus.every_entity_not_one_of_them()

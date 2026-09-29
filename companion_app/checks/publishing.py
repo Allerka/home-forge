@@ -1175,3 +1175,67 @@ def creating_sends_the_rest() -> None:
         finally:
             (publish._push_module, publish.push, publish.record, entities.find,
              requests.put) = was
+
+
+def creating_makes_its_category() -> None:
+    """Creating an article makes the categories its file names first.
+
+    A whole new branch of the world's categories arrived with the Legacy of
+    Meridia import, named in thirty-odd files, and creating each article
+    into a category that did not exist left it filed nowhere. A push still
+    refuses an unknown path, since a slip typed by hand would otherwise
+    become a category of its own.
+
+    World Anvil is stood in for by a table of known paths that each creation
+    adds to.
+    """
+    print("\ncreating makes its category")
+    from api import publish
+
+    known = {"People": {"id": "p", "title": "People", "path": "People"}}
+    asked: list[tuple[str, str]] = []
+    was = (publish._category_by_path, publish.create_category,
+           publish._push_module)
+
+    def make(title, parent=""):  # noqa: ANN001, ANN202
+        asked.append((title, parent))
+        path = f"{parent} / {title}" if parent else title
+        held = path.replace("(", "").replace(")", "")
+        known[held] = {"id": held, "title": title, "path": held}
+        return {"path": held}
+
+    try:
+        publish._category_by_path = lambda: dict(known)
+        publish.create_category = make
+        publish._push_module = lambda: type("Site", (), {"THROTTLE": 0})
+
+        check("a path the world has is missing nothing",
+              publish.missing_categories("People") == []
+              and publish.missing_categories("") == [])
+        check("a new branch is missing every level, the top first",
+              publish.missing_categories("Legacy / Characters / Civilians")
+              == ["Legacy", "Legacy / Characters",
+                  "Legacy / Characters / Civilians"])
+        made = publish.ensure_category("People / Civilians")
+        check("only the missing level is made, under the one that exists",
+              made == ["People / Civilians"]
+              and asked == [("Civilians", "People")], str(asked))
+        asked.clear()
+        publish.ensure_category("Legacy / Characters")
+        publish.ensure_category("Legacy / Characters / Pilots")
+        check("a sibling made later reuses the branch already made",
+              asked == [("Legacy", ""), ("Characters", "Legacy"),
+                        ("Pilots", "Legacy / Characters")], str(asked))
+        try:
+            publish.ensure_category("Legacy / Staff (old)")
+            refused = False
+        except publish.PublishError:
+            refused = True
+        check("a title World Anvil stores differently stops the create", refused)
+        known["Westland / Cities"] = {"id": "oc", "title": "Cities", "path": "Westland / Cities"}
+        known["Eastland / Cities"] = {"id": "or", "title": "Cities", "path": "Eastland / Cities"}
+        check("an ambiguous bare title is left for the push to report",
+              publish.missing_categories("Cities") == [])
+    finally:
+        (publish._category_by_path, publish.create_category,
+         publish._push_module) = was

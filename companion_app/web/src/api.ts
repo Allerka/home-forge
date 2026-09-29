@@ -174,6 +174,8 @@ export type PublishStatus = {
   slug: string;
   tracked: boolean;
   reason?: string;
+  /** For an article not yet created: the categories creating it would make. */
+  newCategories?: string[];
   wa_id?: string;
   url?: string;
   state?: string;
@@ -379,6 +381,8 @@ export type Created = {
   failed?: string[];
   /** Why the follow-up push did not happen, when it did not. */
   reason?: string;
+  /** Categories the file named that World Anvil lacked, made first. */
+  categoriesMade?: string[];
 };
 
 export function createOnWorldAnvil(slug: string, title?: string) {
@@ -1083,7 +1087,25 @@ export type BulkResult = {
 };
 
 /** Entities that exist here and not yet on World Anvil. */
-export type Uncreated = { slug: string; title: string; template: string };
+export type Uncreated = {
+  slug: string;
+  title: string;
+  template: string;
+  /** Categories its file names that World Anvil lacks. Creating makes them. */
+  newCategories?: string[];
+};
+
+/** What a confirmation says about the categories creating would make. */
+export function categoriesToMake(paths: string[]): string {
+  const unique = [...new Set(paths)].sort();
+  if (unique.length === 0) return "";
+  const which = unique.length === 1 ? "This category does" : "These categories do";
+  return (
+    `\n\n${which} not exist on World Anvil yet and will be made first, ` +
+    "as private:\n" +
+    unique.map((p) => `  ${p}`).join("\n")
+  );
+}
 
 /** What a pull would bring back across several entities, by field.
  *

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Created, PublishStatus, PullStatus } from "./api";
 import {
+  categoriesToMake,
   createOnWorldAnvil,
   publishPush,
   publishStatus,
@@ -35,7 +36,8 @@ export default function Publish({
     if (
       !window.confirm(
         `Create "${title}" on World Anvil as a private draft?\n\n` +
-          "It will not be visible on the live world until you publish it there.",
+          "It will not be visible on the live world until you publish it there." +
+          categoriesToMake(plan?.newCategories ?? []),
       )
     ) {
       return;
@@ -212,6 +214,8 @@ export default function Publish({
           Created as a {created.state} draft, article{" "}
           <span className="font-mono">{created.wa_id.slice(0, 8)}</span>. It stays
           off the live world until you publish it there.
+          {created.categoriesMade && created.categoriesMade.length > 0 &&
+            ` Made first: ${created.categoriesMade.join(", ")}.`}
           {created.pushed && created.pushed.length > 0 &&
             ` Sent with it: ${created.pushed.join(", ")}.`}
           {created.failed && created.failed.length > 0 && (
