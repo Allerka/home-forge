@@ -511,3 +511,46 @@ def the_library_reading_skips_what_has_not_moved() -> None:
     finally:
         wa_images.CATALOGUE = was
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def the_world_default_cover_is_not_an_articles_own() -> None:
+    """A world's default cover, filled in by World Anvil, is not the article's.
+
+    Once the world was given a default cover, World Anvil put it in the
+    `cover` of every article without one, where it had put id -1, and the app
+    showed the same picture on every article as that article's own. Checked
+    against a scratch copy of the remembered world.
+    """
+    print("\nthe world's default cover")
+    import tempfile
+    from wa import images as wa_images
+
+    was = wa_images.WORLD_COVER
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            wa_images.WORLD_COVER = pathlib.Path(scratch) / "_world_cover.json"
+            check("before the world is read, no default is assumed",
+                  wa_images.default_cover()[0] is None)
+            wa_images.remember_world({"globalcover": {"id": 8037497, "title": "default"}})
+            check("the world's default cover is remembered from a reading of it",
+                  wa_images.default_cover()[0] == 8037497)
+
+            inherited = {"cover": {"id": 8037497, "title": "world anvil cover.png"}}
+            own = {"cover": {"id": 4249157, "title": "elias i.png"}}
+            portrait = {"cover": {"id": 8037497, "title": "default"},
+                        "portrait": {"id": 8037497, "title": "default"}}
+            check("a cover that is the world's default is not the article's own",
+                  wa_images.referenced("x", "person", inherited) == [])
+            check("a cover of its own still is",
+                  [h["id"] for h in wa_images.referenced("x", "person", own)] == [4249157])
+            check("and the same picture chosen for another field is kept",
+                  [h["key"] for h in wa_images.referenced("x", "person", portrait)]
+                  == ["portrait"])
+
+            wa_images.remember_world({"globalcover": {"id": -1}})
+            check("a world with no default holds none",
+                  wa_images.default_cover()[0] is None
+                  and [h["id"] for h in wa_images.referenced("x", "person", inherited)]
+                  == [8037497])
+        finally:
+            wa_images.WORLD_COVER = was

@@ -117,6 +117,9 @@ def live_view(slug: str) -> dict:
                 "relatives": []}
 
     live = _fetch(entity.wa_id)
+    # Which picture is the world's default decides which cover is the
+    # article's own, so it is known before the pictures are listed.
+    _know_the_default_cover()
     return {
         "slug": slug,
         "tracked": True,
@@ -431,6 +434,9 @@ def pull_images() -> dict:
 
     _IMAGE_PROGRESS.update(running=True, phase="images", done=0, total=0,
                            cancel=False, error="")
+    # Before the articles are read, so none of them is credited with the
+    # world's default cover as a picture of its own.
+    _know_the_default_cover()
     try:
         data = wa_images.read_everything(
             entities.listing(), source, progress,
@@ -460,7 +466,28 @@ def _world_live() -> dict:
                           params={"id": WORLD, "granularity": 2},
                           headers=module.HEADERS, timeout=30)
     answer.raise_for_status()
-    return answer.json()
+    world = answer.json()
+    from wa import images as wa_images
+    wa_images.remember_world(world)
+    return world
+
+
+def _know_the_default_cover() -> None:
+    """Read the world's default cover when the one held is missing or old.
+
+    An article's own cover cannot be told from the world's default without
+    it, and the default can be changed on the site at any time. One reading of
+    the world every ten minutes at most, and a failure leaves the last answer
+    standing: showing the default as a cover is a smaller wrong than an
+    article that will not open."""
+    from wa import images as wa_images
+    _, read = wa_images.default_cover()
+    if time.time() - read < 600:
+        return
+    try:
+        _world_live()
+    except Exception:  # noqa: BLE001 - the last answer stands
+        pass
 
 
 def _calendars() -> list[dict]:

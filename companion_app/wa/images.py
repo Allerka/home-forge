@@ -28,6 +28,32 @@ IMAGES = HERE / "schemas" / "_images.json"
 # negative id and no file, so there is nothing to show.
 NO_IMAGE = -1
 
+# The world's default cover, as last read. Once a world has one, World Anvil
+# puts it in the `cover` of every article that has none of its own, where it
+# used to put the -1 above, and the app showed it as every article's own.
+WORLD_COVER = HERE / "schemas" / "_world_cover.json"
+
+
+def remember_world(world: dict) -> None:
+    """Keep the world's default cover id, from any reading of the world."""
+    import time
+    held = world.get("globalcover")
+    cover = held.get("id") if isinstance(held, dict) else None
+    cover = int(cover) if cover is not None and int(cover) > 0 else None
+    WORLD_COVER.parent.mkdir(parents=True, exist_ok=True)
+    WORLD_COVER.write_text(json.dumps({"globalcover": cover, "read": time.time()}) + "\n",
+                           encoding="utf-8")
+
+
+def default_cover() -> tuple[int | None, float]:
+    """-> (the world's default cover id, when that was read), or (None, 0.0)
+    when the world has not been read."""
+    try:
+        held = json.loads(WORLD_COVER.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None, 0.0
+    return held.get("globalcover"), float(held.get("read") or 0.0)
+
 
 def _cached() -> dict[str, dict]:
     if not IMAGES.is_file():
@@ -64,6 +90,10 @@ def referenced(wa_id: str, template: str, article: dict | None = None) -> list[d
     Pass `article` to read a copy already in hand. The cached one is written by
     a push or a pull, so a picture added in the editor since then is not in it,
     and the app showed nothing where the site showed a portrait.
+
+    A cover that is the world's default is not the article's own: World Anvil
+    fills it in for every article without one, and counting it put the same
+    picture on every article and marked none of them as having no picture.
     """
     article = _article(wa_id) if article is None else article
     if not article:
@@ -71,10 +101,13 @@ def referenced(wa_id: str, template: str, article: dict | None = None) -> list[d
     labels = {f.key: f.label for f in wa_templates.fields(template)
               if f.input.lower() == "image"}
     labels.setdefault("cover", "Cover")
+    inherited, _ = default_cover()
     out = []
     for key, label in labels.items():
         value = article.get(key)
         if not isinstance(value, dict) or int(value.get("id", NO_IMAGE)) <= 0:
+            continue
+        if key == "cover" and inherited is not None and int(value["id"]) == inherited:
             continue
         out.append({"key": key, "label": label, "id": int(value["id"]),
                     "title": value.get("title") or "",
@@ -405,7 +438,12 @@ def read_everything(entities, source, progress=None, should_stop=None) -> dict:
 
     if "world" in source:
         try:
-            for image_id in holds_image(source["world"]()):
+            world = source["world"]()
+            # Read first, so the articles below are not credited with it. The
+            # world is read after them, so this is for the next reading; the
+            # listing is rebuilt from `holds` without the default either way.
+            remember_world(world)
+            for image_id in holds_image(world):
                 elsewhere.setdefault(image_id, []).append(
                     {"slug": None, "title": "the world", "label": "cover"})
         except Exception as exc:                           # noqa: BLE001

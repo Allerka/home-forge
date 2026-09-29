@@ -870,6 +870,15 @@ nothing has to be proxied.
 World Anvil gives every article a default cover with id `-1` and no file behind
 it. That is not a picture and is not shown.
 
+**A world's default cover is not an article's own.** Once the world was given
+one (`globalcover` on the world, image 8037497 on 29 September), World Anvil
+fills it into the `cover` of every article without a cover of its own, where it
+used to put `-1`, and the app showed the same picture on every article. The
+default is remembered in `schemas/_world_cover.json` whenever the world is
+read, and read again at most every ten minutes as articles are opened, and a
+cover with that id is not counted as the article's. The same picture chosen
+for another field, a portrait say, still counts.
+
 **A picture's file can change under the same id.** Replacing an image on the
 site keeps its id and gives it a new stored file, so a cache keyed on the id
 alone goes on handing out the old address. It did: on 28 September 2026, 31 of
