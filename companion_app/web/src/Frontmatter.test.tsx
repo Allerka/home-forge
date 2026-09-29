@@ -384,11 +384,11 @@ describe("the category, and where World Anvil thinks it is", () => {
       const onRefiled = vi.fn();
       render(<Frontmatter detail={localOnly()} live={null} onLive={() => {}}
         onRefiled={onRefiled} onSaved={onSaved} />);
-      expect(await screen.findByText(/a template's name makes it that template on Save/))
+      expect(await screen.findByText(/changing it changes the fields, on Save/))
         .toBeDefined();
-      const type = screen.getByLabelText(/^type/);
-      await userEvent.clear(type);
-      await userEvent.type(type, "person");
+      await waitFor(() =>
+        expect(screen.getByRole("option", { name: "person" })).toBeDefined());
+      await userEvent.selectOptions(screen.getByLabelText(/^type/), "person");
       await userEvent.click(screen.getByRole("button", { name: "Save frontmatter" }));
       await waitFor(() => expect(onSaved).toHaveBeenCalled());
       expect(screen.getByText(/Now a person, with its fields, and moved from meridia\/nations to meridia\/persons/))
@@ -396,19 +396,20 @@ describe("the category, and where World Anvil thinks it is", () => {
       expect(onRefiled).toHaveBeenCalled();
     });
 
-    test("the template names are offered while typing", async () => {
+    test("every template is in the list, with its own selected", async () => {
       const served = serving();
       vi.stubGlobal("fetch", served.fetcher);
-      const { container } = render(<Frontmatter detail={localOnly()} live={null}
+      render(<Frontmatter detail={localOnly()} live={null}
         onLive={() => {}} onRefiled={() => {}} onSaved={() => {}} />);
-      await waitFor(() =>
-        expect(container.querySelectorAll("#frontmatter-templates option").length).toBe(3));
+      const type = screen.getByLabelText(/^type/) as HTMLSelectElement;
+      await waitFor(() => expect(type.options.length).toBe(3));
+      expect(type.value).toBe("organization");
     });
 
     test("once on World Anvil, type is a label and says where the template is set", async () => {
       await mounted(agreeing);
       expect(screen.getByText(/a label; the template is set on World Anvil/)).toBeDefined();
-      expect(screen.getByLabelText(/^type/).getAttribute("list")).toBeNull();
+      expect(screen.getByLabelText(/^type/).tagName).toBe("INPUT");
     });
   });
 });
