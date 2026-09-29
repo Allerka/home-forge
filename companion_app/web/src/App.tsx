@@ -16,6 +16,7 @@ import {
 import type { ArticleImage, Health, LiveView, Working as Work } from "./api";
 import { group } from "./grouping";
 import { useRoute } from "./route";
+import type { Route } from "./route";
 import { useStored } from "./prefs";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
@@ -397,9 +398,15 @@ export default function App() {
   //
   // Read through a ref by the leave guard, which is given to useRoute once and
   // must not be rebuilt on every keystroke in a field.
-  const unsaved = useRef<{ fields: string[]; title: string }>({ fields: [], title: "" });
+  const unsaved = useRef<{ fields: string[]; title: string; slug: string | null }>(
+    { fields: [], title: "", slug: null });
+  // Asked only when the move would replace the article on screen. Another
+  // screen opens over it and keeps its unsaved work, so asking there would be
+  // a question with nothing behind it.
   const guard = useCallback(
-    () => allowLeaving(unsaved.current.fields, unsaved.current.title),
+    (_from: Route, to: Route) =>
+      to.kind !== "entity" || to.slug === unsaved.current.slug ||
+      allowLeaving(unsaved.current.fields, unsaved.current.title),
     [],
   );
   const [route, go] = useRoute(guard);
@@ -414,6 +421,7 @@ export default function App() {
   const showBulk = route.kind === "publish";
   const showImages = route.kind === "images";
   const showWorld = route.kind === "world";
+  const panelOpen = showTodo || showChron || showBulk || showImages || showWorld;
   const back = () =>
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
@@ -458,7 +466,9 @@ export default function App() {
     ...(panelDirty.sidebar ? ["Vital Statistics"] : []),
     ...(panelDirty.frontmatter ? ["frontmatter"] : []),
   ];
-  unsaved.current = { fields: dirtyFields, title: detail?.entity.title ?? slug ?? "" };
+  unsaved.current = {
+    fields: dirtyFields, title: detail?.entity.title ?? slug ?? "", slug,
+  };
 
   // Switching entity replaces what is on screen, so unsaved text would go with
   // it. Same for closing the tab, and for a back press.
@@ -640,6 +650,20 @@ export default function App() {
           onDismiss={() => setEnded(null)}
         />
 
+        {/* The editor is kept behind the other screens, unsaved work and all,
+            so it is said here: a push sends only what is saved. */}
+        {panelOpen && detail && dirtyFields.length > 0 && (
+          <div className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-6 py-2 text-sm text-amber-900">
+            <span>
+              <strong>{detail.entity.title} has unsaved changes</strong> ({dirtyFields.join(", ")}).
+              They are kept, and nothing unsaved is sent by a push.
+            </span>
+            <button onClick={back} className="ml-auto shrink-0 underline">
+              back to it
+            </button>
+          </div>
+        )}
+
         {showBulk && (
           <PublishAll
             onClose={back}
@@ -707,8 +731,12 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && !showImages && !showWorld && detail && (
-          <>
+        {/* Kept on the page while another screen is open, only hidden. The
+            sidebar and the frontmatter hold their unsaved rows themselves,
+            and taking the editor off the page to show the publish screen
+            threw them away without a word. */}
+        {detail && (
+          <div className={panelOpen ? "hidden" : "contents"}>
             <header className="flex items-center gap-4 border-b border-slate-200 px-6 py-3">
               <div className="min-w-0 flex-1">
                 <h1 className="truncate text-lg font-semibold">{detail.entity.title}</h1>
@@ -854,7 +882,7 @@ export default function App() {
                 </p>
               )}
             </div>
-          </>
+          </div>
         )}
       </main>
     </div>

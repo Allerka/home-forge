@@ -306,3 +306,44 @@ describe("work still going on the backend", () => {
     expect(screen.queryByText(/open Publish|open Pictures/)).toBeNull();
   });
 });
+
+describe("unsaved work and the other screens", () => {
+  /**
+   * The sidebar and the frontmatter keep their unsaved rows themselves, and
+   * opening the publish screen took the editor off the page, so the rows went
+   * with it and nothing said so. The editor is kept behind the other screens.
+   */
+  async function editedThenPublish() {
+    const { fetcher } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Norland/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "add nations" }));
+    await userEvent.type(screen.getByPlaceholderText("[norland, eastmarch]"), "eastmarch");
+    expect(screen.getByRole("button", { name: "Save frontmatter" })).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Publish" })).toBeDefined());
+  }
+
+  test("opening the publish screen keeps what was not saved", async () => {
+    await editedThenPublish();
+    await userEvent.click(screen.getByRole("button", { name: "back to the editor" }));
+    expect(screen.getByRole("button", { name: "Save frontmatter" })).toBeDefined();
+    expect((screen.getByPlaceholderText("[norland, eastmarch]") as HTMLInputElement).value)
+      .toBe("eastmarch");
+  });
+
+  test("and the publish screen says it is there, and not sent", async () => {
+    await editedThenPublish();
+    expect(screen.getByText(/Norland has unsaved changes/)).toBeDefined();
+    expect(screen.getByText(/nothing unsaved is sent by a push/)).toBeDefined();
+  });
+
+  test("going to another screen asks nothing, since nothing is lost", async () => {
+    const asked = vi.fn(() => true);
+    vi.stubGlobal("confirm", asked);
+    await editedThenPublish();
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
