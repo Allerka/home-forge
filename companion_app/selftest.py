@@ -61,6 +61,7 @@ def main() -> int:
     converter.converter_internals_hold()
     corpus.creating_and_filing_hold()
     chronology.chronology_holds()
+    chronology.the_legacy_chronology_holds()
     publishing.what_a_push_would_send()
     publishing.publishing_commits_its_own_files()
     sidebar.a_new_property_wires_itself()

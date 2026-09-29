@@ -239,3 +239,57 @@ def the_chronology_can_be_written_back() -> None:
 
     check("the real chronology was never opened for writing",
           chronology.SOURCE.read_text(encoding="utf-8") == held)
+
+
+def the_legacy_chronology_holds() -> None:
+    """The AD chronology, read from its markdown and sent to its own timeline.
+
+    A historical entry carries no calendar; its timeline does. So the AD
+    entries go to a timeline of their own, found by title, and one linked to
+    no calendar or to the Common Era one is refused before anything is sent.
+    """
+    print("\nthe legacy chronology")
+    from api import legacy_chronology as ad
+
+    rows = ad.entries()
+    check("every dated entry is read, and none of the undated ones",
+          len(rows) >= 1 and all(e["key"].split("#")[0].isdigit() for e in rows)
+          and ad.undated() >= 1, f"{len(rows)} dated, {ad.undated()} undated")
+    check("keys are unique, a second entry in a year carrying #2",
+          len({e["key"] for e in rows}) == len(rows))
+    check("no entry runs on into the undated section",
+          not any("## " in e["body"] or "Undated" in e["body"] for e in rows))
+    check("every entry has a title a person chose",
+          all(e["titled"] for e in rows),
+          ", ".join(e["key"] for e in rows if not e["titled"]))
+
+    sent = ad.payload_for(rows[-1], "timeline-id")
+    check("an entry is sent with its year and nothing finer",
+          sent["year"] == rows[-1]["year"] and "month" not in sent and "day" not in sent)
+    check("and to the timeline it was given",
+          sent["timelines"] == [{"id": "timeline-id"}] and sent["state"] == "private")
+    check("an update leaves out what a PATCH refuses or should not change",
+          set(ad.update_payload(rows[-1])) == {"title", "content", "significance", "year"})
+
+    def refused(call) -> bool:  # noqa: ANN001
+        try:
+            call()
+        except ValueError:
+            return True
+        return False
+
+    others = [{"id": "a", "title": "History (Timeline View)"}]
+    check("a world with no timeline by that title is refused",
+          refused(lambda: ad.pick_timeline(others)))
+    check("so is one with two",
+          refused(lambda: ad.pick_timeline(others + [
+              {"id": "b", "title": ad.TIMELINE_TITLE},
+              {"id": "c", "title": ad.TIMELINE_TITLE}])))
+    check("one is found by its title",
+          ad.pick_timeline(others + [{"id": "b", "title": ad.TIMELINE_TITLE}])["id"] == "b")
+    check("a timeline with no calendar linked is refused",
+          refused(lambda: ad.check_calendar({"calendar": None})))
+    check("so is one linked to the Common Era calendar",
+          refused(lambda: ad.check_calendar({"calendar": {"id": ad.CE_CALENDAR}})))
+    check("one linked to another calendar is taken",
+          not refused(lambda: ad.check_calendar({"calendar": {"id": 100999}})))

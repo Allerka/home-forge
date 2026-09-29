@@ -1062,6 +1062,68 @@ export function publishChronology(key: string) {
   );
 }
 
+/** An entry of the Legacy of Meridia chronology, dated by AD year alone. */
+export type LegacyChronologyEntry = {
+  key: string;
+  year: number;
+  heading: string;
+  body: string;
+  words: number;
+  title: string;
+  titled: boolean;
+  significance: number;
+  wa_id: string | null;
+};
+
+export type LegacyChronologySurvey = {
+  counts: {
+    entries: number;
+    live: number;
+    unpushed: number;
+    /** Entries the file holds with no year, which a timeline cannot take. */
+    undated: number;
+    years: string;
+  };
+  source: string;
+  /** The title the AD timeline is found by on World Anvil. */
+  timeline: string;
+  /** Its id, once a push has found it. */
+  timelineId: string | null;
+  entries: LegacyChronologyEntry[];
+};
+
+export function listLegacyChronology() {
+  return json<LegacyChronologySurvey>("/api/legacy-chronology");
+}
+
+export function editLegacyChronology(
+  key: string,
+  patch: { title?: string; significance?: number },
+) {
+  return json<LegacyChronologyEntry>(
+    `/api/legacy-chronology/${encodeURIComponent(key)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    },
+  );
+}
+
+export function publishLegacyChronology(key: string) {
+  return json<LegacyChronologyEntry>(
+    `/api/legacy-chronology/${encodeURIComponent(key)}/publish`,
+    { method: "POST" },
+  );
+}
+
+export function updateLegacyChronology(key: string) {
+  return json<LegacyChronologyEntry & { verified: boolean; failed: string[] }>(
+    `/api/legacy-chronology/${encodeURIComponent(key)}/publish`,
+    { method: "PATCH" },
+  );
+}
+
 export type BulkEntry = {
   slug: string;
   title: string;

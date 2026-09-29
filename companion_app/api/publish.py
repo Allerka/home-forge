@@ -1994,7 +1994,62 @@ def push_category(slug: str, commit: bool = True) -> dict:
             "commit": commit_for(slug, ["category"]) if commit and verified else None}
 
 
-def create_history(key: str) -> dict:
+def _chronicle(book: str):  # noqa: ANN202 - one of two modules
+    """The chronology a key belongs to: Common Era, or the AD one."""
+    if book == "ad":
+        from api import legacy_chronology
+        return legacy_chronology
+    from api import chronology
+    return chronology
+
+
+def _legacy_timeline() -> str:
+    """The AD timeline's id, found on World Anvil by its title the first time.
+
+    It is made on the site by hand and linked to the AD calendar there, so it
+    is looked up rather than created, and refused unless the AD calendar is the
+    one linked: an entry takes its calendar from its timeline.
+    """
+    from api import legacy_chronology as ad
+    held = ad.timeline()
+    if held:
+        return held
+    from wa import categories as wa_categories
+    import requests
+    headers, post, base = wa_categories._wire()
+    try:
+        found, offset = [], 0
+        while True:
+            r = requests.post(f"{base}/world/timelines", params={"id": ad.WORLD},
+                              json={"limit": 50, "offset": offset}, headers=post,
+                              timeout=25)
+            r.raise_for_status()
+            if r.json().get("success") is False:
+                raise PublishError("listing the world's timelines returned success=false")
+            batch = r.json().get("entities", [])
+            found.extend(batch)
+            if len(batch) < 50:
+                break
+            offset += 50
+        chosen = ad.pick_timeline(found)
+        r = requests.get(f"{base}/timeline",
+                         params={"id": chosen["id"], "granularity": 2},
+                         headers=headers, timeout=25)
+        r.raise_for_status()
+        if r.json().get("success") is False:
+            raise PublishError("reading the AD timeline returned success=false")
+        ad.check_calendar(r.json())
+    except PublishError:
+        raise
+    except ValueError as exc:
+        raise PublishError(str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "finding the AD timeline") from exc
+    ad.remember_timeline(chosen["id"])
+    return chosen["id"]
+
+
+def create_history(key: str, book: str = "ce") -> dict:
     """Create one chronology entry on World Anvil as a private draft.
 
     Private, for the same reason a new article is: an entry appearing on the
@@ -2004,7 +2059,7 @@ def create_history(key: str) -> dict:
     title would go to the site exactly as it reads, and a machine-cut one is
     not a title anybody chose.
     """
-    from api import chronology
+    chronology = _chronicle(book)
 
     entry = next((e for e in chronology.entries() if e["key"] == key), None)
     if entry is None:
@@ -2018,10 +2073,13 @@ def create_history(key: str) -> dict:
             "its first sentence, and would be published exactly as it reads.")
 
     module = _push_module()
+    # The AD entries go to their own timeline, whose calendar they are read in.
+    payload = (chronology.payload_for(entry, _legacy_timeline()) if book == "ad"
+               else chronology.payload_for(entry))
     import requests
     try:
         response = requests.put(
-            f"{module.BASE}/history", json=chronology.payload_for(entry),
+            f"{module.BASE}/history", json=payload,
             headers=module.WRITE_HEADERS, timeout=30)
     except Exception as exc:  # noqa: BLE001 - turned into words
         raise _failure(exc, "creating the chronology entry") from exc
@@ -2037,14 +2095,14 @@ def create_history(key: str) -> dict:
     return {**entry, "wa_id": wa_id, "created": True}
 
 
-def update_history(key: str) -> dict:
+def update_history(key: str, book: str = "ce") -> dict:
     """Send a live chronology entry's title, significance and text again.
 
     Create is not enough on its own: significance is the editor's own scale and
     is easy to reconsider once an entry is on the timeline beside its
     neighbours, and the prose in the markdown can change under it.
     """
-    from api import chronology
+    chronology = _chronicle(book)
 
     entry = next((e for e in chronology.entries() if e["key"] == key), None)
     if entry is None:

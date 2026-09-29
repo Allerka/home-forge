@@ -8,6 +8,7 @@ import {
   updateChronology,
   readable,
 } from "./api";
+import LegacyChronology from "./LegacyChronology";
 
 /**
  * The chronology, read out of the markdown that owns it. Dates and prose are
@@ -33,6 +34,9 @@ const LEVELS = [
 ];
 
 export default function Chronology({ onClose }: { onClose: () => void }) {
+  // Which chronology is shown: Common Era, or the AD one for Legacy of
+  // Meridia, which goes to its own timeline in its own calendar.
+  const [book, setBook] = useState<"ce" | "ad">("ce");
   const [data, setData] = useState<ChronologySurvey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -205,6 +209,41 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     }
   }
 
+  const switcher = (
+    <div className="flex items-center gap-1">
+      {([["ce", "Common Era"], ["ad", "Legacy of Meridia (AD)"]] as const).map(
+        ([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setBook(value)}
+            className={`rounded border px-2 py-0.5 text-xs font-medium ${
+              book === value
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
+          >
+            {label}
+          </button>
+        ),
+      )}
+    </div>
+  );
+
+  if (book === "ad") {
+    return (
+      <div className="flex h-full flex-col overflow-hidden">
+        <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
+          <h1 className="text-lg font-semibold">Chronology</h1>
+          {switcher}
+          <button onClick={onClose} className="ml-auto text-xs text-slate-500 underline">
+            back to the editor
+          </button>
+        </header>
+        <LegacyChronology />
+      </div>
+    );
+  }
+
   if (error && !data) return <div className="p-6 text-sm text-red-700">{error}</div>;
   if (!data) return <div className="p-6 text-sm text-slate-400">Reading the chronology…</div>;
 
@@ -212,6 +251,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     <div className="flex h-full flex-col overflow-hidden">
       <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
         <h1 className="text-lg font-semibold">Chronology</h1>
+        {switcher}
         <p className="text-xs text-slate-500">
           {data.counts.entries} entries, {data.counts.years} · {data.counts.live} on
           World Anvil
