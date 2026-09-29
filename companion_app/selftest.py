@@ -64,6 +64,7 @@ def main() -> int:
     chronology.the_legacy_chronology_holds()
     publishing.what_a_push_would_send()
     publishing.publishing_commits_its_own_files()
+    publishing.a_stale_index_is_not_work()
     sidebar.a_new_property_wires_itself()
     sidebar.a_refused_property_speaks_up()
     publishing.every_write_reads_itself_back()

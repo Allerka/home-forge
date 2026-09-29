@@ -1045,15 +1045,20 @@ def _commit_paths(repo: pathlib.Path, paths: list[str],
                   subject: str, body: str) -> dict:
     if _git(repo, "rev-parse", "--is-inside-work-tree").returncode != 0:
         return {"committed": False, "reason": "not a git repository"}
-    pending = _git(repo, "status", "--porcelain", "--", *paths)
+    # Staged first, whatever the index held. Untracked files need it before
+    # --only will take them, and the index itself may be an older copy put
+    # back by OneDrive from another computer: staging these paths from the
+    # working tree is what makes the index say what the files say.
+    added = _git(repo, "add", "--", *paths)
+    if added.returncode != 0:
+        return {"committed": False, "reason": added.stderr.strip()[:200]}
+    # What differs from the last commit, now that the index is the working
+    # tree. Asking `status` before staging read a stale index as work waiting.
+    pending = _git(repo, "diff", "--cached", "--name-only", "HEAD", "--", *paths)
     if pending.returncode != 0:
         return {"committed": False, "reason": pending.stderr.strip()[:200]}
     if not pending.stdout.strip():
         return {"committed": False, "reason": "nothing to commit"}
-    # Untracked files need staging before --only will take them.
-    added = _git(repo, "add", "--", *paths)
-    if added.returncode != 0:
-        return {"committed": False, "reason": added.stderr.strip()[:200]}
     done = _git(repo, "commit", "--only", "-m", subject, "-m", body, "--", *paths)
     if done.returncode != 0:
         return {"committed": False,

@@ -1298,3 +1298,69 @@ def creating_makes_its_category() -> None:
          publish._push_module) = was
         (wa_categories.list_categories, wa_categories.parent_of,
          wa_categories.remember_category) = was_site
+
+
+def a_stale_index_is_not_work() -> None:
+    """An older git index put back by OneDrive is not work waiting to commit.
+
+    `.git` sits in OneDrive with the rest of the repository, and OneDrive put
+    back a copy of the index from another computer: yesterday's staged
+    version of Bethany Fennick, over a commit made that morning. `git
+    status` read that as work, the publish page offered her to commit, the
+    push had nothing new to commit, and the next check offered her again.
+
+    Real git, on a scratch repository.
+    """
+    print("\na stale git index")
+    import shutil
+    import subprocess
+    import tempfile
+    from api import publish
+
+    root = pathlib.Path(tempfile.mkdtemp(prefix="selftest-index-"))
+    try:
+        def git(*args):  # noqa: ANN002, ANN202
+            return subprocess.run(("git", *args), cwd=str(root),
+                                  capture_output=True, text=True)
+
+        git("init", "-q")
+        git("config", "user.email", "selftest@example.invalid")
+        git("config", "user.name", "Selftest")
+        (root / "entity").mkdir()
+        canon = root / "entity" / "canon.md"
+        canon.write_text("yesterday\n", encoding="utf-8", newline="\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "yesterday")
+        old = git("rev-parse", "HEAD:entity/canon.md").stdout.strip()
+        canon.write_text("this morning\n", encoding="utf-8", newline="\n")
+        git("add", "-A")
+        git("commit", "-q", "-m", "this morning")
+        # The index goes back to yesterday's version; the file and the last
+        # commit agree on this morning's.
+        git("update-index", "--cacheinfo", f"100644,{old},entity/canon.md")
+        status = git("status", "--porcelain").stdout
+        check("the scratch repository reproduces it: status calls the file changed",
+              "entity/canon.md" in status, repr(status))
+
+        check("but measured against the last commit it is not",
+              entities.changed_paths(root, "entity") == [],
+              str(entities.changed_paths(root, "entity")))
+        out = publish._commit_paths(root, ["entity"], "Publish Thing", "Nothing")
+        check("and committing it finds nothing to commit",
+              not out["committed"] and out["reason"] == "nothing to commit", str(out))
+        check("and leaves the index saying what the file says",
+              git("status", "--porcelain").stdout.strip() == "",
+              git("status", "--porcelain").stdout)
+
+        # Work that is real is still found, staged or not, tracked or new.
+        canon.write_text("this afternoon\n", encoding="utf-8", newline="\n")
+        (root / "entity" / "new.md").write_text("new\n", encoding="utf-8", newline="\n")
+        check("a changed file and a new one are both found",
+              entities.changed_paths(root, "entity")
+              == ["entity/canon.md", "entity/new.md"],
+              str(entities.changed_paths(root, "entity")))
+        out = publish._commit_paths(root, ["entity"], "Publish Thing", "Fields sent: x")
+        check("and committed", out["committed"]
+              and entities.changed_paths(root, "entity") == [], str(out))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
