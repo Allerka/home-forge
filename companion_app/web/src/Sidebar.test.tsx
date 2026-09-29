@@ -155,4 +155,22 @@ describe("a field that takes several articles", () => {
         .toBeDefined());
     expect(screen.queryByRole("combobox", { name: /^Add to/ })).toBeNull();
   });
+
+  test("a re-render keeps the same drop-down, so an open list stays open", async () => {
+    // Declared inside the sidebar, the pickers were new components on every
+    // render, so React replaced the <select> and its open list shut. The page
+    // re-renders on every health check, and the label list closed itself
+    // while it was being scrolled.
+    serving();
+    const view = render(<Sidebar slug="earth" template="location"
+      rows={[{ label: "Owning Organization", value: "Star League" }]} onSaved={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("option", { name: "Order of Dawn" })).toBeDefined());
+    const before = screen.getAllByRole("combobox");
+    view.rerender(<Sidebar slug="earth" template="location"
+      rows={[{ label: "Owning Organization", value: "Star League" }]} onSaved={() => {}} />);
+    const after = screen.getAllByRole("combobox");
+    expect(after).toHaveLength(before.length);
+    after.forEach((box, i) => expect(box).toBe(before[i]));
+  });
 });
