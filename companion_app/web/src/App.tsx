@@ -585,14 +585,31 @@ export default function App() {
     void listEntities().then((r) => setEntities(r.entities));
   }, []);
 
+  // The sidebar and the frontmatter keep their own unsaved values, and hand
+  // their saves up here while they have any. The Save button counted their
+  // changes and saved only the text fields, so "Save 1" on a frontmatter
+  // change saved nothing.
+  const panelSaves = useRef<{ sidebar?: () => Promise<void>; frontmatter?: () => Promise<void> }>({});
+  const registerSidebarSave = useCallback((fn: (() => Promise<void>) | null) => {
+    panelSaves.current.sidebar = fn ?? undefined;
+  }, []);
+  const registerFrontmatterSave = useCallback((fn: (() => Promise<void>) | null) => {
+    panelSaves.current.frontmatter = fn ?? undefined;
+  }, []);
+
   async function save() {
     if (!slug || dirtyFields.length === 0) return;
     setBusy(true);
     setError(null);
     try {
-      const updated = await saveEntity(slug, edits);
-      setDetail(updated);
-      setEdits({});
+      if (Object.keys(edits).length > 0) {
+        const updated = await saveEntity(slug, edits);
+        setDetail(updated);
+        setEdits({});
+      }
+      // The frontmatter last: changing the template there can move the file.
+      await panelSaves.current.sidebar?.();
+      await panelSaves.current.frontmatter?.();
       const refreshed = await listEntities();
       setEntities(refreshed.entities);
     } catch (e) {
@@ -823,6 +840,7 @@ export default function App() {
                       setPanelDirty((was) =>
                         was.frontmatter === d ? was : { ...was, frontmatter: d })
                     }
+                    registerSave={registerFrontmatterSave}
                   />
                 </div>
                 {(live?.images.length ?? 0) > 0 && (
@@ -863,6 +881,7 @@ export default function App() {
                 onDirty={(d) =>
                   setPanelDirty((was) => (was.sidebar === d ? was : { ...was, sidebar: d }))
                 }
+                registerSave={registerSidebarSave}
               />
 
               {fields.map((f) => (

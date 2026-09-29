@@ -54,7 +54,9 @@ function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
     }
     // Enough of one article for the view to render: the shapes each panel
     // reads, nothing more.
-    if (url === "/api/entities/norland") {
+    // A save answers with the whole article, the way the backend does.
+    if (url === "/api/entities/norland" || url === "/api/entities/norland/frontmatter" ||
+        url === "/api/entities/norland/sidebar") {
       const { dirty: _dirty, uncommitted: _held, ...rest } = entity("Norland");
       return ok({
         entity: rest,
@@ -345,5 +347,40 @@ describe("unsaved work and the other screens", () => {
     vi.stubGlobal("confirm", asked);
     await editedThenPublish();
     expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe("the Save button saves everything it counts", () => {
+  /**
+   * The button counted the frontmatter's and the sidebar's unsaved values
+   * and saved only the text fields, so "Save 1" on a frontmatter change sent
+   * nothing and the change stayed unsaved.
+   */
+  async function nationsTyped() {
+    const { fetcher } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Norland/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "add nations" }));
+    await userEvent.type(screen.getByPlaceholderText("[norland, eastmarch]"), "eastmarch");
+    return fetcher;
+  }
+
+  const frontmatterSaves = (fetcher: ReturnType<typeof vi.fn>) =>
+    fetcher.mock.calls.filter(([url, init]) =>
+      String(url).endsWith("/frontmatter") && (init as RequestInit | undefined)?.method === "PUT");
+
+  test("a frontmatter change alone is saved by the page's Save", async () => {
+    const fetcher = await nationsTyped();
+    await userEvent.click(screen.getByRole("button", { name: "Save 1" }));
+    await waitFor(() => expect(frontmatterSaves(fetcher)).toHaveLength(1));
+    expect(JSON.parse(String((frontmatterSaves(fetcher)[0][1] as RequestInit).body)))
+      .toEqual({ values: { nations: "eastmarch" } });
+  });
+
+  test("and by Ctrl+S", async () => {
+    const fetcher = await nationsTyped();
+    await userEvent.keyboard("{Control>}s{/Control}");
+    await waitFor(() => expect(frontmatterSaves(fetcher)).toHaveLength(1));
   });
 });
