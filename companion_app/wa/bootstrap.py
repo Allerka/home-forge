@@ -29,6 +29,9 @@ CACHE = pathlib.Path(__file__).resolve().parent.parent / "schemas" / "articles"
 
 # Where each template's articles land. Settled with the author: one folder per
 # entity type, matching the rule that top-level folders are entity-type.
+# Legacy of Meridia articles live in the same entity-type folders under
+# starverse/ and were written locally from the Campfire export, never
+# bootstrapped, so they have no row here.
 FOLDERS = {
     "person": "meridia/persons",
     "organization": "meridia/organizations",
