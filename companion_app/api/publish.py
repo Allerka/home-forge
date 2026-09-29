@@ -1634,10 +1634,11 @@ def missing_categories(path: str) -> list[str]:
 def ensure_category(path: str) -> list[str]:
     """Make whatever part of this category path World Anvil lacks.
 
-    Only creating an article calls this. A push that names an unknown
-    category still reports it, since a path typed by hand with a slip in it
-    would otherwise become a category nobody asked for. Creating is its own
-    confirmed act, and the confirmation names the categories it will make.
+    Called when creating an article, and when the author answers yes to the
+    offer a check makes for a category it could not send. A push never calls
+    it by itself, since a path typed by hand with a slip in it would otherwise
+    become a category nobody asked for. Both callers confirm first, naming the
+    categories that will be made.
 
     -> the paths made, the top first. Raises before anything further is made
     if World Anvil stores a title other than the one asked for, since every
@@ -1851,8 +1852,11 @@ def _metadata_plan(path, live: dict) -> list[dict]:
                 # about it meant the check reported no pending change at all.
                 # It is carried as a problem instead: named in the plan, and
                 # left out of what a push sends.
+                # What would have to be made for the path to be sendable, so
+                # the page can offer to make it when the path is intended.
                 out.append({"key": prop.key, "label": prop.label, "local": here,
-                            "live": there, "problem": str(exc)})
+                            "live": there, "problem": str(exc),
+                            "newCategories": missing_categories(here)})
                 continue
             payload = {"id": target["id"]}
         else:
@@ -2188,6 +2192,8 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
                            if "payload" in item],
             "refused": [f'{item["label"]}: {item["problem"]}'
                         for item in plan.get("metadata") or [] if item.get("problem")],
+            "newCategories": [level for item in plan.get("metadata") or []
+                              for level in item.get("newCategories") or []],
             "conflict": plan["conflict"],
             "blocked": [row["label"] for row in plan["sidebarLinks"]
                         if not row.get("target") and not row.get("targets")],

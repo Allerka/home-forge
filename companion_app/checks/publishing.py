@@ -1236,6 +1236,20 @@ def creating_makes_its_category() -> None:
         known["Eastland / Cities"] = {"id": "or", "title": "Cities", "path": "Eastland / Cities"}
         check("an ambiguous bare title is left for the push to report",
               publish.missing_categories("Cities") == [])
+
+        # A push still refuses the path, and the check names what making it
+        # would take, so the page can offer to.
+        with tempfile.TemporaryDirectory() as scratch:
+            canon = pathlib.Path(scratch) / "canon.md"
+            canon.write_text("---\nentity: probe\nwa_template: person\n"
+                             "wa_category: Legacy / Civilians\n---\n\n# Probe\n",
+                             encoding="utf-8", newline="\n")
+            refusal = [m for m in publish._metadata_plan(canon, {})
+                       if m["key"] == "category"]
+            check("a push refuses an unknown category and names what it lacks",
+                  len(refusal) == 1 and "payload" not in refusal[0]
+                  and refusal[0].get("newCategories") == ["Legacy / Civilians"],
+                  str(refusal))
     finally:
         (publish._category_by_path, publish.create_category,
          publish._push_module) = was
