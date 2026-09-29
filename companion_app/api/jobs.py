@@ -22,7 +22,7 @@ from typing import Callable
 
 # Told how far a loop has got — how many done, of how many, which one is in
 # hand, and what it has found so far — and answers whether to stop.
-Watch = Callable[[int, int, str, dict], bool]
+Watch = Callable[[int, int, str, dict | None], bool]
 
 _lock = threading.Lock()
 _job: dict = {

@@ -1216,6 +1216,14 @@ export type BulkPlan = {
   unreadable: { slug: string; title: string; reason: string }[];
   /** Entities with no article yet. A push has nothing to send for one. */
   uncreated: Uncreated[];
+  /** What reading the categories again changed, when checking everything;
+   *  null for a check that did not read them. */
+  categories?: {
+    renamed: { from: string; to: string }[];
+    refiled: number;
+    commit: Commit | null;
+    error: string;
+  } | null;
 };
 
 export type BulkResult = {

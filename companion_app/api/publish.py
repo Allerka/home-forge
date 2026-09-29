@@ -1848,8 +1848,18 @@ def sync_categories(commit: bool = True) -> dict:
 
     moved = {before[i]: after[i] for i in before
              if i in after and before[i] != after[i]}
+    # A path gone from the site that no comparison accounts for, placed by any
+    # article filed in it. Worked out for all of them before anything is
+    # rewritten, so every file naming that path follows whichever came first.
+    rows = entities.listing()
+    for entity in rows:
+        if (entity.category and entity.category not in moved
+                and not any(_under(old, entity.category) for old in moved)):
+            found = _stranded(entity, after)
+            if found:
+                moved[entity.category] = found
     rewrites = []
-    for entity in entities.listing():
+    for entity in rows:
         if not entity.category:
             continue
         # The deepest match first: a renamed parent moves every path below it,
@@ -1878,6 +1888,30 @@ def sync_categories(commit: bool = True) -> dict:
         "rewritten": rewrites,
         "commit": done,
     }
+
+
+def _stranded(entity, paths: dict[str, str]) -> str | None:  # noqa: ANN001 - a listing row
+    """Where a file naming a category the site no longer has is filed now.
+
+    Comparing the categories before and after a read is how a move is found,
+    and it finds nothing when the list was read again somewhere else first:
+    the files go on naming a path that is gone, and nothing would ever move
+    them. The article as last read says which category it sits in by id, and
+    when that category has the title the file names, it is the same one moved.
+    """
+    from wa import categories as wa_categories
+
+    if not entity.wa_id or entity.category in paths.values():
+        return None
+    try:
+        held = json.loads((wa_categories.CACHE / f"{entity.wa_id}.json")
+                          .read_text(encoding="utf-8")).get("category")
+    except (OSError, ValueError):
+        return None
+    now = paths.get(held.get("id")) if isinstance(held, dict) else None
+    if now and now.rsplit(" / ", 1)[-1] == entity.category.rsplit(" / ", 1)[-1]:
+        return now
+    return None
 
 
 def _category_by_path() -> dict:
@@ -2473,8 +2507,29 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
 
     `watch` is told before each article how far the check has got, and what
     it has found so far; answering true stops it there.
+
+    Checking everything reads the categories again first. A category moved or
+    renamed on World Anvil changes no article's date and no article's category
+    id, so reading the articles alone never saw it: a whole branch moved from
+    under Notable Persons to People, and a full sweep reported nothing. The
+    files follow before any article is read, so the paths they are checked
+    against are the ones the site now has.
     """
     module = _push_module()
+    categories = None
+    if slugs is None and not only_changed:
+        if watch:
+            watch(0, 0, "the categories", None)
+        try:
+            followed = sync_categories()
+            categories = {"renamed": followed["renamed"],
+                          "refiled": len(followed["rewritten"]),
+                          "commit": followed["commit"], "error": ""}
+        except PublishError as exc:
+            # Said, and the articles still read: the check is worth having
+            # without this part of it.
+            categories = {"renamed": [], "refiled": 0, "commit": None,
+                          "error": str(exc)}
     rows_all = entities.listing()
     tracked = [e for e in rows_all if e.wa_id]
     changed_locally = entities.dirty()
@@ -2510,6 +2565,9 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             "changedLocally": sum(1 for e in tracked if changed_locally.get(e.slug)),
             "entries": sorted(rows, key=lambda r: (-r["pending"], r["title"])),
             "unreadable": list(unreadable),
+            # What reading the categories again changed; None when this check
+            # did not read them.
+            "categories": categories,
         }
 
     tries = _Tries(wanted)
