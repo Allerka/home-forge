@@ -66,8 +66,10 @@ def build_payload(canon_path: pathlib.Path, world_id: str) -> dict:
         "title": canon_path.parent.name.replace("-", " ").title(),
         "templateType": wa_templates.create_type(template),
         "world": {"id": world_id},
-        "state": "private",
-        "isDraft": True,
+        # What the file chose, and a private Draft where it chose nothing,
+        # which is how every article went before there was a choice.
+        "state": "public" if frontmatter_value(canon, "wa_state") == "public" else "private",
+        "isDraft": frontmatter_value(canon, "wa_draft") != "false",
         "isWip": True,
     }
     for label, key in wa_templates.publishable(template).items():

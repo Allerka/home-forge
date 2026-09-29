@@ -1462,9 +1462,20 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
     # no sidebar row could link to it until the next full fetch, and the
     # manifest had no row for it.
     module = _push_module()
-    _cache(module, article_id)
+    live = _cache(module, article_id)
     from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
+
+    # What the site holds for public or private, and Draft, whatever was
+    # asked: the file said what to create it as, and says from here on what
+    # it is. Before the push below, which commits the folder.
+    held_state = (live.get("state") or payload.get("state") or "").strip()
+    held_draft = bool(live.get("isDraft", payload.get("isDraft")))
+    text = path.read_text(encoding="utf-8")
+    written = _with_state(text, held_state, held_draft) if held_state else text
+    if written != text:
+        entities.save_text(path, written)
+        entities._wrote(path)
 
     # The rest, through the path every push takes: read back, recorded,
     # committed. If it fails the article still exists, so this reports rather
@@ -1476,7 +1487,9 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
         committed = rest.get("commit")
     except PublishError as exc:
         reason = str(exc)
-    return {"slug": slug, "wa_id": article_id, "state": payload.get("state"),
+    return {"slug": slug, "wa_id": article_id, "state": held_state,
+            "draft": held_draft,
+            "asked": {"state": payload.get("state"), "draft": payload.get("isDraft")},
             "pushed": sent, "failed": failed, "reason": reason,
             "commit": committed, "categoriesMade": made_categories}
 
@@ -2087,9 +2100,9 @@ def push_category(slug: str, commit: bool = True) -> dict:
 STATES = ("public", "private")
 
 
-def _with_state(text: str, state: str) -> str:
-    """The file with `wa_state` set in its frontmatter, below `wa_template`
-    where it has none, which is where every seeded file carries it."""
+def _with_front(text: str, key: str, value: str, after: str = "wa_template") -> str:
+    """The file with `key` set in its frontmatter; where it has none, it goes
+    below `after`, which is where every seeded file carries these."""
     if not text.startswith("---"):
         return text
     close = text.find("\n---", 3)
@@ -2097,14 +2110,22 @@ def _with_state(text: str, state: str) -> str:
         return text
     lines = text[4:close].split("\n")
     at = next((i for i, line in enumerate(lines)
-               if line.split(":", 1)[0].strip() == "wa_state"), None)
+               if line.split(":", 1)[0].strip() == key), None)
     if at is None:
-        after = next((i for i, line in enumerate(lines)
-                      if line.split(":", 1)[0].strip() == "wa_template"), len(lines) - 1)
-        lines.insert(after + 1, f"wa_state: {state}")
+        below = next((i for i, line in enumerate(lines)
+                      if line.split(":", 1)[0].strip() == after), len(lines) - 1)
+        lines.insert(below + 1, f"{key}: {value}")
     else:
-        lines[at] = f"wa_state: {state}"
+        lines[at] = f"{key}: {value}"
     return "---\n" + "\n".join(lines) + text[close:]
+
+
+def _with_state(text: str, state: str, draft: bool | None = None) -> str:
+    """The file saying what World Anvil holds: `wa_state`, and `wa_draft`."""
+    text = _with_front(text, "wa_state", state)
+    if draft is not None:
+        text = _with_front(text, "wa_draft", "true" if draft else "false", "wa_state")
+    return text
 
 
 def set_state(slug: str, state: str, commit: bool = True) -> dict:
@@ -2159,7 +2180,7 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
 
     # The file says what the site holds, whichever way that came out.
     text = path.read_text(encoding="utf-8")
-    written = _with_state(text, landed) if landed else text
+    written = _with_state(text, landed, draft) if landed else text
     if written != text:
         entities.save_text(path, written)
         entities._wrote(path)

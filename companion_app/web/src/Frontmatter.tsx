@@ -371,7 +371,27 @@ export default function Frontmatter({
               </span>
             </div>
           ) : (
-            <p className="py-1 text-slate-400">not yet; it is created private</p>
+            // Not there yet: how it goes when it is created, which is saved in
+            // the file and can change until then.
+            <div className="flex items-center gap-3 py-0.5">
+              <select
+                aria-label="goes onto World Anvil as"
+                value={current.wa_state === "public" ? "public" : "private"}
+                onChange={(e) => edit("wa_state", e.target.value)}
+                className="rounded border border-slate-300 bg-white px-1.5 py-0.5"
+              >
+                <option value="private">goes private</option>
+                <option value="public">goes public</option>
+              </select>
+              <label className="flex items-center gap-1 text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={current.wa_draft !== "false"}
+                  onChange={(e) => edit("wa_draft", e.target.checked ? "true" : "false")}
+                />
+                as a Draft
+              </label>
+            </div>
           )}
           {detail.entity.wa_id && shownState === "public" && shownDraft && !switching && (
             <p className="text-amber-800">

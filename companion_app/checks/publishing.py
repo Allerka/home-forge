@@ -1475,3 +1475,78 @@ def an_article_can_be_made_public_or_private() -> None:
             pass
     check("and the scratch entity is gone",
           not any(e.slug == slug for e in entities.listing()))
+
+
+def how_a_new_article_goes_out_is_chosen() -> None:
+    """Public or private, Draft or not, chosen when the article is made.
+
+    Every article went onto World Anvil as a private Draft, and a Draft is
+    kept from readers whatever its state, so each had to be switched twice
+    once it was up. The choice is made in the New dialog, kept in the file,
+    and sent by the creating request. Run on scratch entities.
+    """
+    print("\nhow a new article goes out")
+    from api import publish  # noqa: F401 - the module the route lives beside
+    from wa import create as wa_create
+
+    made: list[str] = []
+    try:
+        entities.create_entity("Selftest Goes Public", "person", "meridia/persons",
+                               state="public", draft=False)
+        made.append("selftest-goes-public")
+        path = entities.find("selftest-goes-public")
+        front = entities._frontmatter(path.read_text(encoding="utf-8"))
+        check("the choice is written into the file",
+              front.get("wa_state") == "public" and front.get("wa_draft") == "false",
+              str(front))
+        payload = wa_create.build_payload(path, "world")
+        check("and the creating request carries it",
+              payload["state"] == "public" and payload["isDraft"] is False,
+              str({k: payload[k] for k in ("state", "isDraft")}))
+
+        entities.create_entity("Selftest Goes Default", "person", "meridia/persons")
+        made.append("selftest-goes-default")
+        payload = wa_create.build_payload(entities.find("selftest-goes-default"), "world")
+        check("chosen nothing, it goes as a private Draft, as every article did",
+              payload["state"] == "private" and payload["isDraft"] is True)
+
+        # A file written before there was a choice carries neither key.
+        older = entities.find("selftest-goes-default")
+        text = older.read_text(encoding="utf-8")
+        older.write_text(text.replace("wa_state: private\n", "").replace("wa_draft: true\n", ""),
+                         encoding="utf-8", newline="\n")
+        payload = wa_create.build_payload(older, "world")
+        check("and so does a file from before there was a choice",
+              payload["state"] == "private" and payload["isDraft"] is True)
+
+        changed = entities.set_frontmatter("selftest-goes-default",
+                                           {"wa_state": "public", "wa_draft": "false"})
+        check("until it is created, the choice can be changed",
+              changed["frontmatter"].get("wa_state") == "public"
+              and changed["frontmatter"].get("wa_draft") == "false")
+        try:
+            entities.set_frontmatter("selftest-goes-default", {"wa_state": "hidden"})
+            check("a state that is neither is refused", False, "it was saved")
+        except ValueError:
+            check("a state that is neither is refused", True)
+
+        # Once on World Anvil the keys say what the site holds, and the switch
+        # changes them; saving them here is refused.
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("wa_template: person", "wa_id: probe\nwa_template: person"),
+                        encoding="utf-8", newline="\n")
+        try:
+            entities.set_frontmatter("selftest-goes-public", {"wa_state": "private"})
+            check("once it is on World Anvil, the file's choice is not the way to change it",
+                  False, "it was saved")
+        except ValueError as exc:
+            check("once it is on World Anvil, the file's choice is not the way to change it",
+                  "switch" in str(exc), str(exc))
+    finally:
+        for slug in made:
+            try:
+                entities.remove(slug)
+            except Exception:  # noqa: BLE001 - cleanup of a scratch entity
+                pass
+    check("and the scratch entities are gone",
+          not any(e.slug.startswith("selftest-goes") for e in entities.listing()))

@@ -29,6 +29,11 @@ export default function NewEntity({
   const [template, setTemplate] = useState("");
   const [era, setEra] = useState("post-fall");
   const [category, setCategory] = useState("");
+  // How it goes onto World Anvil when it is created there. Every article used
+  // to go as a private Draft, and a Draft is kept from readers whatever its
+  // state, so each had to be switched twice once it was up.
+  const [state, setState] = useState<"private" | "public">("private");
+  const [draft, setDraft] = useState(true);
   const [paths, setPaths] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +73,7 @@ export default function NewEntity({
     setBusy(true);
     setError(null);
     try {
-      onCreated(await createEntity({ title, template, folder, era, category }));
+      onCreated(await createEntity({ title, template, folder, era, category, state, draft }));
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -180,9 +185,38 @@ export default function NewEntity({
           </p>
         )}
 
+        <div className="mb-4 grid grid-cols-3 gap-3">
+          <label>
+            <span className="mb-1 block text-xs font-medium text-slate-600">
+              On World Anvil
+            </span>
+            <select
+              value={state}
+              onChange={(e) => setState(e.target.value as "private" | "public")}
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+            >
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+          </label>
+          <label className="col-span-2 flex items-end gap-2 pb-1.5 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={draft}
+              onChange={(e) => setDraft(e.target.checked)}
+            />
+            Draft
+            <span className="text-[11px] text-slate-400">· kept from readers while it is one</span>
+          </label>
+        </div>
+
         <p className="mb-4 text-[11px] text-slate-500">
           Writes the file only. Putting it on World Anvil is a separate step, and
-          goes out as a private draft when you take it.
+          it goes out {state}
+          {draft ? " and as a Draft" : ", not a Draft"} when you take it.
+          {state === "public" && !draft
+            ? " Readers can see it once the world itself is public."
+            : " Readers will not see it until it is public and out of Draft."}
         </p>
 
         <div className="flex justify-end gap-2">

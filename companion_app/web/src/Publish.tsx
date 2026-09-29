@@ -20,10 +20,13 @@ import {
 export default function Publish({
   slug,
   title,
+  goesAs = { state: "private", draft: true },
   onPushed,
 }: {
   slug: string;
   title: string;
+  /** How the file says it goes onto World Anvil when created. */
+  goesAs?: { state: string; draft: boolean };
   onPushed: () => void;
 }) {
   const [plan, setPlan] = useState<PublishStatus | null>(null);
@@ -37,8 +40,11 @@ export default function Publish({
   async function createArticle() {
     if (
       !window.confirm(
-        `Create "${title}" on World Anvil as a private draft?\n\n` +
-          "It will not be visible on the live world until you publish it there." +
+        `Create "${title}" on World Anvil, ${goesAs.state}` +
+          `${goesAs.draft ? " and as a Draft" : ", not a Draft"}?\n\n` +
+          (goesAs.state === "public" && !goesAs.draft
+            ? "Readers can see it once the world itself is public."
+            : "Readers will not see it until it is public and out of Draft.") +
           categoriesToMake(plan?.newCategories ?? []),
       )
     ) {
@@ -231,9 +237,9 @@ export default function Publish({
 
       {created && (
         <p className="mt-2 text-xs text-emerald-800">
-          Created as a {created.state} draft, article{" "}
-          <span className="font-mono">{created.wa_id.slice(0, 8)}</span>. It stays
-          off the live world until you publish it there.
+          Created {created.state}
+          {created.draft === false ? ", not a Draft" : " and as a Draft"}, article{" "}
+          <span className="font-mono">{created.wa_id.slice(0, 8)}</span>.
           {created.categoriesMade && created.categoriesMade.length > 0 &&
             ` Made first: ${created.categoriesMade.join(", ")}.`}
           {created.pushed && created.pushed.length > 0 &&
