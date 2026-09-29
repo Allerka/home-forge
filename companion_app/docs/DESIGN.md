@@ -1108,8 +1108,10 @@ this tool. Uploading stays a thing to do in the editor.
   file as it was. A change that would strand writing — a section
   whose heading is a field of the old template and not the new one — is
   refused with the headings named. Once the article is on World Anvil `type`
-  is a label again and the panel says the template is set there: nothing has
-  been checked to change one over the API.
+  is read-only, in the panel and in `set_frontmatter`: nothing reads it where
+  a file has `wa_template`, which a published one always has, so an edit there
+  changed nothing, and nothing has been checked to change a template over the
+  API. The panel says the template is set on World Anvil.
 - **Writes to the corpus retry while the sync client has the file.** The repository is
   in a synced folder, which refuses a write it is mid-way through syncing with errno
   22. On 28 September three suite runs in a row met one each, in a canon file

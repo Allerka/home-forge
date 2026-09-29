@@ -701,6 +701,14 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
     """
     path = find(slug)
     front = _frontmatter(_read(path))
+    # Once on World Anvil the template is the site's, and `type` is read only
+    # where a file has no wa_template, which a published one always has. An
+    # edit there changed nothing, so it is not offered, and not taken.
+    if ("type" in values and front.get("wa_id")
+            and values["type"].strip() != (front.get("type") or "")):
+        raise ValueError(
+            f"{slug} is on World Anvil, so its type is fixed here; the "
+            "template is changed in the article's settings there.")
     retemplated = None
     wanted = (values.get("type") or "").strip().lower()
     wanted = TYPE_TO_TEMPLATE.get(wanted, wanted).lower()

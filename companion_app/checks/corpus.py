@@ -643,5 +643,14 @@ def a_template_can_be_changed_before_publishing() -> None:
     except ValueError as exc:
         check("one already on World Anvil is refused, and says where it changes",
               "World Anvil" in str(exc), str(exc))
+    # And its type is fixed: the refusal comes before anything is written.
+    before = entities.find(published.slug).read_bytes()
+    try:
+        entities.set_frontmatter(published.slug, {"type": "something else"})
+        check("a published entity's type is not taken", False, "it was saved")
+    except ValueError as exc:
+        check("a published entity's type is not taken, and says why",
+              "World Anvil" in str(exc)
+              and entities.find(published.slug).read_bytes() == before, str(exc))
     left = [e.slug for e in entities.listing() if e.slug.startswith("selftest-template")]
     check("and the scratch entities are gone", not left, ", ".join(left))
