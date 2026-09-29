@@ -341,19 +341,6 @@ export function saveSidebar(slug: string, rows: { label: string; value: string }
   });
 }
 
-/** Make an entity another template. Local only, and only before it is on
- *  World Anvil; it moves to the folder that template's articles sit in. */
-export function changeTemplate(slug: string, template: string) {
-  return json<Detail & { moved: { from: string; to: string } | null }>(
-    `/api/entities/${slug}/template`,
-    {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ template }),
-    },
-  );
-}
-
 export function listFolders() {
   return json<{
     folders: {
@@ -533,8 +520,17 @@ export function renameCategory(path: string, title: string, parent: string | nul
   });
 }
 
+/** What saving frontmatter did to the template: a `type` naming one makes
+ *  an entity that template, until it is on World Anvil. */
+export type Retemplated = {
+  from: string;
+  to: string;
+  moved: { from: string; to: string } | null;
+};
+
 export function saveFrontmatter(slug: string, values: Record<string, string>) {
-  return json<Detail>(`/api/entities/${slug}/frontmatter`, {
+  return json<Detail & { retemplated?: Retemplated | null }>(
+    `/api/entities/${slug}/frontmatter`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ values }),

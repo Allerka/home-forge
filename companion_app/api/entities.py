@@ -692,8 +692,25 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
 
     A key set to an empty string is removed, so a value can be cleared rather
     than left as a blank that reads like a deliberate setting.
+
+    Before an entity is on World Anvil, a `type` naming a template makes it
+    that template. `type` is where a person reaches to say what a thing is,
+    and it was a label that moved nothing: Marlene was retyped several times
+    and kept a Settlement's fields throughout. The template changes first, so
+    a change it refuses leaves the file as it was.
     """
     path = find(slug)
+    front = _frontmatter(_read(path))
+    retemplated = None
+    wanted = (values.get("type") or "").strip().lower()
+    wanted = TYPE_TO_TEMPLATE.get(wanted, wanted).lower()
+    if (wanted and not front.get("wa_id") and wanted in wa_templates.registry()
+            and wanted != _template_of(front).lower()):
+        was = _template_of(front)
+        moved = change_template(slug, wanted)["moved"]
+        retemplated = {"from": was, "to": wanted, "moved": moved}
+        path = find(slug)
+
     text = _read(path)
     if not text.startswith("---"):
         raise ValueError(f"{slug} has no frontmatter block")
@@ -724,7 +741,7 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
     if updated != text:
         save_text(path, updated)
         _wrote(path)
-    return detail(slug)
+    return {**detail(slug), "retemplated": retemplated}
 
 
 def _uncommitted(folder: pathlib.Path) -> list[str]:
