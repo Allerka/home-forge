@@ -21,8 +21,14 @@ from api import entities  # noqa: E402
 FAILURES: list[str] = []
 
 
-def put_back(path: pathlib.Path, before: bytes, rebuild: bool = False) -> None:
+def put_back(path: pathlib.Path, before: bytes, rebuild: bool | None = None) -> None:
     """Return a file to what it held, and make sure it got there.
+
+    A canon file's publishing copy is regenerated with it unless told
+    otherwise. Every save of a canon file regenerates the copy, frontmatter
+    included, so restoring the canon alone left the copy holding the probe:
+    Rivermouth's with a category that does not exist, Adrian II's without his
+    marriage.
 
     The write is not the only thing that can fail. A file something else on the
     machine has open refuses both the read and the write, and on this repository
@@ -35,6 +41,8 @@ def put_back(path: pathlib.Path, before: bytes, rebuild: bool = False) -> None:
     however it came to be changed.
     """
     import time
+    if rebuild is None:
+        rebuild = path.name == "canon.md"
     for attempt in range(4):
         try:
             if path.read_bytes() != before:
