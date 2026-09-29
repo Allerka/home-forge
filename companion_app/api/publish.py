@@ -126,6 +126,9 @@ def live_view(slug: str) -> dict:
         "wa_id": entity.wa_id,
         "url": live.get("url"),
         "state": live.get("state"),
+        # A Draft is kept from readers whatever its state says, and every
+        # article created here starts as one.
+        "draft": bool(live.get("isDraft")),
         "icon": icon_status(slug, live),
         "category": category_status(slug, live),
         "images": images(slug, live)["images"],
@@ -2119,6 +2122,12 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
 
     The world's own state gates every article in it, so while the world is
     private a public article is still out of a reader's sight.
+
+    Making one public turns Draft off too. Every article created here starts
+    as a private Draft, and World Anvil keeps a Draft from readers whatever
+    its state says: on 29 September nineteen articles switched to public here
+    were all still Drafts and none showed on the site. Making one private
+    leaves Draft as it is.
     """
     if state not in STATES:
         raise PublishError(f"an article is public or private, not {state!r}")
@@ -2130,12 +2139,21 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
 
     module = _push_module()
     try:
-        was = (module.fetch(entity.wa_id).get("state") or "").strip()
+        before = module.fetch(entity.wa_id)
+        was = (before.get("state") or "").strip()
+        was_draft = bool(before.get("isDraft"))
+        payload: dict = {}
         if was != state:
-            module.patch(entity.wa_id, {"state": state})
+            payload["state"] = state
+        if state == "public" and was_draft:
+            payload["isDraft"] = False
+        if payload:
+            module.patch(entity.wa_id, payload)
         # Read back through the cache: the write moves the article's date,
         # and the cached copy is what a check compares that against.
-        landed = (_cache(module, entity.wa_id).get("state") or "").strip()
+        after = _cache(module, entity.wa_id)
+        landed = (after.get("state") or "").strip()
+        draft = bool(after.get("isDraft"))
     except Exception as exc:  # noqa: BLE001
         raise _failure(exc, f"making the article {state}") from exc
 
@@ -2146,14 +2164,16 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
         entities.save_text(path, written)
         entities._wrote(path)
 
-    verified = landed == state
+    verified = landed == state and not (state == "public" and draft)
     done = None
     if commit and verified and was != state:
         folder = path.parent.relative_to(REPO).as_posix()
         done = commit_paths(REPO, [folder], f"Make {entity.title} {state}",
                             f"World Anvil now holds the article as {state}; it was {was or 'unknown'}.")
     return {**entities.detail(slug), "state": landed, "was": was,
-            "changed": was != landed, "verified": verified, "commit": done}
+            "draft": draft, "wasDraft": was_draft,
+            "changed": was != landed or was_draft != draft,
+            "verified": verified, "commit": done}
 
 
 def _chronicle(book: str):  # noqa: ANN202 - one of two modules

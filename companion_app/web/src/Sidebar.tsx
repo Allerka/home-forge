@@ -312,6 +312,19 @@ export default function Sidebar({
             {(() => {
               const found = spec(row.label);
               const options = found?.options ?? [];
+              if (found?.inverse) {
+                // Filled in on World Anvil from the other article's side, and
+                // refused if sent from here. Earth's Included Organizations
+                // stopped a whole push that way.
+                return (
+                  <div className={`flex-1 ${BOX} bg-slate-100`}>
+                    <span className="text-slate-600">{row.value || "—"}</span>
+                    <span className="ml-2 text-amber-800">
+                      · not sent from here; World Anvil fills this from {found.inverse}, so set it there
+                    </span>
+                  </div>
+                );
+              }
               if (found?.multi && options.length) {
                 return (
                   <MultiPicker

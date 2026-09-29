@@ -23,7 +23,7 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from .report import check, put_back  # noqa: E402
 
 
 def manifest_round_trips() -> None:
@@ -88,7 +88,7 @@ def the_hash_covers_what_a_push_sends() -> None:
         check("changing the icon moves the hash",
               wa_manifest.describe(icon_path)["hash"] != icon_was)
     finally:
-        icon_path.write_bytes(icon_front)
+        put_back(icon_path, icon_front)
         entities.rebuild(icon_path.parent)
     check("and putting it back settles it",
           wa_manifest.describe(icon_path)["hash"] == icon_was
@@ -108,7 +108,7 @@ def the_hash_covers_what_a_push_sends() -> None:
         check("and so does a row naming another article",
               wa_manifest.describe(path)["hash"] != was)
     finally:
-        path.write_bytes(before)
+        put_back(path, before)
     check("and the file is left as it was", path.read_bytes() == before)
     check("the hash is back where it started",
           wa_manifest.describe(path)["hash"] == was)
@@ -1432,6 +1432,34 @@ def an_article_can_be_made_public_or_private() -> None:
                   str({k: refused[k] for k in ("state", "verified")}))
             check("and the file says what the site holds, not what was asked",
                   refused["frontmatter"].get("wa_state") == "private")
+
+            # Every article created here starts as a private Draft, and a
+            # Draft is kept from readers whatever its state: nineteen switched
+            # to public on 29 September were still Drafts and never showed.
+            drafted = _Site(pathlib.Path(scratch), keeps=True)
+            drafted.held["isDraft"] = True
+            publish._push_module = lambda: drafted
+            out = publish.set_state(slug, "public", commit=False)
+            check("making a Draft public turns Draft off with it",
+                  drafted.sent == [{"state": "public", "isDraft": False}]
+                  and out["verified"] and out["draft"] is False,
+                  str(drafted.sent))
+            drafted.sent.clear()
+            publish.set_state(slug, "private", commit=False)
+            check("making one private leaves Draft alone",
+                  drafted.sent == [{"state": "private"}], str(drafted.sent))
+
+            clinging = _Site(pathlib.Path(scratch), keeps=True)
+            clinging.held.update(state="public", isDraft=True)
+            clinging.patch = lambda _id, payload: (clinging.sent.append(payload),
+                                                   clinging.held.update(
+                                                       {k: v for k, v in payload.items()
+                                                        if k != "isDraft"}))[0]
+            publish._push_module = lambda: clinging
+            kept = publish.set_state(slug, "public", commit=False)
+            check("a Draft World Anvil did not clear is not called public",
+                  not kept["verified"] and kept["draft"] is True,
+                  str({k: kept[k] for k in ("state", "draft", "verified")}))
 
         for bad, why in (("hidden", "a state that is not public or private"),):
             try:
