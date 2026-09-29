@@ -274,16 +274,16 @@ export default function Frontmatter({
             type{" "}
             <span className="text-slate-400">
               {detail.entity.wa_id
-                ? "· a label; the template is set on World Anvil"
+                ? "· fixed; the template is set on World Anvil"
                 : "· the template; changing it changes the fields, on Save"}
             </span>
           </span>
           {detail.entity.wa_id ? (
-            <input
-              value={current.type ?? ""}
-              onChange={(e) => edit("type", e.target.value)}
-              className="w-full rounded border border-slate-300 bg-white px-1.5 py-1"
-            />
+            // Fixed once on World Anvil: the template is the site's, and an
+            // edit here changed nothing.
+            <p className="px-1.5 py-1 font-mono text-slate-700">
+              {current.type ?? detail.entity.template}
+            </p>
           ) : (
             // Every template, with the one it has chosen. A list that
             // filtered as it was typed in hid the rest until something was.

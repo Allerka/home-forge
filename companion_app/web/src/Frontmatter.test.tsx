@@ -406,10 +406,11 @@ describe("the category, and where World Anvil thinks it is", () => {
       expect(type.value).toBe("organization");
     });
 
-    test("once on World Anvil, type is a label and says where the template is set", async () => {
+    test("once on World Anvil, type is read-only and says where the template is set", async () => {
       await mounted(agreeing);
-      expect(screen.getByText(/a label; the template is set on World Anvil/)).toBeDefined();
-      expect(screen.getByLabelText(/^type/).tagName).toBe("INPUT");
+      expect(screen.getByText(/fixed; the template is set on World Anvil/)).toBeDefined();
+      expect(screen.queryByRole("textbox", { name: /^type/ })).toBeNull();
+      expect(screen.queryByRole("combobox", { name: /^type/ })).toBeNull();
     });
   });
 });
