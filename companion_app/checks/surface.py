@@ -306,14 +306,19 @@ def a_failed_call_is_said_in_words() -> None:
 
     # The loop over the corpus stops once several in a row go unanswered,
     # rather than waiting out a timeout for every article in the world.
+    # The categories are stood in for. A full check reads them from their own
+    # address, which the broken one above does not reach, and this check once
+    # read the live categories and refiled 119 files through it.
     from wa import push as wa_push
-    was, was_pauses = wa_push.BASE, reading.PAUSES
+    was = wa_push.BASE, reading.PAUSES, publish.sync_categories
     try:
         wa_push.BASE = "https://not-a-real-host.invalid/api"
         reading.PAUSES = (0, 0)
+        publish.sync_categories = lambda commit=True: {  # noqa: ARG005
+            "renamed": [], "rewritten": [], "commit": None}
         plan = publish.plan_all(only_changed=False)
     finally:
-        wa_push.BASE, reading.PAUSES = was, was_pauses
+        wa_push.BASE, reading.PAUSES, publish.sync_categories = was
     stops_at = publish.UNANSWERED_IN_A_ROW
     check("a bulk check stops when nothing is answering",
           plan["considered"] == stops_at and len(plan["unreadable"]) == stops_at,

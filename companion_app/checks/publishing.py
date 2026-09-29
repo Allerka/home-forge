@@ -534,11 +534,22 @@ def renaming_a_category_carries_its_articles() -> None:
     print("\nrenaming a category")
     from api import publish
 
+    # Chosen from the tree as it stands, which is the author's and moves: a
+    # branch under People with something below it, and a category whose title
+    # kept its parentheses.
+    known = publish._category_by_path()
+    branch = next(p for p in sorted(known) if p.startswith("People / ")
+                  and p.count(" / ") == 1 and any(q.startswith(p + " / ") for q in known))
+    leaf = branch.rsplit(" / ", 1)[-1]
+    paren = next(p for p in sorted(known) if "(" in p.rsplit(" / ", 1)[-1])
+    above, paren_title = paren.rsplit(" / ", 1)
+    folk = f"{above} / {paren_title.split(' (')[0]} Folk"
+
     check("a path holds itself and what is filed inside it",
           publish._under("People", "People")
-          and publish._under("People", "People / Notable Persons")
+          and publish._under("People", branch)
           and not publish._under("People", "Peoples")
-          and not publish._under("People / Notable Persons", "People"))
+          and not publish._under(branch, "People"))
 
     # Renaming the top of a tree has to rewrite every file below it, at every
     # depth, and leave the rest of each path alone.
@@ -554,20 +565,20 @@ def renaming_a_category_carries_its_articles() -> None:
           and any(old.count(" / ") >= 2 for old in becomes),
           str(list(becomes.items())[:2]))
     check("and says which categories move with it",
-          "People / Notable Persons" in plan["descendants"])
+          branch in plan["descendants"])
 
     # Moving one is the same arithmetic with a different prefix.
-    moved = publish.category_plan("People / Notable Persons", "", "Locations")
+    moved = publish.category_plan(branch, "", "Locations")
     check("moving one rewrites the same way",
-          moved["becomes"] == "Locations / Notable Persons"
-          and all(row["becomes"].startswith("Locations / Notable Persons")
+          moved["becomes"] == f"Locations / {leaf}"
+          and all(row["becomes"].startswith(f"Locations / {leaf}")
                   for row in moved["rewrites"]),
           moved["becomes"])
 
     for why, args in (
         ("a category nobody has", ("Nowhere At All", "x", None)),
         ("a title holding a path separator", ("People", "A / B", None)),
-        ("a parent inside itself", ("People", "", "People / Notable Persons")),
+        ("a parent inside itself", ("People", "", branch)),
     ):
         try:
             publish.category_plan(*args)
@@ -580,7 +591,7 @@ def renaming_a_category_carries_its_articles() -> None:
     # planning added anything of its own.
     was = entities.uncommitted()
     publish.category_plan("People", "Folk")
-    publish.category_plan("People / Notable Persons", "", "Locations")
+    publish.category_plan(branch, "", "Locations")
     check("planning writes nothing", entities.uncommitted() == was,
           ", ".join(sorted(entities.uncommitted() - was)))
 
@@ -604,21 +615,20 @@ def renaming_a_category_carries_its_articles() -> None:
             "(", "").replace(")", "")
         entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
             slug, values["wa_category"])
-        done = publish.rename_category("People / Notable Persons / Norland (People)",
-                                       "Norland (Folk)", commit=False)
+        done = publish.rename_category(paren, paren_title.split(" (")[0] + " (Folk)",
+                                       commit=False)
     finally:
         (requests.patch, publish._category_settles,
          wa_categories.refetch_categories, wa_categories._wire,
          entities.set_frontmatter) = was_calls
     check("a rename World Anvil altered reports what it stored",
-          done["becomes"] == "People / Notable Persons / Norland Folk"
-          and done["asked"] == "People / Notable Persons / Norland (Folk)"
+          done["becomes"] == folk
+          and done["asked"] == folk.replace(" Folk", " (Folk)")
           and done["verified"] is False, str({k: done[k] for k in ("becomes", "asked")}))
     # Every file below it follows, sub-categories included — Royal Family sits
     # under it now — and none is left naming the path that was only asked for.
     check("and the files follow the path that exists, not the one asked for",
-          rewritten and all(v == "People / Notable Persons / Norland Folk"
-                            or v.startswith("People / Notable Persons / Norland Folk / ")
+          rewritten and all(v == folk or v.startswith(folk + " / ")
                             for v in rewritten.values()),
           str(sorted(set(rewritten.values()))))
 
@@ -633,8 +643,7 @@ def renaming_a_category_carries_its_articles() -> None:
         wa_categories.refetch_categories = lambda: 0
         publish._category_settles = lambda cid, title, was="": title
         entities.set_frontmatter = lambda slug, values: None
-        publish.rename_category("People / Notable Persons / Norland (People)",
-                                "", "People", commit=False)
+        publish.rename_category(paren, "", "Locations", commit=False)
     finally:
         (requests.patch, publish._category_settles,
          wa_categories.refetch_categories, wa_categories._wire,
@@ -642,6 +651,58 @@ def renaming_a_category_carries_its_articles() -> None:
     check("moving a category does not send its title back",
           len(sent) == 1 and "title" not in sent[0] and "parent" in sent[0],
           str(sent))
+
+
+def a_full_check_follows_the_categories() -> None:
+    """Checking everything reads the categories again before the articles.
+
+    A category moved on World Anvil changes no article's date and no article's
+    category id, so a full sweep that read only the articles reported nothing
+    after a whole branch moved from under Notable Persons to People.
+    """
+    print("\na full check follows the categories")
+    from api import publish
+
+    order: list[str] = []
+    answer: dict = {"renamed": [{"from": "A / B", "to": "B"}],
+                    "rewritten": [{"slug": "x"}, {"slug": "y"}],
+                    "commit": {"committed": True, "sha": "abc1234"}}
+
+    def sync(commit=True):  # noqa: ANN001, ANN202, ARG001
+        order.append("categories")
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def status(slug):  # noqa: ANN001, ANN202
+        order.append(slug)
+        raise publish.PublishError("stood in for")
+
+    was = (publish.sync_categories, publish.status)
+    try:
+        publish.sync_categories, publish.status = sync, status
+        found = publish.plan_all(only_changed=False)
+        check("the categories are read before any article",
+              order[:1] == ["categories"] and len(order) > 1, str(order[:3]))
+        check("and what they moved is reported with the check",
+              found["categories"] == {"renamed": answer["renamed"], "refiled": 2,
+                                      "commit": answer["commit"], "error": ""},
+              str(found["categories"]))
+
+        order.clear()
+        changed = publish.plan_all(only_changed=True)
+        check("a check of the changed ones alone does not read them",
+              "categories" not in order and changed["categories"] is None,
+              str(order[:3]))
+
+        order.clear()
+        answer = publish.PublishError("World Anvil did not answer")
+        failed = publish.plan_all(only_changed=False)
+        check("a failure reading them is said, and the articles are still read",
+              failed["categories"]["error"] == "World Anvil did not answer"
+              and len(order) > 1, str(failed["categories"]))
+    finally:
+        publish.sync_categories, publish.status = was
 
 
 def a_rename_on_the_site_is_followed() -> None:
@@ -713,13 +774,59 @@ def a_rename_on_the_site_is_followed() -> None:
           rewritten == {"charles-vii": "Folk / Notable Persons / Westerra People",
                         "elias-i": "Folk / Notable Persons"}, str(rewritten))
 
+    # The list read again somewhere else first, so before and after agree and
+    # no move shows. Files naming the gone path were stranded there for good.
+    # The article as last read holds its category by id, and a category of
+    # the same title under that id is the same one moved.
+    moved_tree = [dict(before[0]),
+                  {**before[2], "path": "People / Westerra People"}]
+    gone = "People / Notable Persons / Westerra People"
+    held = pathlib.Path(tempfile.mkdtemp())
+    (held / "w1.json").write_text('{"category": {"id": "s"}}', encoding="utf-8")
+    (held / "w2.json").write_text('{"category": {"id": "p"}}', encoding="utf-8")
+
+    def follow(rows_now: list) -> dict:
+        rewritten.clear()
+        was_cache = wa_categories.CACHE
+        try:
+            entities.categories = lambda: moved_tree
+            entities.listing = lambda: rows_now
+            entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
+                slug, values["wa_category"])
+            wa_categories.refetch_categories = lambda: 2
+            wa_categories.CACHE = held
+            publish.sync_categories(commit=False)
+        finally:
+            (entities.categories, entities.listing, entities.set_frontmatter,
+             wa_categories.refetch_categories) = was_calls
+            wa_categories.CACHE = was_cache
+        return dict(rewritten)
+
+    try:
+        # Listed first on purpose: w2's article sits under a category of
+        # another title, and w3 has no copy, so neither places the path
+        # itself. Charles VII's does, and every file naming it follows.
+        placed = follow([SimpleEntity("renamed", gone, "w2"),
+                         SimpleEntity("charles-vii", gone, "w1"),
+                         SimpleEntity("unread", gone, "w3")])
+        unplaced = follow([SimpleEntity("renamed", gone, "w2"),
+                           SimpleEntity("unread", gone, "w3")])
+    finally:
+        shutil.rmtree(held, ignore_errors=True)
+    check("a file left naming a gone path follows an article's category id",
+          placed == {slug: "People / Westerra People"
+                     for slug in ("renamed", "charles-vii", "unread")}, str(placed))
+    check("but not to a category of another title, nor with nothing to go on",
+          unplaced == {}, str(unplaced))
+
 
 class SimpleEntity:
     """Enough of an entity for the category checks: its slug and its filing."""
 
-    def __init__(self, slug: str, category: str) -> None:
+    def __init__(self, slug: str, category: str, wa_id: str | None = None) -> None:
         self.slug = slug
         self.category = category
+        self.wa_id = wa_id
 
 
 class _StandIn:

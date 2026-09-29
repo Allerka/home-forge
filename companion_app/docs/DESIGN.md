@@ -697,6 +697,20 @@ a path that no longer existed. Categories are known by id under their paths, so
 rewrites the files below each one, deepest match first so a renamed parent
 carries everything under it. The category panel's "read again" runs it.
 
+A check of everything on the publish page runs it too, before reading any
+article. Moving a category on the site changes no article's date and no
+article's category id, so on 29 September four branches moved from under
+Notable Persons to People and a full sweep saw nothing. Only the articles the
+author had refiled one at a time came back.
+
+Pairing by id finds nothing when the category list was read again somewhere
+else first, since before and after then agree. Files naming a path the site no
+longer has are then placed from the cached article. When that article's
+category id now has a path ending in the same title, the category is the same
+one moved, and every file naming the old path follows it. The same run showed
+the need: the suite read the categories while the files still named the old
+paths.
+
 **A category picked and then renamed before saving** is in no file, so the
 rename did not carry it, and saving wrote the old path. That is how Charles
 VII came to name "Westerra" after it had become "Westerra People". The panel now

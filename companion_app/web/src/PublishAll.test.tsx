@@ -21,6 +21,8 @@ type Script = {
   pushed?: (slug: string) => unknown;
   /** An article the job waits at until `release` is called. */
   holdAt?: string;
+  /** What reading the categories again found, for a check of everything. */
+  categories?: unknown;
 };
 
 const entry = (slug: string, over: Record<string, unknown> = {}) => ({
@@ -50,7 +52,7 @@ function backend(script: Script) {
     check: {
       scope: "changed", considered: 0, tracked: script.slugs.length,
       changedLocally: script.slugs.length, entries: [], unreadable: [],
-      uncreated: script.uncreated ?? [],
+      uncreated: script.uncreated ?? [], categories: script.categories ?? null,
     },
     look: { considered: 0, asked: slugs.length, entries: [], unreadable: [], coming: 0 },
     pull: { pulled: [], failed: [], quiet: [], verified: false },
@@ -246,6 +248,39 @@ describe("reading many articles", () => {
     await waitFor(() =>
       expect(screen.getAllByText(/could not be reached/).length).toBe(2));
     expect(screen.getByText(/1 of 8 tracked articles read/)).toBeDefined();
+  });
+
+  test("a category moved on World Anvil is said to have been followed", async () => {
+    const onPushed = vi.fn();
+    await serve({
+      slugs: ["a"],
+      categories: {
+        renamed: [{ from: "People / Notable Persons / Sunhold - People",
+                    to: "People / Sunhold - People" }],
+        refiled: 3, commit: { committed: true, sha: "abc1234" }, error: "",
+      },
+    });
+    page(onPushed);
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() => expect(screen.getByText(
+      "Followed 1 category moved or renamed on World Anvil, refiling 3 articles " +
+      "(abc1234): People / Notable Persons / Sunhold - People is now " +
+      "People / Sunhold - People.")).toBeDefined());
+    // The list beside the page is filed under the old paths until it reloads.
+    await waitFor(() => expect(onPushed).toHaveBeenCalled());
+  });
+
+  test("and one it could not read them for says so", async () => {
+    await serve({
+      slugs: ["a"],
+      categories: { renamed: [], refiled: 0, commit: null,
+                    error: "World Anvil did not answer in time" },
+    });
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByText(/categories could not be read again.*did not answer/))
+        .toBeDefined());
   });
 
   test("says plainly when nothing needs sending", async () => {

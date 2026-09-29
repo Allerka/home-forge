@@ -222,6 +222,9 @@ export default function PublishAll({
       if (!j.stopped && found.considered < j.total && found.unreadable.length) {
         setError(found.unreadable[found.unreadable.length - 1].reason);
       }
+      // Files moved to follow the site, so the list beside this page is
+      // filed under paths that are gone.
+      if (found.categories?.refiled) onPushed();
     } else if (j.kind === "look") {
       const found = j.result as BulkPullPlan;
       if (!j.stopped && found.considered < j.total && found.unreadable.length) {
@@ -504,7 +507,9 @@ export default function PublishAll({
               <div className="flex items-baseline gap-3">
                 <p className="text-sm text-slate-600">
                   {job.total === 0
-                    ? "Working out which articles to read…"
+                    ? job.now
+                      ? `Reading ${job.now} again…`
+                      : "Working out which articles to read…"
                     : `${words.done} ${job.done} of ${job.total} article${
                         job.total === 1 ? "" : "s"
                       }${
@@ -849,6 +854,23 @@ export default function PublishAll({
                 )}
               </div>
             )}
+
+            {plan.categories && (plan.categories.error ? (
+              <p className="mt-3 text-[11px] text-red-800">
+                The categories could not be read again, so a category moved
+                on World Anvil may not be followed yet: {plan.categories.error}
+              </p>
+            ) : plan.categories.renamed.length > 0 ? (
+              <p className="mt-3 text-[11px] text-slate-600">
+                {`Followed ${plan.categories.renamed.length} ${
+                  plan.categories.renamed.length === 1 ? "category" : "categories"
+                } moved or renamed on World Anvil, refiling ${plan.categories.refiled} ${
+                  plan.categories.refiled === 1 ? "article" : "articles"
+                }${plan.categories.commit?.sha ? ` (${plan.categories.commit.sha})` : ""}: ${
+                  plan.categories.renamed.map((r) => `${r.from} is now ${r.to}`).join("; ")
+                }.`}
+              </p>
+            ) : null)}
 
             {plan.entries.some((e) => e.settled) && (
               <p className="mt-3 text-[11px] text-slate-500">
