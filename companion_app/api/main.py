@@ -305,6 +305,24 @@ def chronology_add(body: NewChronologyEntry) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@app.post("/api/chronology/publish-all")
+def chronology_publish_all() -> dict:
+    """Create every titled entry not yet on World Anvil."""
+    try:
+        return publish.create_histories("ce")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/legacy-chronology/publish-all")
+def legacy_chronology_publish_all() -> dict:
+    """Create every titled AD entry not yet on its timeline."""
+    try:
+        return publish.create_histories("ad")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/chronology/{key}/publish")
 def chronology_publish(key: str) -> dict:
     """Create the entry on World Anvil as a private draft."""

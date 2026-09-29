@@ -178,7 +178,7 @@ def set_overlay(key: str, title: str | None = None,
     return next(e for e in entries() if e["key"] == key)
 
 
-def payload_for(entry: dict, timeline_id: str, state: str = "private") -> dict:
+def payload_for(entry: dict, timeline_id: str, state: str = "public") -> dict:
     """The historical entry World Anvil wants. A year and nothing finer."""
     return {
         "title": entry["title"],

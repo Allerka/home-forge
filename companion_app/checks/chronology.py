@@ -267,7 +267,7 @@ def the_legacy_chronology_holds() -> None:
     check("an entry is sent with its year and nothing finer",
           sent["year"] == rows[-1]["year"] and "month" not in sent and "day" not in sent)
     check("and to the timeline it was given",
-          sent["timelines"] == [{"id": "timeline-id"}] and sent["state"] == "private")
+          sent["timelines"] == [{"id": "timeline-id"}] and sent["state"] == "public")
     check("an update leaves out what a PATCH refuses or should not change",
           set(ad.update_payload(rows[-1])) == {"title", "content", "significance", "year"})
 
@@ -293,3 +293,54 @@ def the_legacy_chronology_holds() -> None:
           refused(lambda: ad.check_calendar({"calendar": {"id": ad.CE_CALENDAR}})))
     check("one linked to another calendar is taken",
           not refused(lambda: ad.check_calendar({"calendar": {"id": 100999}})))
+
+
+def pushing_every_entry_holds() -> None:
+    """Push all creates each titled entry not yet live, and stops when offline.
+
+    World Anvil is stood in for; what is checked is which entries are sent,
+    that an untitled one is named and left out, and that a failure saying the
+    site cannot be reached ends the run where the next would wait it out too.
+    """
+    print("\npushing every entry")
+    from api import publish
+
+    rows = [
+        {"key": "1", "heading": "1 AD", "titled": True, "wa_id": "live"},
+        {"key": "2", "heading": "2 AD", "titled": True, "wa_id": None},
+        {"key": "3", "heading": "3 AD", "titled": False, "wa_id": None},
+        {"key": "4", "heading": "4 AD", "titled": True, "wa_id": None},
+        {"key": "5", "heading": "5 AD", "titled": True, "wa_id": None},
+    ]
+    source = type("Book", (), {"entries": staticmethod(lambda: rows)})
+    sent: list[str] = []
+    outcome: dict[str, Exception] = {}
+
+    def create(key, book="ce"):  # noqa: ANN001, ANN202
+        sent.append(key)
+        if key in outcome:
+            raise outcome[key]
+        return {"key": key}
+
+    was = (publish._chronicle, publish.create_history, publish._push_module)
+    try:
+        publish._chronicle = lambda book: source
+        publish.create_history = create
+        publish._push_module = lambda: type("Site", (), {"THROTTLE": 0})
+        done = publish.create_histories("ad")
+        check("every titled entry not yet live is created, the live one left alone",
+              sent == ["2", "4", "5"] and done["created"] == ["2", "4", "5"], str(sent))
+        check("an untitled entry is named and not sent",
+              done["untitled"] == ["3 AD"] and "3" not in sent)
+
+        sent.clear()
+        outcome.update({"2": publish.PublishError("refused", "refused"),
+                        "4": publish.PublishError("unreachable", "offline")})
+        done = publish.create_histories("ad")
+        check("a refusal is reported and the run carries on",
+              done["failed"][0]["key"] == "2" and "4" in sent)
+        check("a failure saying World Anvil is unreachable stops the run",
+              sent == ["2", "4"] and [f["key"] for f in done["failed"]] == ["2", "4"],
+              str(sent))
+    finally:
+        publish._chronicle, publish.create_history, publish._push_module = was

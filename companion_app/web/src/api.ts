@@ -1062,6 +1062,33 @@ export function publishChronology(key: string) {
   );
 }
 
+/** What pushing every entry did. */
+export type PushedAll = {
+  created: string[];
+  failed: { key: string; heading: string; reason: string }[];
+  /** Entries left out because nobody has titled them yet. */
+  untitled: string[];
+};
+
+export function publishAllChronology() {
+  return json<PushedAll>("/api/chronology/publish-all", { method: "POST" });
+}
+
+export function publishAllLegacyChronology() {
+  return json<PushedAll>("/api/legacy-chronology/publish-all", { method: "POST" });
+}
+
+/** What a push-all run says once it is done. */
+export function pushedAllSummary(done: PushedAll): string {
+  const parts = [`${done.created.length} created`];
+  if (done.failed.length) {
+    parts.push(`${done.failed.length} failed (${done.failed[0].heading}: ` +
+      `${done.failed[0].reason})`);
+  }
+  if (done.untitled.length) parts.push(`${done.untitled.length} left out with no title`);
+  return parts.join(" · ");
+}
+
 /** An entry of the Legacy of Meridia chronology, dated by AD year alone. */
 export type LegacyChronologyEntry = {
   key: string;

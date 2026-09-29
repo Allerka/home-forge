@@ -4,7 +4,9 @@ import {
   addChronology,
   editChronology,
   listChronology,
+  publishAllChronology,
   publishChronology,
+  pushedAllSummary,
   updateChronology,
   readable,
 } from "./api";
@@ -44,6 +46,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  const [summary, setSummary] = useState("");
   // The prose belongs to the markdown, and now so does editing it.
   const [writing, setWriting] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -189,10 +192,32 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function sendAll(count: number) {
+    if (
+      !window.confirm(
+        `Create ${count} entr${count === 1 ? "y" : "ies"} on the World Anvil ` +
+          "timeline? Each is public.",
+      )
+    ) {
+      return;
+    }
+    setBusy("all");
+    setError(null);
+    setSummary("");
+    try {
+      setSummary(pushedAllSummary(await publishAllChronology()));
+      load();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function send(entry: ChronologyEntry) {
     if (
       !window.confirm(
-        `Create "${entry.title}" on the World Anvil timeline as a private draft?`,
+        `Create "${entry.title}" on the World Anvil timeline? It is public.`,
       )
     ) {
       return;
@@ -273,6 +298,19 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               {f}
             </button>
           ))}
+          {(data.entries.filter((e) => !e.wa_id && e.titled).length > 0) && (
+            <button
+              onClick={() =>
+                void sendAll(data.entries.filter((e) => !e.wa_id && e.titled).length)}
+              disabled={busy !== null}
+              title="Create every titled entry not yet on World Anvil, public"
+              className="rounded bg-amber-700 px-2 py-0.5 text-xs font-medium text-white disabled:bg-slate-300"
+            >
+              {busy === "all"
+                ? "Pushing…"
+                : `Push all (${data.entries.filter((e) => !e.wa_id && e.titled).length})`}
+            </button>
+          )}
           <button
             onClick={() => setAdding(!adding)}
             className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
@@ -381,6 +419,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
+      {summary && <p className="bg-emerald-50 px-6 py-2 text-xs text-emerald-800">{summary}</p>}
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
       <div className="flex-1 overflow-y-auto">
