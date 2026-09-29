@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Detail, LiveView } from "./api";
 import {
   listCategories, listFolders, pushCategory, readable, saveFrontmatter,
+  setArticleState,
 } from "./api";
 import IconPicker from "./IconPicker";
 import Categories from "./Categories";
@@ -123,10 +124,46 @@ export default function Frontmatter({
     listFolders().then((f) => setTemplates(f.templates)).catch(() => {});
   }, [detail.entity.wa_id]);
 
+  // Public or private on World Anvil. The live reading says what the site
+  // holds; the file's wa_state stands in until it arrives.
+  const shownState = (live?.state || detail.frontmatter.wa_state || "").toLowerCase();
+  const [switching, setSwitching] = useState(false);
+  const [stateSaid, setStateSaid] = useState<{ text: string; bad: boolean } | null>(null);
+
+  async function toggleState() {
+    const next = shownState === "public" ? "private" : "public";
+    if (!window.confirm(
+      `Make ${detail.entity.title} ${next} on World Anvil?` +
+      (next === "public"
+        ? " While the world itself is private, readers still cannot see it."
+        : " It leaves the live world for anyone but you."),
+    )) {
+      return;
+    }
+    setSwitching(true);
+    setStateSaid(null);
+    setError(null);
+    try {
+      const done = await setArticleState(detail.entity.slug, next);
+      onSaved(done);
+      onLive();
+      // World Anvil answers a write it ignored with the same success as one it
+      // kept, so this says what it holds now, read back.
+      setStateSaid(done.verified
+        ? { text: `Now ${done.state} on World Anvil` +
+            (done.commit?.committed ? ` (${done.commit.sha}).` : "."), bad: false }
+        : { text: `World Anvil kept it ${done.state || "unchanged"}; ` +
+            `the change to ${next} did not take.`, bad: true });
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   const readOnly = [
     ["entity", detail.frontmatter.entity ?? detail.entity.slug],
     ["wa_id", detail.frontmatter.wa_id ?? "not on World Anvil"],
-    ["wa_state", detail.frontmatter.wa_state ?? "—"],
   ] as const;
 
   return (
@@ -299,6 +336,38 @@ export default function Frontmatter({
             </select>
           )}
         </label>
+
+        <div className="col-span-2 xl:col-span-1">
+          <span className="mb-0.5 block text-slate-500">on World Anvil</span>
+          {detail.entity.wa_id ? (
+            <div className="flex items-center gap-2 py-1">
+              <button
+                role="switch"
+                aria-checked={shownState === "public"}
+                aria-label="public on World Anvil"
+                onClick={() => void toggleState()}
+                disabled={switching || !shownState}
+                className={`relative h-5 w-9 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                  shownState === "public" ? "bg-emerald-600" : "bg-slate-300"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${
+                    shownState === "public" ? "left-[1.125rem]" : "left-0.5"
+                  }`}
+                />
+              </button>
+              <span className="text-slate-700">
+                {switching ? "…" : shownState === "public" ? "Public" : shownState === "private" ? "Private" : "reading…"}
+              </span>
+            </div>
+          ) : (
+            <p className="py-1 text-slate-400">not yet; it is created private</p>
+          )}
+          {stateSaid && (
+            <p className={stateSaid.bad ? "text-red-700" : "text-emerald-800"}>{stateSaid.text}</p>
+          )}
+        </div>
 
         {/* One entity in the corpus is cross-border. Shown for every article
             it was noise on the rest, so it appears once it has a value or

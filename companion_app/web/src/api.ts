@@ -938,6 +938,24 @@ export type CategoryStatus = {
   verified?: boolean;
 };
 
+/** What making an article public or private did, read back from the site.
+ *  `state` is what World Anvil holds afterwards, whatever was asked. */
+export type StateChange = Detail & {
+  state: string;
+  was: string;
+  changed: boolean;
+  verified: boolean;
+  commit: Commit | null;
+};
+
+export function setArticleState(slug: string, state: "public" | "private") {
+  return json<StateChange>(`/api/entities/${slug}/state`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ state }),
+  });
+}
+
 export function pushCategory(slug: string) {
   return json<CategoryStatus>(`/api/entities/${slug}/category`, { method: "POST" });
 }

@@ -2054,6 +2054,81 @@ def push_category(slug: str, commit: bool = True) -> dict:
             "commit": commit_for(slug, ["category"]) if commit and verified else None}
 
 
+STATES = ("public", "private")
+
+
+def _with_state(text: str, state: str) -> str:
+    """The file with `wa_state` set in its frontmatter, below `wa_template`
+    where it has none, which is where every seeded file carries it."""
+    if not text.startswith("---"):
+        return text
+    close = text.find("\n---", 3)
+    if close == -1:
+        return text
+    lines = text[4:close].split("\n")
+    at = next((i for i, line in enumerate(lines)
+               if line.split(":", 1)[0].strip() == "wa_state"), None)
+    if at is None:
+        after = next((i for i, line in enumerate(lines)
+                      if line.split(":", 1)[0].strip() == "wa_template"), len(lines) - 1)
+        lines.insert(after + 1, f"wa_state: {state}")
+    else:
+        lines[at] = f"wa_state: {state}"
+    return "---\n" + "\n".join(lines) + text[close:]
+
+
+def set_state(slug: str, state: str, commit: bool = True) -> dict:
+    """Make the article public or private on World Anvil.
+
+    `state` is a plain string on the article, `public` or `private`, apart
+    from the draft and WIP flags. Creating sends it; nothing had ever changed
+    it afterwards, so the switch lived only in World Anvil's own editor.
+
+    The change is read back before anything here says it happened: World
+    Anvil answers a write it has quietly ignored with the same success as one
+    it kept, which is how the calendar setting failed. Whatever the site
+    holds afterwards is what the file records in `wa_state`, and the file is
+    committed when the change landed.
+
+    The world's own state gates every article in it, so while the world is
+    private a public article is still out of a reader's sight.
+    """
+    if state not in STATES:
+        raise PublishError(f"an article is public or private, not {state!r}")
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        raise PublishError("this entity is not on World Anvil yet; it is created "
+                           "private, and can be made public once it is there")
+
+    module = _push_module()
+    try:
+        was = (module.fetch(entity.wa_id).get("state") or "").strip()
+        if was != state:
+            module.patch(entity.wa_id, {"state": state})
+        # Read back through the cache: the write moves the article's date,
+        # and the cached copy is what a check compares that against.
+        landed = (_cache(module, entity.wa_id).get("state") or "").strip()
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, f"making the article {state}") from exc
+
+    # The file says what the site holds, whichever way that came out.
+    text = path.read_text(encoding="utf-8")
+    written = _with_state(text, landed) if landed else text
+    if written != text:
+        entities.save_text(path, written)
+        entities._wrote(path)
+
+    verified = landed == state
+    done = None
+    if commit and verified and was != state:
+        folder = path.parent.relative_to(REPO).as_posix()
+        done = commit_paths(REPO, [folder], f"Make {entity.title} {state}",
+                            f"World Anvil now holds the article as {state}; it was {was or 'unknown'}.")
+    return {**entities.detail(slug), "state": landed, "was": was,
+            "changed": was != landed, "verified": verified, "commit": done}
+
+
 def _chronicle(book: str):  # noqa: ANN202 - one of two modules
     """The chronology a key belongs to: Common Era, or the AD one."""
     if book == "ad":

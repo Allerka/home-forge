@@ -54,7 +54,7 @@ function detail(frontmatter: Record<string, string> = {}): Detail {
 }
 
 function serving() {
-  const state = { known: categories };
+  const state = { known: categories, stubborn: false };
   const sent: { url: string; method: string; body: unknown }[] = [];
   const fetcher = vi.fn((url: string, init?: RequestInit) => {
     if (init?.method) {
@@ -69,6 +69,15 @@ function serving() {
     if (url === "/api/categories" && init?.method === "POST") {
       const { title, parent } = JSON.parse(String(init.body));
       return answer({ id: "new", title, path: parent ? `${parent} / ${title}` : title });
+    }
+    if (url.endsWith("/state")) {
+      const wanted = JSON.parse(String(init!.body)).state;
+      // "stubborn" stands in for World Anvil answering success and keeping
+      // the old value, which it has done to other settings.
+      const kept = state.stubborn ? "private" : wanted;
+      return answer({ ...detail({ wa_state: kept }), state: kept, was: "private",
+                      changed: kept !== "private", verified: kept === wanted,
+                      commit: kept === wanted ? { committed: true, sha: "abc1234" } : null });
     }
     if (url === "/api/folders") {
       return answer({ folders: [], templates: ["organization", "person", "settlement"] });
@@ -114,7 +123,7 @@ function serving() {
     }
     return answer({ slug: "norland", tracked: true, local: "", moved: true });
   });
-  return { fetcher, sent };
+  return { fetcher, sent, state };
 }
 
 async function mounted(
@@ -211,10 +220,14 @@ describe("editing the keys a person owns", () => {
 
   test("the keys World Anvil owns are shown but not editable", async () => {
     await mounted();
-    for (const key of ["wa_template", "wa_id", "wa_state", "entity"]) {
+    for (const key of ["wa_template", "wa_id", "entity"]) {
       expect(screen.getByText(`${key}:`)).toBeDefined();
     }
     expect(screen.queryByLabelText("wa_id")).toBeNull();
+    // wa_state is the public/private switch now, showing the file's value
+    // until the live reading arrives.
+    expect(screen.getByRole("switch", { name: "public on World Anvil" })
+      .getAttribute("aria-checked")).toBe("true");
   });
 });
 
@@ -411,6 +424,63 @@ describe("the category, and where World Anvil thinks it is", () => {
       expect(screen.getByText(/fixed; the template is set on World Anvil/)).toBeDefined();
       expect(screen.queryByRole("textbox", { name: /^type/ })).toBeNull();
       expect(screen.queryByRole("combobox", { name: /^type/ })).toBeNull();
+    });
+  });
+
+  describe("public or private", () => {
+    const privately = { ...agreeing, state: "private" } as LiveView;
+
+    test("a switch shows what World Anvil holds", async () => {
+      await mounted(privately);
+      const flip = screen.getByRole("switch", { name: "public on World Anvil" });
+      expect(flip.getAttribute("aria-checked")).toBe("false");
+      expect(screen.getByText("Private")).toBeDefined();
+    });
+
+    test("flipping it asks, sends the change, and says what came back", async () => {
+      const asked = vi.fn((_m?: string) => true);
+      vi.stubGlobal("confirm", asked);
+      const { sent, onSaved, onLive } = await mounted(privately);
+      await userEvent.click(screen.getByRole("switch", { name: "public on World Anvil" }));
+      await waitFor(() => expect(screen.getByText(/Now public on World Anvil \(abc1234\)/))
+        .toBeDefined());
+      expect(String(asked.mock.calls[0][0])).toMatch(/Make Norland public/);
+      const put = sent.find((s) => s.url.endsWith("/state"));
+      expect(put?.method).toBe("PUT");
+      expect(put?.body).toEqual({ state: "public" });
+      expect(onSaved).toHaveBeenCalled();
+      expect(onLive).toHaveBeenCalled();
+    });
+
+    test("answering no sends nothing", async () => {
+      vi.stubGlobal("confirm", () => false);
+      const { sent } = await mounted(privately);
+      await userEvent.click(screen.getByRole("switch", { name: "public on World Anvil" }));
+      expect(sent.some((s) => s.url.endsWith("/state"))).toBe(false);
+    });
+
+    test("a change World Anvil did not keep is said, not passed off as done", async () => {
+      vi.stubGlobal("confirm", () => true);
+      const served = serving();
+      served.state.stubborn = true;
+      vi.stubGlobal("fetch", served.fetcher);
+      render(<Frontmatter detail={detail()} live={privately} onLive={() => {}}
+        onRefiled={() => {}} onSaved={() => {}} />);
+      await userEvent.click(await screen.findByRole("switch", { name: "public on World Anvil" }));
+      await waitFor(() =>
+        expect(screen.getByText(/World Anvil kept it private; the change to public did not take/))
+          .toBeDefined());
+    });
+
+    test("an article not on World Anvil has no switch", async () => {
+      const served = serving();
+      vi.stubGlobal("fetch", served.fetcher);
+      const local = detail({ wa_id: "" });
+      local.entity.wa_id = null;
+      render(<Frontmatter detail={local} live={null} onLive={() => {}}
+        onRefiled={() => {}} onSaved={() => {}} />);
+      expect(await screen.findByText(/not yet; it is created private/)).toBeDefined();
+      expect(screen.queryByRole("switch")).toBeNull();
     });
   });
 });
