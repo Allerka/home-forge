@@ -1191,6 +1191,16 @@ this tool. Uploading stays a thing to do in the editor.
   picture unused, which is worse than the reading nobody took. The refusal
   comes back as 409, because the editor reads a gateway code as "the backend
   is not there" and a stop is not that.
+- **Another screen opens over the article; it does not replace it.** The
+  sidebar and the frontmatter hold their unsaved rows themselves, and opening
+  the publish screen took the editor off the page, so the rows went with it
+  and nothing said so — the navigation buttons never asked, and only picking
+  another article or pressing back did. The editor now stays on the page,
+  hidden, behind every other screen, so a round trip loses nothing and there
+  is nothing to ask about; the back-button prompt asks only when the move
+  would put a different article on screen. The other screens say when the
+  article behind them has unsaved changes, since a push sends only what is
+  saved.
 - **A sidebar field that takes several articles is edited as several.** The
   push has resolved and sent a list for these (Included Organizations,
   Recognised/Official Languages and the rest) since they were first published,
