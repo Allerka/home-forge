@@ -49,6 +49,7 @@ def main() -> int:
     sidebar.panel_and_plan_hold()
     sidebar.open_blocks_are_editable()
     sidebar.sidebar_choices_offered()
+    sidebar.several_articles_in_one_row()
     templates.the_editor_prompts_are_carried()
     pictures.article_images_resolve()
     pictures.the_world_default_cover_is_not_an_articles_own()

@@ -393,3 +393,42 @@ def a_refused_property_speaks_up() -> None:
     finally:
         path.write_bytes(before)
     check("the file is as it was found", path.read_bytes() == before)
+
+
+def several_articles_in_one_row() -> None:
+    """A row naming several articles, including one whose title has a slash.
+
+    "Druids/Druidism" is one article. Beside another it is written with ";",
+    and resolving split on "/" first and gave up before ";" was tried. The
+    article lookup is stood in for, so only the splitting is checked.
+    """
+    print("\nseveral articles in one row")
+    from wa import sidebar as wa_sidebar
+    from wa import templates as wa_templates
+
+    titles = {"Druids/Druidism": "d", "Star League": "s", "Order of Dawn": "o"}
+
+    def looked_up(field, value, template=""):  # noqa: ANN001, ANN202, ARG001
+        if value.strip() in titles:
+            return {"id": titles[value.strip()], "title": value.strip()}
+        raise wa_sidebar.Unresolved(f"no article titled {value.strip()!r}")
+
+    field = next(f for f in wa_templates.fields("location", "sidebar")
+                 if f.key == "includedOrganizations")
+    was = wa_sidebar.resolve
+    try:
+        wa_sidebar.resolve = looked_up
+        ids = lambda value: [r["id"] for r in wa_sidebar.resolve_many(field, value, "location")]  # noqa: E731
+        check("a title holding a slash resolves whole", ids("Druids/Druidism") == ["d"])
+        check("the corpus's own slash splits two titles",
+              ids("Star League/Order of Dawn") == ["s", "o"])
+        check("a slashed title beside another is found through ';'",
+              ids("Druids/Druidism; Star League") == ["d", "s"])
+        try:
+            wa_sidebar.resolve_many(field, "Star League / Nowhere", "location")
+            check("a part naming nothing is reported", False, "it resolved")
+        except wa_sidebar.Unresolved as exc:
+            check("a part naming nothing is reported, by name", "Nowhere" in str(exc),
+                  str(exc))
+    finally:
+        wa_sidebar.resolve = was
