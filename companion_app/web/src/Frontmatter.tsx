@@ -25,6 +25,7 @@ export default function Frontmatter({
   onRefiled,
   onSaved,
   onDirty,
+  registerSave,
 }: {
   detail: Detail;
   /** What World Anvil holds about this article, read once when it opened. */
@@ -35,6 +36,9 @@ export default function Frontmatter({
   onRefiled: () => void;
   onSaved: (next: Detail) => void;
   onDirty?: (dirty: boolean) => void;
+  /** Hands the page this panel's save while it holds unsaved values, so the
+   *  page's own Save saves them too; null when there is nothing to save. */
+  registerSave?: (save: (() => Promise<void>) | null) => void;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -123,6 +127,14 @@ export default function Frontmatter({
     if (detail.entity.wa_id) return;
     listFolders().then((f) => setTemplates(f.templates)).catch(() => {});
   }, [detail.entity.wa_id]);
+
+  // The page's Save counted this panel's unsaved values and saved only the
+  // text fields, so a frontmatter change sat unsaved behind "Save 1". The
+  // page is handed this panel's save instead, the current one each render.
+  useEffect(() => {
+    registerSave?.(dirty ? save : null);
+  });
+  useEffect(() => () => registerSave?.(null), [registerSave]);
 
   // Public or private on World Anvil. The live reading says what the site
   // holds; the file's wa_state stands in until it arrives.

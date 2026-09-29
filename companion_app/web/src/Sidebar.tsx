@@ -174,12 +174,16 @@ export default function Sidebar({
   rows,
   onSaved,
   onDirty,
+  registerSave,
 }: {
   slug: string;
   template: string;
   rows: Row[];
   onSaved: (detail: Detail) => void;
   onDirty?: (dirty: boolean) => void;
+  /** Hands the page this panel's save while it holds unsaved rows, so the
+   *  page's own Save saves them too; null when there is nothing to save. */
+  registerSave?: (save: (() => Promise<void>) | null) => void;
 }) {
   const [draft, setDraft] = useState<Row[] | null>(null);
 
@@ -244,6 +248,13 @@ export default function Sidebar({
       setBusy(false);
     }
   }
+
+  // The page's Save counts these rows among its unsaved changes, so it is
+  // handed the way to save them, the current one each render.
+  useEffect(() => {
+    registerSave?.(draft ? save : null);
+  });
+  useEffect(() => () => registerSave?.(null), [registerSave]);
 
   return (
     <section className="border-b border-slate-200 bg-slate-50 px-6 py-3">
