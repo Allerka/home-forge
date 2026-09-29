@@ -752,22 +752,45 @@ def set_frontmatter(slug: str, values: dict[str, str]) -> dict:
     return {**detail(slug), "retemplated": retemplated}
 
 
+def changed_paths(repo: pathlib.Path, *paths: str) -> list[str] | None:
+    """Files under `paths` whose working copy differs from the last commit, or
+    that git has never seen. -> None when git could not be asked.
+
+    Compared with HEAD and never with the index. The index lives in `.git`,
+    which is in a synced folder with the rest of the repository, and the sync client has put
+    an older copy of it back from another computer: yesterday's staged
+    versions of a file and the manifest, over a commit made that morning.
+    `git status` read that as work waiting, the publish page offered the file
+    to commit, the push had nothing new to commit, and the next check offered
+    it again.
+    """
+    import subprocess
+    quiet = ["git", "-c", "core.quotepath=false"]
+    try:
+        tracked = subprocess.run(
+            [*quiet, "diff", "HEAD", "--name-only", "--", *paths],
+            cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=15)
+        new = subprocess.run(
+            [*quiet, "ls-files", "--others", "--exclude-standard", "--", *paths],
+            cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if tracked.returncode != 0 or new.returncode != 0:
+        return None
+    return sorted({line.strip() for line in (tracked.stdout + "\n" + new.stdout).split("\n")
+                   if line.strip()})
+
+
 def _uncommitted(folder: pathlib.Path) -> list[str]:
     """Files under `folder` git has never seen, or holds changes for.
 
     Deleting something git has a copy of is undoable. Deleting work that was
     never committed is not, and that is the difference worth warning about.
     """
-    import subprocess
-    try:
-        result = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=all", "--",
-             folder.relative_to(REPO).as_posix()],
-            cwd=REPO, capture_output=True, text=True, timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
+    found = changed_paths(REPO, folder.relative_to(REPO).as_posix())
+    if found is None:
         return ["git could not be consulted; treat this as unrecoverable"]
-    return [line[3:] for line in result.stdout.split("\n") if line.strip()]
+    return found
 
 
 def uncommitted() -> set[str]:
@@ -779,35 +802,24 @@ def uncommitted() -> set[str]:
     Vital Statistics row reordered, a status changed, a label that composes
     nowhere — is never committed by the app at all and would otherwise pile up
     unnoticed.
+
+    Measured against the last commit, through `changed_paths`, and not
+    against git's index, which the sync client has been seen to replace.
     """
-    import subprocess
-    try:
-        result = subprocess.run(
-            ["git", "status", "--porcelain", "--untracked-files=all", "--",
-             *CORPUS_ROOTS],
-            cwd=REPO, capture_output=True, text=True, timeout=15,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return set()
-    if result.returncode != 0:
+    changed = changed_paths(REPO, *CORPUS_ROOTS)
+    if changed is None:
         return set()
 
     known = {p.parent.relative_to(REPO).as_posix(): p.parent.name
              for p in canon_paths()}
     found = set()
-    for line in result.stdout.split("\n"):
-        if not line.strip():
-            continue
-        # `XY path`, and a rename reads `XY old -> new`. Either side naming an
-        # entity folder counts: both are work that is not in the history yet.
-        path = line[3:].strip().strip('"')
-        for part in path.split(" -> "):
-            folder = part.rsplit("/", 1)[0] if "/" in part else part
-            while folder:
-                if folder in known:
-                    found.add(known[folder])
-                    break
-                folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
+    for path in changed:
+        folder = path.rsplit("/", 1)[0] if "/" in path else path
+        while folder:
+            if folder in known:
+                found.add(known[folder])
+                break
+            folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
     return found
 
 

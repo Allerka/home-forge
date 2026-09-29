@@ -1158,6 +1158,16 @@ this tool. Uploading stays a thing to do in the editor.
   a file has `wa_template`, which a published one always has, so an edit there
   changed nothing, and nothing has been checked to change a template over the
   API. The panel says the template is set on World Anvil.
+- **"Not committed" is measured against the last commit, never the index.**
+  `.git` is in a synced folder with the rest of the repository, and the sync client put back
+  a copy of the index from another computer: on 29 September `.git` held
+  `index-laptop`, `-2` and `-3` beside it, and the index carried yesterday's
+  staged Bethany Fennick and a manifest from the night before over a commit
+  made that morning. `git status` read that as work waiting, the publish page
+  offered her to commit, the push had nothing new to commit, and the next
+  check offered her again. `changed_paths` compares the working tree with
+  HEAD and lists untracked files, and a commit stages its paths before asking
+  what differs, which also puts the index right for them.
 - **Writes to the corpus retry while the sync client has the file.** The repository is
   in a synced folder, which refuses a write it is mid-way through syncing with errno
   22. On 28 September three suite runs in a row met one each, in a canon file
