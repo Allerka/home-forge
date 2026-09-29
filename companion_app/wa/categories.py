@@ -51,6 +51,53 @@ def _wire() -> tuple[dict, dict, str]:
             "https://www.worldanvil.com/api/external/boromir")
 
 
+def list_categories() -> list[dict]:
+    """The world's categories as World Anvil lists them: id and title, no parent."""
+    import requests
+
+    _, post, base = _wire()
+    categories, offset = [], 0
+    while True:
+        r = requests.post(f"{base}/world/categories", params={"id": WORLD},
+                          json={"limit": 50, "offset": offset}, headers=post, timeout=25)
+        r.raise_for_status()
+        if r.json().get("success") is False:
+            raise RuntimeError("listing the categories returned success=false")
+        batch = r.json().get("entities", [])
+        categories.extend(batch)
+        if len(batch) < 50:
+            return categories
+        offset += 50
+
+
+def parent_of(cat_id: str) -> str | None:
+    """The id of the category this one is filed inside, None at the top level."""
+    import requests
+
+    headers, _, base = _wire()
+    r = requests.get(f"{base}/category", params={"id": cat_id, "granularity": 2},
+                     headers=headers, timeout=25)
+    r.raise_for_status()
+    parent = r.json().get("parent")
+    return parent.get("id") if isinstance(parent, dict) else None
+
+
+def remember_category(cat_id: str, title: str, parent: str | None) -> None:
+    """Add one category to the nested file the app reads, without re-reading all.
+
+    Making a category used to re-read every category in the world to learn of
+    it: a request each, twenty-seven of them, after every one made. Making a
+    branch of fourteen was hundreds of requests, and World Anvil dropped the
+    connection partway through one of those re-reads, after the category it
+    followed had been made. The file never learned of it, so trying again
+    would have made it a second time. What was made is already known here.
+    """
+    nested = json.loads(NESTED.read_text(encoding="utf-8")) if NESTED.is_file() else {}
+    nested[cat_id] = {"title": title, "parent": parent, "articles": 0}
+    NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+
+
 def refetch_categories() -> int:
     """Re-read the categories alone. -> how many the world has.
 

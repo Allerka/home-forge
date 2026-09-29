@@ -1597,7 +1597,11 @@ def create_category(title: str, parent: str = "") -> dict:
         raise PublishError("created, but no category id came back")
 
     held = _category_settles(made["id"], title) or title
-    wa_categories.refetch_categories()
+    # Recorded as made. Re-reading every category to learn of this one was a
+    # request each, and a dropped connection partway through left the file
+    # unaware of a category World Anvil already had.
+    wa_categories.remember_category(made["id"], held,
+                                    known[parent]["id"] if parent else None)
     path = f"{parent} / {held}" if parent else held
     return {"id": made["id"], "title": held, "path": path,
             "state": made.get("state"), "url": made.get("url"),
@@ -1645,11 +1649,25 @@ def ensure_category(path: str) -> list[str]:
     level below it and the article itself would then name a path that does
     not exist.
     """
+    missing = missing_categories(path)
+    if not missing:
+        return []
+    # The local list can be behind the site: a run that stopped partway may
+    # have made a level it never recorded. So the site is asked first, and a
+    # category it already has under the same parent is taken, never made twice.
+    from wa import categories as wa_categories
+    try:
+        on_site = wa_categories.list_categories()
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "checking the categories World Anvil already has") from exc
+
     made: list[str] = []
-    for level in missing_categories(path):
+    for level in missing:
+        parent, _, title = level.rpartition(" / ")
+        if _adopt_category(title, parent, on_site):
+            continue
         if made:
             time.sleep(_push_module().THROTTLE)
-        parent, _, title = level.rpartition(" / ")
         result = create_category(title, parent)
         if result["path"] != level:
             raise PublishError(
@@ -1658,6 +1676,29 @@ def ensure_category(path: str) -> list[str]:
                 "then create the article again.")
         made.append(level)
     return made
+
+
+def _adopt_category(title: str, parent: str, on_site: list[dict]) -> bool:
+    """Take a category World Anvil has and the local list does not. -> found.
+
+    Matched on title, then on parent, since two categories can share a title.
+    The listing carries no parent, so only a same-titled stranger is read.
+    """
+    from wa import categories as wa_categories
+    known = _category_by_path()
+    ids = {c["id"] for c in known.values()}
+    parent_id = known[parent]["id"] if parent else None
+    for row in on_site:
+        if (row.get("title") or "").strip() != title or row.get("id") in ids:
+            continue
+        try:
+            above = wa_categories.parent_of(row["id"])
+        except Exception as exc:  # noqa: BLE001 - turned into words
+            raise _failure(exc, "reading a category World Anvil already has") from exc
+        if above == parent_id:
+            wa_categories.remember_category(row["id"], title, parent_id)
+            return True
+    return False
 
 
 def rename_category(path: str, title: str = "", parent: str | None = None,

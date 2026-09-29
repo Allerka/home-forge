@@ -1194,8 +1194,19 @@ def creating_makes_its_category() -> None:
 
     known = {"People": {"id": "p", "title": "People", "path": "People"}}
     asked: list[tuple[str, str]] = []
+    from wa import categories as wa_categories
     was = (publish._category_by_path, publish.create_category,
            publish._push_module)
+    was_site = (wa_categories.list_categories, wa_categories.parent_of,
+                wa_categories.remember_category)
+    # What the site holds beyond the local list, and each one's parent.
+    site: list[dict] = []
+    parents: dict[str, str | None] = {}
+
+    def remember(cat_id, title, parent):  # noqa: ANN001, ANN202
+        above = next((k for k, v in known.items() if v["id"] == parent), "")
+        path = f"{above} / {title}" if above else title
+        known[path] = {"id": cat_id, "title": title, "path": path}
 
     def make(title, parent=""):  # noqa: ANN001, ANN202
         asked.append((title, parent))
@@ -1208,6 +1219,9 @@ def creating_makes_its_category() -> None:
         publish._category_by_path = lambda: dict(known)
         publish.create_category = make
         publish._push_module = lambda: type("Site", (), {"THROTTLE": 0})
+        wa_categories.list_categories = lambda: list(site)
+        wa_categories.parent_of = lambda cat_id: parents.get(cat_id)
+        wa_categories.remember_category = remember
 
         check("a path the world has is missing nothing",
               publish.missing_categories("People") == []
@@ -1237,6 +1251,19 @@ def creating_makes_its_category() -> None:
         check("an ambiguous bare title is left for the push to report",
               publish.missing_categories("Cities") == [])
 
+        # A run that stopped partway made a level the local list never learned
+        # of. The site is asked first, so it is taken and not made twice; a
+        # same-titled category under another parent is not.
+        site[:] = [{"id": "elsewhere", "title": "Vehicles"},
+                   {"id": "stray", "title": "Vehicles"}]
+        parents.update({"elsewhere": "p", "stray": "Legacy"})
+        asked.clear()
+        made = publish.ensure_category("Legacy / Vehicles / Ships")
+        check("a level the site already has under that parent is taken, not made",
+              asked == [("Ships", "Legacy / Vehicles")]
+              and known["Legacy / Vehicles"]["id"] == "stray"
+              and made == ["Legacy / Vehicles / Ships"], str(asked))
+
         # A push still refuses the path, and the check names what making it
         # would take, so the page can offer to.
         with tempfile.TemporaryDirectory() as scratch:
@@ -1253,3 +1280,5 @@ def creating_makes_its_category() -> None:
     finally:
         (publish._category_by_path, publish.create_category,
          publish._push_module) = was
+        (wa_categories.list_categories, wa_categories.parent_of,
+         wa_categories.remember_category) = was_site
