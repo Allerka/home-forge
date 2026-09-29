@@ -497,6 +497,14 @@ chronology they are for. Years and prose are edited in the markdown; the AD tab
 sets titles and significance only. The file's undated entries are counted and
 left there.
 
+**Timeline entries are created public.** The author's decision of 29 September
+2026: an entry is a dated line on a timeline already chosen for publishing,
+and the world itself is private, so nothing reaches a reader until the world is
+opened. Articles still arrive private. Both chronologies have a Push all that
+creates every titled entry not yet live, throttled, stopping at the first
+failure that says World Anvil cannot be reached, and naming any untitled
+entries it left out.
+
 **Drop-down and type lists are read off the editor page.** Each is a real
 `<select>` with the id `contentbundle_<template>_<key>`, and the option's value
 is what the form posts: a plain string for a choicesList field, a uuid where the

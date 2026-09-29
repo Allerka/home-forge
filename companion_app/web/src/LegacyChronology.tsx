@@ -3,7 +3,9 @@ import type { LegacyChronologyEntry, LegacyChronologySurvey } from "./api";
 import {
   editLegacyChronology,
   listLegacyChronology,
+  publishAllLegacyChronology,
   publishLegacyChronology,
+  pushedAllSummary,
   readable,
   updateLegacyChronology,
 } from "./api";
@@ -34,6 +36,7 @@ export default function LegacyChronology() {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string | null>(null);
+  const [summary, setSummary] = useState("");
 
   function load() {
     listLegacyChronology().then(setData).catch((e) => setError(readable(e)));
@@ -65,7 +68,7 @@ export default function LegacyChronology() {
   async function send(entry: LegacyChronologyEntry) {
     if (
       !window.confirm(
-        `Create "${entry.title}" on the ${data?.timeline} timeline as a private draft?`,
+        `Create "${entry.title}" on the ${data?.timeline} timeline? It is public.`,
       )
     ) {
       return;
@@ -74,6 +77,28 @@ export default function LegacyChronology() {
     setError(null);
     try {
       await publishLegacyChronology(entry.key);
+      load();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function sendAll(count: number) {
+    if (
+      !window.confirm(
+        `Create ${count} entr${count === 1 ? "y" : "ies"} on the ${data?.timeline} ` +
+          "timeline? Each is public.",
+      )
+    ) {
+      return;
+    }
+    setBusy("all");
+    setError(null);
+    setSummary("");
+    try {
+      setSummary(pushedAllSummary(await publishAllLegacyChronology()));
       load();
     } catch (e) {
       setError(readable(e));
@@ -103,6 +128,8 @@ export default function LegacyChronology() {
   if (error && !data) return <div className="p-6 text-sm text-red-700">{error}</div>;
   if (!data) return <div className="p-6 text-sm text-slate-400">Reading the chronology…</div>;
 
+  const ready = data.entries.filter((e) => !e.wa_id && e.titled).length;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <p className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px] text-slate-500">
@@ -120,6 +147,21 @@ export default function LegacyChronology() {
             "timeline entry needs a year."}
       </p>
 
+      {ready > 0 && (
+        <div className="flex items-center gap-3 border-b border-slate-200 px-6 py-2">
+          <button
+            onClick={() => void sendAll(ready)}
+            disabled={busy !== null}
+            className="rounded bg-amber-700 px-2 py-0.5 text-xs font-medium text-white disabled:bg-slate-300"
+          >
+            {busy === "all" ? "Pushing…" : `Push all (${ready})`}
+          </button>
+          <span className="text-[11px] text-slate-500">
+            every titled entry not yet on World Anvil, public
+          </span>
+        </div>
+      )}
+      {summary && <p className="bg-emerald-50 px-6 py-2 text-xs text-emerald-800">{summary}</p>}
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
       <div className="flex-1 overflow-y-auto">

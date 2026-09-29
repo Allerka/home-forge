@@ -2110,10 +2110,12 @@ def _legacy_timeline() -> str:
 
 
 def create_history(key: str, book: str = "ce") -> dict:
-    """Create one chronology entry on World Anvil as a private draft.
+    """Create one chronology entry on World Anvil, public.
 
-    Private, for the same reason a new article is: an entry appearing on the
-    live timeline should be the author's doing rather than a side effect.
+    Public by the author's decision of 29 September 2026. Unlike an article,
+    which arrives private, an entry is a dated line on a timeline the author
+    has already chosen to fill, and the world itself is private, so nothing
+    reaches a reader until the world is opened.
 
     An entry whose title is still the sentence it was cut from is refused. That
     title would go to the site exactly as it reads, and a machine-cut one is
@@ -2153,6 +2155,32 @@ def create_history(key: str, book: str = "ce") -> dict:
 
     chronology.remember(key, wa_id)
     return {**entry, "wa_id": wa_id, "created": True}
+
+
+def create_histories(book: str = "ce") -> dict:
+    """Create every titled entry not yet on World Anvil, one at a time.
+
+    Throttled between writes, and stopped at the first failure that says World
+    Anvil cannot be reached, since every later one would wait out the same
+    timeout. An entry with no title is left out and named, the way pushing one
+    alone refuses it.
+    """
+    chronology = _chronicle(book)
+    module = _push_module()
+    waiting = [e for e in chronology.entries() if not e["wa_id"]]
+    created, failed = [], []
+    untitled = [e["heading"] for e in waiting if not e["titled"]]
+    for entry in (e for e in waiting if e["titled"]):
+        if created or failed:
+            time.sleep(module.THROTTLE)
+        try:
+            created.append(create_history(entry["key"], book)["key"])
+        except PublishError as exc:
+            failed.append({"key": entry["key"], "heading": entry["heading"],
+                           "reason": str(exc)})
+            if exc.kind == "offline":
+                break
+    return {"created": created, "failed": failed, "untitled": untitled}
 
 
 def update_history(key: str, book: str = "ce") -> dict:

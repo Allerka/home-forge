@@ -154,7 +154,7 @@ WORLD = "502ff6e8-1055-4223-bf20-6cff5e2d49db"
 TIMELINE = "3a19d4c2-d5ba-48ed-b60d-6e0a07414949"   # History (Timeline View)
 
 
-def payload_for(entry: dict, state: str = "private") -> dict:
+def payload_for(entry: dict, state: str = "public") -> dict:
     """The historical entry World Anvil wants, from a parsed entry.
 
     Months count from one, confirmed against the calendar, and a range carries
