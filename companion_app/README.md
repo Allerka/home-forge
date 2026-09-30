@@ -13,6 +13,11 @@ after stopping it for a Python change, without collecting browser tabs.
 
 `start.bat /nobrowser` never opens one.
 
+The live app runs on the home server (`docs/DEPLOYMENT.md`), so `start.bat`
+starts the backend in offline mode: files are edited on this computer, and
+nothing reaches World Anvil. `start.bat /online` lifts that, for when the
+server cannot be used. `docs/HOSTING.md` section 2 says why.
+
 Two processes, if starting them by hand from the repository root:
 
 ```

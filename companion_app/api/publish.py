@@ -22,6 +22,7 @@ for path in (str(APP), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+from wa import env as wa_env  # noqa: E402
 from wa import properties as wa_properties  # noqa: E402
 from wa import reading  # noqa: E402
 from api import entities  # noqa: E402
@@ -64,6 +65,9 @@ def _failure(exc: Exception, doing: str) -> PublishError:
     """
     import requests
 
+    if isinstance(exc, wa_env.Offline):
+        # "offline", so a loop over the corpus stops rather than asking 145 times.
+        return PublishError(str(exc), "offline")
     if isinstance(exc, requests.exceptions.ConnectionError):
         return PublishError(
             f"World Anvil could not be reached while {doing}. "

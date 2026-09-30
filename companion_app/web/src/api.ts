@@ -79,6 +79,16 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether an error body is the backend's own `{"detail": ...}`. */
+function fromBackend(body: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === "object" && parsed !== null && "detail" in parsed;
+  } catch {
+    return false;
+  }
+}
+
 async function json<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
@@ -92,12 +102,16 @@ async function json<T>(url: string, init?: RequestInit): Promise<T> {
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    // In development the page is served by Vite, which proxies /api to the
-    // backend and answers 502 itself when nothing is listening. That is the
-    // same situation as a fetch that never got an answer, and reads the same
-    // way to whoever is looking at it.
-    const gateway = response.status === 502 || response.status === 503 ||
-      response.status === 504;
+    // The page is served by a proxy in front of the backend, Vite on a
+    // desktop and nginx on the server, and the proxy answers 502 itself when
+    // nothing is listening. That is the same situation as a fetch that never
+    // got an answer, and reads the same way to whoever is looking at it.
+    //
+    // The backend also answers 502, when World Anvil could not be reached or
+    // offline mode refused the call, and then it says why in a JSON `detail`.
+    // That is the backend talking, and its reason is what gets shown.
+    const gateway = (response.status === 502 || response.status === 503 ||
+      response.status === 504) && !fromBackend(detail);
     throw new ApiError(gateway ? "offline" : "refused", url, response.status, detail);
   }
   return response.json() as Promise<T>;
@@ -125,6 +139,8 @@ export type Health = {
   ok: boolean;
   templates: number;
   stale: boolean;
+  /** A desktop copy that edits files and never reaches World Anvil. */
+  offline?: boolean;
   working: Working[];
   lastJob: { id: string; kind: string; finishedAt: string };
 };

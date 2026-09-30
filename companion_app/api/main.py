@@ -1,7 +1,9 @@
 """HTTP layer for the Home Forge.
 
-Local only. Binds to 127.0.0.1 and holds no authentication of its own, because
-it is a single-user tool reading and writing files this user already owns.
+Holds no authentication of its own, because it is a single-user tool reading
+and writing files this user already owns. On a desktop it binds to 127.0.0.1;
+on the home server it sits behind a proxy reachable only over the owner's
+Tailscale network (docs/DEPLOYMENT.md).
 
 Run:
     companion_app/.venv/Scripts/python.exe -m uvicorn api.main:app --reload
@@ -14,8 +16,9 @@ import pathlib
 import sys
 import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -25,9 +28,25 @@ for path in (str(APP), str(APP.parent / "tools")):
         sys.path.insert(0, path)
 
 from api import chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
+from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
+
+# Held from the first moment rather than from the first credentials() call,
+# so the guarantee does not rest on which module happens to load them.
+if wa_env.offline():
+    wa_env.refuse_requests()
+
+
+@app.exception_handler(wa_env.Offline)
+def offline_mode(_request: Request, exc: wa_env.Offline) -> JSONResponse:
+    """A call to World Anvil, refused in offline mode, as a 409 with the reason.
+
+    Most routes turn a failed call into a PublishError themselves; this
+    answers for the ones that do not, such as creating a category.
+    """
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
 
 # The Vite dev server runs on another port; in a packaged build the frontend is
 # served from this app and the allowance is unused.
@@ -129,6 +148,9 @@ def health() -> dict:
         "ok": True,
         "templates": len(wa_templates.registry()),
         "stale": _code_stamp() != LOADED,
+        # A desktop copy started by start.bat, which edits files and never
+        # reaches World Anvil. The page says so for as long as it lasts.
+        "offline": wa_env.offline(),
         "working": working,
         # So a page can tell that a job it did not watch has ended.
         "lastJob": {"id": job["id"], "kind": job["kind"],
@@ -439,7 +461,9 @@ def publish_job_start(body: JobRequest) -> dict:
         raise HTTPException(status_code=400, detail="name at least one entity")
     # Credentials are checked here, where the answer can reach the page as an
     # error, rather than on the thread, where it would arrive as a finished
-    # job that failed.
+    # job that failed. Offline mode likewise: every article would fail in turn.
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
     try:
         publish._push_module()
     except publish.PublishError as exc:
