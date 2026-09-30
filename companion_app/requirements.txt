@@ -1,0 +1,6 @@
+# The backend's direct dependencies, pinned to what the desktops run.
+# pydantic and starlette come with fastapi; uvicorn[standard] brings httptools,
+# websockets, watchfiles, python-dotenv and PyYAML.
+fastapi==0.141.1
+uvicorn[standard]==0.53.0
+requests==2.34.2

@@ -28,7 +28,7 @@ if not exist "%PY%" (
   echo.
   echo   Make it with:
   echo     python -m venv companion_app\.venv
-  echo     companion_app\.venv\Scripts\pip install fastapi uvicorn requests
+  echo     companion_app\.venv\Scripts\pip install -r companion_app\requirements.txt
   echo.
   pause
   exit /b 1
