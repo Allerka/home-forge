@@ -617,6 +617,33 @@ describe("the other direction", () => {
       { kind: "pull", slugs: ["a", "b", "c"] });
   });
 
+  test("once written, nothing is left offering to write it again", async () => {
+    await checked(conflicted(["a", "b"]));
+    await userEvent.click(screen.getByRole("button", { name: "See what's different" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Write 2 / }));
+    await waitFor(() => expect(screen.getByText(/Pulled 2 articles/)).toBeDefined());
+    expect(screen.queryByRole("button", { name: /^Write / })).toBeNull();
+    expect(screen.queryByText(/World Anvil holds something newer/)).toBeNull();
+    // Nor is either still called a conflict by the check above.
+    expect(screen.queryByRole("button", { name: "See what's different" })).toBeNull();
+    expect(screen.getByText(/Those are off the lists above/)).toBeDefined();
+  });
+
+  test("but one that failed stays, ticked, to be tried again", async () => {
+    await checked(conflicted(["a", "b"], {
+      pulled: (slug) => slug === "b"
+        ? { failed: { slug, reason: "World Anvil answered 500" } }
+        : { row: { slug, pulled: ["History"], failed: [], kept: null, commit: null } },
+    }));
+    await userEvent.click(screen.getByRole("button", { name: "See what's different" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Write 2 / }));
+    // The partial result shows "Pulled 1" while b is still going, so what is
+    // waited for is the list as it stands once the job has finished.
+    expect(await screen.findByRole("button", { name: /^Write 1 article/ })).toBeDefined();
+    expect(screen.getByText(/Failed: b/)).toBeDefined();
+    expect(screen.getByText(/World Anvil holds something newer on 1 article/)).toBeDefined();
+  });
+
   test("and asks before writing over anything", async () => {
     const asked = vi.fn((_message?: string) => false);
     vi.stubGlobal("confirm", asked);
