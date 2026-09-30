@@ -73,6 +73,8 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  // The last choices are remembered, so one test's would be the next one's.
+  window.localStorage.clear();
 });
 
 describe("what the folder suggests", () => {
@@ -199,6 +201,68 @@ describe("creating the file", () => {
       expect(screen.getByText("meridia/nations/gravelmaw already exists")).toBeDefined(),
     );
     expect(screen.getByRole("button", { name: "Create" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("what was chosen last time", () => {
+  const field = (name: RegExp) => screen.getByRole("combobox", { name }) as HTMLSelectElement;
+
+  async function makeOne(choose: () => Promise<void>) {
+    const { onCreated } = await opened();
+    await userEvent.type(screen.getByPlaceholderText("The Green Plague"), "Gravelmaw");
+    await choose();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    cleanup();
+  }
+
+  test("opens on the folder, category and settings the last one was made with", async () => {
+    await makeOne(async () => {
+      await userEvent.selectOptions(field(/Folder/), "meridia/persons");
+      await userEvent.selectOptions(field(/category/), "Species / Beasts");
+      await userEvent.selectOptions(field(/On World Anvil/), "public");
+      await userEvent.click(screen.getByRole("checkbox", { name: /Draft/ }));
+    });
+    await opened();
+    await waitFor(() => expect(field(/Folder/).value).toBe("meridia/persons"));
+    expect(field(/category/).value).toBe("Species / Beasts");
+    expect(field(/On World Anvil/).value).toBe("public");
+    expect((screen.getByRole("checkbox", { name: /Draft/ }) as HTMLInputElement).checked)
+      .toBe(false);
+    expect(screen.getByText(/what you filed the last one here under/)).toBeDefined();
+  });
+
+  test("the category is remembered per folder, and another folder keeps its suggestion", async () => {
+    await makeOne(async () => {
+      await userEvent.selectOptions(field(/Folder/), "meridia/persons");
+      await userEvent.selectOptions(field(/category/), "Species / Beasts");
+    });
+    await opened();
+    await userEvent.selectOptions(field(/Folder/), "meridia/nations");
+    expect(field(/category/).value).toBe("Locations / Nations");
+    await userEvent.selectOptions(field(/Folder/), "meridia/persons");
+    expect(field(/category/).value).toBe("Species / Beasts");
+  });
+
+  test("a remembered category the world no longer has falls back to the suggestion", async () => {
+    window.localStorage.setItem("meridia.newEntity.last", JSON.stringify({
+      folder: "meridia/persons", era: "post-fall", state: "private", draft: true,
+      byFolder: { "meridia/persons": { template: "character", category: "People / Gone" } },
+    }));
+    await opened();
+    await waitFor(() => expect(field(/Folder/).value).toBe("meridia/persons"));
+    expect(field(/category/).value).toBe("Characters / Lineages");
+  });
+
+  test("nothing is remembered from a create that was refused", async () => {
+    const { onCreated } = await opened(() =>
+      new Response(JSON.stringify({ detail: "gravelmaw already exists" }), { status: 409 }));
+    await userEvent.type(screen.getByPlaceholderText("The Green Plague"), "Gravelmaw");
+    await userEvent.selectOptions(field(/On World Anvil/), "public");
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.getByText(/gravelmaw already exists/)).toBeDefined());
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("meridia.newEntity.last")).toBeNull();
   });
 });
 
