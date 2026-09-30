@@ -1,0 +1,7 @@
+{
+  "remote": "server",
+  "ssh": "user@homeserver.local",
+  "run": "docker exec -i -u 1000 -w /srv/home-forge home-forge python",
+  "restart": "docker restart home-forge",
+  "health": "http://homeserver.local:8080/api/health"
+}

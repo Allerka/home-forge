@@ -24,6 +24,9 @@ Claude outputs/
 
 # Local Python environment and discovery output for the companion app.
 companion_app/.venv/
+# Where the deploy reaches the server. Per desktop; deploy.example.json is the
+# committed shape of it.
+companion_app/deploy.json
 # Everything under schemas/ is fetched from World Anvil and can be fetched
 # again. Three files are the exception, and all three are read off the editor
 # page rather than served by any endpoint: the drop-down option lists, the type

@@ -1,0 +1,268 @@
+"""Ship the desktop's commits to the server, and bring the server's back.
+
+    companion_app\\deploy.bat          what a deploy would do; changes nothing
+    companion_app\\deploy.bat --go     do it
+
+The app runs from the server's working copy and commits there on every publish
+and pull. That makes a deploy a sync in both directions: the server's commits
+are merged here first, and only then is anything sent. Nothing is copied over
+the server's files, and nothing is forced.
+
+With --go, in order:
+
+1. Refuse if the app is running a publish job. A restart would cut it off.
+2. Fetch the server's branch and merge it here. A conflict stops the deploy
+   and leaves the merge for a person to finish.
+3. Push to the server's `deploy` branch. The branch the server has checked out
+   is never pushed to.
+4. Over SSH, run server_update.py. It runs the suite against the pushed commit
+   in a throwaway worktree, fast-forwards only if that passes, and rebuilds the
+   frontend when needed.
+5. Restart the backend and wait until /api/health reports the new code.
+
+The suite runs on the server alone. It takes a couple of minutes, and the
+server's run is the stronger check of the two: it tests the exact commit, in
+the environment it will run in, before the live copy moves.
+
+Only commits travel. Uncommitted work on either side stays where it is, and is
+listed so it is not mistaken for shipped.
+
+Settings live in companion_app/deploy.json, which is gitignored. Copy
+deploy.example.json and fill it in:
+
+    remote   the git remote naming the server's working copy
+    ssh      what `ssh` connects to, such as user@host
+    run      the command, on the server, that runs Python inside the app's
+             environment and working copy, as the backend's own user
+    restart  the command, on the server, that restarts the backend
+    health   the /api/health URL as this desktop reaches it
+"""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+REPO = HERE.parent
+SETTINGS = HERE / "deploy.json"
+KEYS = ("remote", "ssh", "run", "restart", "health")
+BRANCH = "master"
+DEPLOY = "deploy"
+HEALTH_WAIT = 90.0
+
+
+class Refused(Exception):
+    """A reason to stop, worded for the person at the terminal."""
+
+
+def settings() -> dict[str, str]:
+    if not SETTINGS.is_file():
+        raise Refused(f"no settings at {SETTINGS}. Copy deploy.example.json "
+                      "beside it and fill it in.")
+    held = json.loads(SETTINGS.read_text(encoding="utf-8"))
+    missing = [key for key in KEYS if not str(held.get(key) or "").strip()]
+    if missing:
+        raise Refused(f"{SETTINGS.name} has no value for: {', '.join(missing)}")
+    return {key: str(held[key]).strip() for key in KEYS}
+
+
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    done = subprocess.run(("git", *args), cwd=str(REPO), capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    if check and done.returncode != 0:
+        raise Refused(f"git {args[0]} failed: "
+                      + (done.stderr or done.stdout).strip()[:400])
+    return done
+
+
+def lines(output: str) -> list[str]:
+    return [line for line in output.splitlines() if line.strip()]
+
+
+def health(url: str) -> dict | None:
+    """What the backend says about itself, or None when it does not answer."""
+    try:
+        with urllib.request.urlopen(url, timeout=5) as answer:
+            return json.loads(answer.read().decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def ssh(cfg: dict[str, str], command: str) -> int:
+    """Run a command on the server with its output shown as it comes."""
+    return subprocess.run(["ssh", "-o", "BatchMode=yes", cfg["ssh"], command]).returncode
+
+
+def show(title: str, entries: list[str], limit: int = 15) -> None:
+    print(f"\n{title}")
+    for entry in entries[:limit]:
+        print(f"  {entry}")
+    if len(entries) > limit:
+        print(f"  ... and {len(entries) - limit} more")
+
+
+def kinds(files: list[str]) -> list[str]:
+    """What a set of changed files means for the server."""
+    said = []
+    if any(f == "companion_app/requirements.txt" for f in files):
+        said.append("new Python requirements")
+    if any(f.startswith("companion_app/web/") for f in files):
+        said.append("frontend rebuilt")
+    if any(f.endswith(".py") for f in files):
+        said.append("Python code")
+    corpus = [f for f in files if not f.startswith(("companion_app/", "tools/"))]
+    if corpus:
+        said.append(f"{len(corpus)} corpus files")
+    return said
+
+
+def survey(cfg: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Fetch the server's branch. -> (commits coming here, commits going there)."""
+    if git("remote", "get-url", cfg["remote"], check=False).returncode != 0:
+        raise Refused(f"there is no git remote named {cfg['remote']!r}. "
+                      "docs/HOSTING.md says how to add it.")
+    current = git("symbolic-ref", "--quiet", "--short", "HEAD", check=False).stdout.strip()
+    if current != BRANCH:
+        raise Refused(f"this copy is on {current or 'a detached HEAD'}; deploys go from {BRANCH}")
+    git("fetch", "--quiet", cfg["remote"], BRANCH)
+    theirs = f"refs/remotes/{cfg['remote']}/{BRANCH}"
+    incoming = lines(git("log", "--format=%h %s", f"HEAD..{theirs}").stdout)
+    outgoing = lines(git("log", "--format=%h %s", f"{theirs}..HEAD").stdout)
+    return incoming, outgoing
+
+
+def report(cfg: dict[str, str], incoming: list[str], outgoing: list[str]) -> dict | None:
+    theirs = f"refs/remotes/{cfg['remote']}/{BRANCH}"
+    if incoming:
+        show(f"From the server, to merge here ({len(incoming)}):", incoming)
+    if outgoing:
+        show(f"To the server ({len(outgoing)}):", outgoing)
+        files = lines(git("diff", "--name-only", f"{theirs}...HEAD").stdout)
+        print(f"  changes: {', '.join(kinds(files)) or 'none'}")
+    if not incoming and not outgoing:
+        print("\nThe server and this copy hold the same commits.")
+    loose = lines(git("status", "--porcelain").stdout)
+    if loose:
+        show("Uncommitted here, and not part of the deploy:", loose, limit=10)
+
+    state = health(cfg["health"])
+    if state is None:
+        print("\nThe backend is not answering at the health address.")
+    else:
+        busy = state.get("working") or []
+        stale = " It is running code older than its files." if state.get("stale") else ""
+        print(f"\nThe backend is up{', and busy' if busy else ''}.{stale}")
+    return state
+
+
+def merge_theirs(cfg: dict[str, str]) -> None:
+    done = git("merge", "-m", "Merge the server's commits",
+               f"refs/remotes/{cfg['remote']}/{BRANCH}", check=False)
+    if done.returncode == 0:
+        print("  merged the server's commits")
+        return
+    conflicted = lines(git("diff", "--name-only", "--diff-filter=U", check=False).stdout)
+    if conflicted:
+        raise Refused("the merge stopped on a conflict in:\n      "
+                      + "\n      ".join(conflicted)
+                      + "\n    Resolve and commit it, then deploy again. "
+                      "`git merge --abort` puts things back as they were.")
+    raise Refused("git would not merge the server's commits:\n    "
+                  + (done.stderr or done.stdout).strip()[:600])
+
+
+def wait_for(cfg: dict[str, str]) -> None:
+    print("  waiting for the backend...", flush=True)
+    deadline = time.monotonic() + HEALTH_WAIT
+    state = None
+    while time.monotonic() < deadline:
+        state = health(cfg["health"])
+        if state and state.get("ok") and not state.get("stale"):
+            print("  the backend is up on the new code")
+            return
+        time.sleep(2)
+    said = "is not answering" if state is None else "is answering, but reports stale code"
+    raise Refused(f"after {HEALTH_WAIT:.0f} s the backend {said}. The files on the "
+                  "server are updated; check the backend's logs.")
+
+
+def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None:
+    busy = (state or {}).get("working") or []
+    if busy:
+        job = busy[0]
+        raise Refused(f"the app is running a {job.get('what')} job "
+                      f"({job.get('done')}/{job.get('total')}). Deploy after it finishes.")
+    if state is None:
+        print("\nThe backend is not answering, so no job can be checked. Going ahead.")
+
+    print("\nDeploying")
+    if incoming:
+        merge_theirs(cfg)
+    theirs = f"refs/remotes/{cfg['remote']}/{BRANCH}"
+    if not lines(git("log", "--format=%h", f"{theirs}..HEAD").stdout):
+        if state and state.get("stale"):
+            print("  nothing new to send, but the backend is stale; restarting it")
+            restart(cfg)
+        else:
+            print("  nothing to send; this copy now holds everything the server has")
+        return
+
+    sha =git("rev-parse", "HEAD").stdout.strip()
+    pushed = git("push", "--quiet", cfg["remote"], f"HEAD:refs/heads/{DEPLOY}", check=False)
+    if pushed.returncode != 0:
+        raise Refused("the push was refused:\n    "
+                      + (pushed.stderr or pushed.stdout).strip()[:600])
+    print(f"  pushed {sha[:10]} to the server's {DEPLOY} branch")
+
+    code = ssh(cfg, f"{cfg['run']} companion_app/scripts/server_update.py {sha}")
+    if code == 2 and not (state and state.get("stale")):
+        print("  the server was already at this commit")
+        return
+    if code not in (0, 2):
+        raise Refused("the server refused the update (above). Its files are as they were "
+                      "unless it says otherwise.")
+    restart(cfg)
+    git("fetch", "--quiet", cfg["remote"], BRANCH)
+    if git("rev-parse", f"refs/remotes/{cfg['remote']}/{BRANCH}").stdout.strip() != sha:
+        raise Refused(f"the server's {BRANCH} is not at {sha[:10]} after the update")
+    print(f"\nDeployed {sha[:10]}.")
+
+
+def restart(cfg: dict[str, str]) -> None:
+    print("  restarting the backend...", flush=True)
+    if ssh(cfg, cfg["restart"]) != 0:
+        raise Refused("the restart command failed (above)")
+    wait_for(cfg)
+
+
+def main() -> int:
+    # Line by line, so these lines and the server's, which ssh writes
+    # straight to the console, come out in the order they happened.
+    sys.stdout.reconfigure(line_buffering=True, errors="replace")
+    go ="--go" in sys.argv[1:]
+    unknown = [a for a in sys.argv[1:] if a != "--go"]
+    if unknown:
+        print(__doc__)
+        return 1
+    try:
+        cfg = settings()
+        incoming, outgoing = survey(cfg)
+        state = report(cfg, incoming, outgoing)
+        if not go:
+            print("\nNothing was changed. Run again with --go to deploy.")
+            return 0
+        deploy(cfg, incoming, state)
+    except Refused as why:
+        print(f"\nStopped: {why}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
