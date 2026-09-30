@@ -193,14 +193,16 @@ describe("editing what belongs to the timeline", () => {
 });
 
 describe("sending an entry", () => {
-  test("creating one asks first, and says it goes out private", async () => {
+  test("creating one asks first, and says it goes out public", async () => {
     const asked = vi.fn((_message?: string) => true);
     vi.stubGlobal("confirm", asked);
     const { sent } = await mounted([entry({ wa_id: null })]);
     await userEvent.click(screen.getByRole("button", { name: "Push entry" }));
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0].method).toBe("POST");
-    expect(String(asked.mock.calls[0][0])).toMatch(/private draft/);
+    // Public by the author's choice: the world itself is private, so a
+    // timeline entry reaches nobody until the world is opened.
+    expect(String(asked.mock.calls[0][0])).toMatch(/It is public/);
   });
 
   test("answering no creates nothing", async () => {
