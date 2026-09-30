@@ -647,6 +647,9 @@ def field_choices(template: str) -> list[dict]:
                "multi": field.is_multi, "options": [], "closed": False,
                "composed": False, "offered": True,
                "order": 3000 + len(out),
+               # The editor's own prompt for the field, shown under the row
+               # while it is being edited, the way the editor shows it.
+               "hint": wa_templates.hint(template, field.key),
                # Filled in from the other article's side and refused here, so
                # it is recognised on a row that has it and not suggested.
                "inverse": INVERSE.get(field.key, "")}
@@ -674,7 +677,8 @@ def field_choices(template: str) -> list[dict]:
         out.append({"label": label, "key": key, "kind": "text",
                     "multi": False, "options": [], "closed": False,
                     "composed": False, "offered": True,
-                    "order": 1000 + index})
+                    "order": 1000 + index,
+                    "hint": wa_templates.hint(template, key)})
 
     # Labels with no field of their own that are still published, written into
     # the open-ended panel as a line of their own. Every one is listed, so a row
@@ -686,5 +690,7 @@ def field_choices(template: str) -> list[dict]:
         out.append({"label": label, "key": wa_templates.panel_key(template), "kind": "text",
                     "multi": False, "options": [], "closed": False,
                     "composed": True, "offered": label in in_use,
-                    "order": 2000 + index})
+                    "order": 2000 + index,
+                    # No field of its own, so World Anvil has no prompt for it.
+                    "hint": ""})
     return sorted(out, key=lambda r: r["label"])

@@ -174,3 +174,58 @@ describe("a field that takes several articles", () => {
     after.forEach((box, i) => expect(box).toBe(before[i]));
   });
 });
+
+/**
+ * World Anvil's editor prints a prompt under a sidebar field while it is being
+ * edited: what the field is for, often with an example. The editor here shows
+ * the same prompt, under the row the cursor is in, and nowhere else, since a
+ * prompt under every row would bury the values.
+ */
+describe("a field's prompt", () => {
+  const PROMPT = "How many people live here, roughly.";
+  const hinted = [
+    {
+      label: "Population", key: "population", kind: "text", multi: false,
+      options: [], closed: false, composed: false, offered: true, order: 3000,
+      hint: PROMPT,
+    },
+    {
+      label: "Owning Organization", key: "owner", kind: "link", multi: false,
+      options: ["Order of Dawn"], closed: false, composed: false,
+      offered: true, order: 3001, hint: "",
+    },
+  ];
+
+  async function shown() {
+    vi.stubGlobal("fetch", vi.fn(() =>
+      Promise.resolve(new Response(
+        JSON.stringify({ template: "location", labels: hinted }), { status: 200 }))));
+    render(<Sidebar slug="earth" template="location" rows={[
+      { label: "Population", value: "8 million" },
+      { label: "Owning Organization", value: "Order of Dawn" },
+    ]} onSaved={() => {}} />);
+    await waitFor(() => expect(screen.getByDisplayValue("8 million")).toBeDefined());
+    return userEvent.setup();
+  }
+
+  test("shows under the row being edited, and only then", async () => {
+    const user = await shown();
+    expect(screen.queryByText(PROMPT)).toBeNull();
+    await user.click(screen.getByDisplayValue("8 million"));
+    expect(screen.getByText(PROMPT)).toBeDefined();
+  });
+
+  test("goes when the cursor moves to another row", async () => {
+    const user = await shown();
+    await user.click(screen.getByDisplayValue("8 million"));
+    await user.click(screen.getAllByDisplayValue("Order of Dawn")[0]);
+    expect(screen.queryByText(PROMPT)).toBeNull();
+  });
+
+  test("stays while the cursor moves within the row", async () => {
+    const user = await shown();
+    await user.click(screen.getByDisplayValue("8 million"));
+    await user.click(screen.getAllByDisplayValue("Population")[0]);
+    expect(screen.getByText(PROMPT)).toBeDefined();
+  });
+});
