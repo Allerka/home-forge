@@ -21,6 +21,7 @@ import { useStored } from "./prefs";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
+import CommitChanges from "./CommitChanges";
 import SearchResults from "./SearchResults";
 import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
@@ -386,6 +387,7 @@ export default function App() {
   // and anything that would reach World Anvil is refused. Unrelated to
   // `offline` above, which is the backend itself not answering.
   const [offlineMode, setOfflineMode] = useState(false);
+  const [committing, setCommitting] = useState(false);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
   // The Vital Statistics rows and the frontmatter keep their own drafts, so
@@ -664,6 +666,15 @@ export default function App() {
         />
       )}
 
+      {committing && (
+        <CommitChanges
+          onClose={() => setCommitting(false)}
+          // The list marks entities holding uncommitted work; it is read again
+          // so those marks clear.
+          onCommitted={load}
+        />
+      )}
+
       <main className="flex flex-1 flex-col overflow-hidden">
         <Working
           working={working.filter((w) =>
@@ -744,11 +755,20 @@ export default function App() {
         )}
 
         {offlineMode && offline === null && (
-          <div className="border-b border-sky-300 bg-sky-50 px-6 py-2 text-sm text-sky-900">
-            <strong>Offline mode.</strong> This copy edits the files on this
-            computer and does not contact World Anvil, so publishing, pulling
-            and checking against the site are refused. Commit what changes
-            here and deploy it; publish from the server.
+          <div className="flex items-center gap-3 border-b border-sky-300 bg-sky-50 px-6 py-2 text-sm text-sky-900">
+            <span>
+              <strong>Offline mode.</strong> This copy edits the files on this
+              computer and does not contact World Anvil, so publishing, pulling
+              and checking against the site are refused. Commit what changes
+              here and deploy it; publish from the server.
+            </span>
+            {/* Offline only: online, the app commits as it publishes. */}
+            <button
+              onClick={() => setCommitting(true)}
+              className="ml-auto shrink-0 rounded border border-sky-400 bg-white px-2 py-0.5 text-xs font-medium hover:bg-sky-100"
+            >
+              Commit changes…
+            </button>
           </div>
         )}
 

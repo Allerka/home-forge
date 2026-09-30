@@ -27,7 +27,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
+from api import changes, chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
 from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
@@ -240,6 +240,29 @@ def save_frontmatter(slug: str, body: FrontmatterRequest) -> dict:
 def writing_tasks() -> dict:
     """What is left to write, derived from the corpus. Local only."""
     return todo.survey()
+
+
+@app.get("/api/changes")
+def pending_changes() -> dict:
+    """What differs from the last commit in the corpus. Local only; writes nothing."""
+    try:
+        return changes.pending()
+    except changes.ChangesError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class CommitRequest(BaseModel):
+    paths: list[str]
+    message: str
+
+
+@app.post("/api/changes/commit")
+def commit_changes(body: CommitRequest) -> dict:
+    """Commit the named files, in offline mode only."""
+    try:
+        return changes.commit(body.paths, body.message)
+    except changes.ChangesError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 class ChronologyEdit(BaseModel):

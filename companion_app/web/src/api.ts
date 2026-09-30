@@ -178,6 +178,42 @@ export function saveEntity(slug: string, fields: Record<string, string>) {
   });
 }
 
+/** A file that differs from the last commit, and the article it belongs to. */
+export type ChangedFile = {
+  path: string;
+  state: "modified" | "new" | "deleted";
+  title: string | null;
+};
+
+/** Work not yet committed, in the corpus and what the app records beside it. */
+export type Changes = {
+  offline: boolean;
+  files: ChangedFile[];
+  /** A commit message naming what changed, offered for editing. */
+  message: string;
+};
+
+export type Committed = {
+  committed: boolean;
+  sha: string;
+  subject: string;
+  /** What is still uncommitted afterwards. */
+  left: Changes;
+};
+
+export function pendingChanges() {
+  return json<Changes>("/api/changes");
+}
+
+/** Commit the named files. The backend refuses outside offline mode. */
+export function commitChanges(paths: string[], message: string) {
+  return json<Committed>("/api/changes/commit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ paths, message }),
+  });
+}
+
 export function previewField(slug: string, label: string, value: string) {
   return json<{ bbcode: string }>(`/api/entities/${slug}/preview`, {
     method: "POST",
