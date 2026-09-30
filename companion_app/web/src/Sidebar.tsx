@@ -214,6 +214,10 @@ export default function Sidebar({
   );
 
   const [typing, setTyping] = useState<Set<string>>(new Set());
+  // The row the cursor is in, whose field prompt shows under it. World Anvil's
+  // editor shows a sidebar field's prompt only while that field is being
+  // edited, and a prompt under every row would bury the values.
+  const [focused, setFocused] = useState<number | null>(null);
 
   function spec(label: string) {
     return known.get(label.trim().toLowerCase());
@@ -307,99 +311,116 @@ export default function Sidebar({
 
       <div className="space-y-1">
         {current.map((row, i) => (
-          <div key={i} className="flex gap-2">
-            {/* The list suggests rather than restricts, and every box keeps a
-                way to type something it does not offer. Amber marks a label
-                that goes nowhere at all — Symbol and the rest have no World
-                Anvil field either, but they are composed into the sidebar
-                panel, so they are on the list and are not flagged. */}
-            <Picker
-              value={row.label}
-              options={labels
-                .filter(
-                  (l) =>
-                    l.offered &&
-                    // A field one row already holds is gone from the others. A
-                    // second row on one field publishes nothing extra; it
-                    // overwrites, and which row wins is not worth finding out.
-                    (l.label === row.label ||
-                      !current.some((r, j) => j !== i && r.label === l.label)),
-                )
-                .map((l) => l.label)}
-              closed={false}
-              placeholder="Label"
-              typing={typing.has(`label-${i}`)}
-              onTyping={(on) => freeText(`label-${i}`, on)}
-              onPick={(next) => edit(i, { label: next })}
-              className={`w-56 shrink-0 ${
-                row.label.trim() && !spec(row.label) ? "text-amber-700" : ""
-              }`}
-            />
-            {(() => {
-              const found = spec(row.label);
-              const options = found?.options ?? [];
-              if (found?.inverse) {
-                // Filled in on World Anvil from the other article's side, and
-                // refused if sent from here. Earth's Included Organizations
-                // stopped a whole push that way.
-                return (
-                  <div className={`flex-1 ${BOX} bg-slate-100`}>
-                    <span className="text-slate-600">{row.value || "—"}</span>
-                    <span className="ml-2 text-amber-800">
-                      · not sent from here; World Anvil fills this from {found.inverse}, so set it there
-                    </span>
-                  </div>
-                );
+          <div
+            key={i}
+            onFocus={() => setFocused(i)}
+            onBlur={(e) => {
+              // Moving between the boxes of one row keeps its prompt up.
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setFocused((was) => (was === i ? null : was));
               }
-              if (found?.multi && options.length) {
+            }}
+          >
+            <div className="flex gap-2">
+              {/* The list suggests rather than restricts, and every box keeps a
+                  way to type something it does not offer. Amber marks a label
+                  that goes nowhere at all — Symbol and the rest have no World
+                  Anvil field either, but they are composed into the sidebar
+                  panel, so they are on the list and are not flagged. */}
+              <Picker
+                value={row.label}
+                options={labels
+                  .filter(
+                    (l) =>
+                      l.offered &&
+                      // A field one row already holds is gone from the others. A
+                      // second row on one field publishes nothing extra; it
+                      // overwrites, and which row wins is not worth finding out.
+                      (l.label === row.label ||
+                        !current.some((r, j) => j !== i && r.label === l.label)),
+                  )
+                  .map((l) => l.label)}
+                closed={false}
+                placeholder="Label"
+                typing={typing.has(`label-${i}`)}
+                onTyping={(on) => freeText(`label-${i}`, on)}
+                onPick={(next) => edit(i, { label: next })}
+                className={`w-56 shrink-0 ${
+                  row.label.trim() && !spec(row.label) ? "text-amber-700" : ""
+                }`}
+              />
+              {(() => {
+                const found = spec(row.label);
+                const options = found?.options ?? [];
+                if (found?.inverse) {
+                  // Filled in on World Anvil from the other article's side, and
+                  // refused if sent from here. Earth's Included Organizations
+                  // stopped a whole push that way.
+                  return (
+                    <div className={`flex-1 ${BOX} bg-slate-100`}>
+                      <span className="text-slate-600">{row.value || "—"}</span>
+                      <span className="ml-2 text-amber-800">
+                        · not sent from here; World Anvil fills this from {found.inverse}, so set it there
+                      </span>
+                    </div>
+                  );
+                }
+                if (found?.multi && options.length) {
+                  return (
+                    <MultiPicker
+                      label={row.label}
+                      value={row.value}
+                      options={options}
+                      closed={Boolean(found.closed)}
+                      typing={typing.has(`value-${i}`)}
+                      onTyping={(on) => freeText(`value-${i}`, on)}
+                      onPick={(next) => edit(i, { value: next })}
+                    />
+                  );
+                }
+                if (!options.length) {
+                  return (
+                    <input
+                      value={row.value}
+                      placeholder={
+                        found?.composed
+                          ? "Value · written into the sidebar panel"
+                          : found?.multi
+                            ? "Value, or several separated by /"
+                            : "Value"
+                      }
+                      onChange={(e) => edit(i, { value: e.target.value })}
+                      className={`flex-1 ${BOX}`}
+                    />
+                  );
+                }
                 return (
-                  <MultiPicker
-                    label={row.label}
+                  <Picker
                     value={row.value}
                     options={options}
-                    closed={Boolean(found.closed)}
+                    closed={Boolean(found?.closed)}
+                    placeholder="Value"
                     typing={typing.has(`value-${i}`)}
                     onTyping={(on) => freeText(`value-${i}`, on)}
                     onPick={(next) => edit(i, { value: next })}
+                    className="flex-1"
                   />
                 );
-              }
-              if (!options.length) {
-                return (
-                  <input
-                    value={row.value}
-                    placeholder={
-                      found?.composed
-                        ? "Value · written into the sidebar panel"
-                        : found?.multi
-                          ? "Value, or several separated by /"
-                          : "Value"
-                    }
-                    onChange={(e) => edit(i, { value: e.target.value })}
-                    className={`flex-1 ${BOX}`}
-                  />
-                );
-              }
-              return (
-                <Picker
-                  value={row.value}
-                  options={options}
-                  closed={Boolean(found?.closed)}
-                  placeholder="Value"
-                  typing={typing.has(`value-${i}`)}
-                  onTyping={(on) => freeText(`value-${i}`, on)}
-                  onPick={(next) => edit(i, { value: next })}
-                  className="flex-1"
-                />
-              );
-            })()}
-            <button
-              onClick={() => setDraft(current.filter((_, j) => j !== i))}
-              title="Remove this row"
-              className="rounded border border-slate-300 bg-white px-2 text-xs text-slate-500 hover:bg-slate-100"
-            >
-              ×
-            </button>
+              })()}
+              <button
+                onClick={() => setDraft(current.filter((_, j) => j !== i))}
+                title="Remove this row"
+                className="rounded border border-slate-300 bg-white px-2 text-xs text-slate-500 hover:bg-slate-100"
+              >
+                ×
+              </button>
+            </div>
+            {focused === i && spec(row.label)?.hint && (
+              // Under the value box: past the label's w-56 and the gap-2 beside it.
+              <p className="ml-[14.5rem] mt-0.5 mb-1 text-[11px] leading-snug text-slate-500">
+                {spec(row.label)?.hint}
+              </p>
+            )}
           </div>
         ))}
       </div>

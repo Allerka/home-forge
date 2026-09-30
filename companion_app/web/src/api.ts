@@ -1452,6 +1452,8 @@ export type SidebarLabel = {
   inverse?: string;
   /** Where the value sits on the published article, reading down. */
   order: number;
+  /** The prompt World Anvil's editor prints for the field; empty where it has none. */
+  hint?: string;
 };
 
 export function sidebarChoices(template: string) {
