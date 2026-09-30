@@ -1,7 +1,13 @@
 """Ship the desktop's commits to the server, and bring the server's back.
 
     companion_app\\deploy.bat          what a deploy would do; changes nothing
+    companion_app\\deploy.bat --pull   bring the server's commits here; send nothing
     companion_app\\deploy.bat --go     do it
+
+--pull is the half that keeps a desktop current. It merges the server's
+commits here and stops: nothing is pushed, and the server is not touched. Run
+it to keep this copy as a backup of what the server holds, and before working
+in offline mode, so the edits start from what the server last committed.
 
 The app runs from the server's working copy and commits there on every publish
 and pull. That makes a deploy a sync in both directions: the server's commits
@@ -116,9 +122,18 @@ def kinds(files: list[str]) -> list[str]:
         said.append("frontend rebuilt")
     if any(f.endswith(".py") for f in files):
         said.append("Python code")
-    corpus = [f for f in files if not f.startswith(("companion_app/", "tools/"))]
+    app = [f for f in files if f.startswith(("companion_app/", "tools/"))
+           and not f.endswith(".py") and not f.startswith("companion_app/web/")
+           and f != "companion_app/requirements.txt"]
+    if app:
+        said.append(f"{len(app)} other app files")
+    corpus = [f for f in files
+              if "/" in f and not f.startswith(("companion_app/", "tools/"))]
     if corpus:
         said.append(f"{len(corpus)} corpus files")
+    loose = [f for f in files if "/" not in f]
+    if loose:
+        said.append(f"{len(loose)} files at the repository root")
     return said
 
 
@@ -234,6 +249,15 @@ def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None
     print(f"\nDeployed {sha[:10]}.")
 
 
+def bring_back(cfg: dict[str, str], incoming: list[str]) -> None:
+    """Merge the server's commits here, and nothing else."""
+    print("\nPulling")
+    if incoming:
+        merge_theirs(cfg)
+    print("  this copy now holds everything the server has committed. "
+          "Nothing was sent.")
+
+
 def restart(cfg: dict[str, str]) -> None:
     print("  restarting the backend...", flush=True)
     if ssh(cfg, cfg["restart"]) != 0:
@@ -245,17 +269,21 @@ def main() -> int:
     # Line by line, so these lines and the server's, which ssh writes
     # straight to the console, come out in the order they happened.
     sys.stdout.reconfigure(line_buffering=True, errors="replace")
-    go ="--go" in sys.argv[1:]
-    unknown = [a for a in sys.argv[1:] if a != "--go"]
-    if unknown:
+    args = sys.argv[1:]
+    go, pull = "--go" in args, "--pull" in args
+    if [a for a in args if a not in ("--go", "--pull")] or (go and pull):
         print(__doc__)
         return 1
     try:
         cfg = settings()
         incoming, outgoing = survey(cfg)
         state = report(cfg, incoming, outgoing)
+        if pull:
+            bring_back(cfg, incoming)
+            return 0
         if not go:
-            print("\nNothing was changed. Run again with --go to deploy.")
+            print("\nNothing was changed. Run again with --go to deploy, "
+                  "or with --pull to bring the server's commits here only.")
             return 0
         deploy(cfg, incoming, state)
     except Refused as why:

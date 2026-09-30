@@ -22,8 +22,8 @@ it was and says why. In order:
    copy's untracked caches copied in, so a failure leaves the live files as
    they were.
 5. The branch fast-forwards.
-6. The frontend is rebuilt when anything under web/ changed, or when there is
-   no build yet.
+6. The frontend is rebuilt when anything under web/ changed, or when dist/
+   holds no index.html.
 
 Exit status: 0, the copy moved and the backend needs a restart; 2, it was
 already at that commit; 1, refused or failed.
@@ -154,7 +154,9 @@ def rebuild_web(changed: list[str]) -> bool:
     web = HERE / "web"
     dist = web / "dist"
     touched = [p for p in changed if p.startswith(WEB)]
-    if not touched and dist.is_dir():
+    # A dist/ without its index is a build that never finished or a folder
+    # recreated empty, and the proxy has nothing to serve from either.
+    if not touched and (dist / "index.html").is_file():
         return False
     npm, npx = shutil.which("npm"), shutil.which("npx")
     if not npm or not npx:
