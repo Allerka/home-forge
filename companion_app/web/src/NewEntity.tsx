@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Detail } from "./api";
 import { createEntity, listCategories, listFolders, readable } from "./api";
+import { remember, stored } from "./prefs";
 
 type Folder = {
   folder: string;
@@ -10,6 +11,42 @@ type Folder = {
   category: string;
   categoryShare: number;
 };
+
+/**
+ * What the last article was made with, offered again. Template and category
+ * are kept per folder: the category last used for a person says nothing about
+ * where the next nation goes.
+ */
+type Last = {
+  folder: string;
+  era: string;
+  state: "private" | "public";
+  draft: boolean;
+  byFolder: Record<string, { template: string; category: string }>;
+};
+
+const LAST_KEY = "newEntity.last";
+const NONE: Last = { folder: "", era: "post-fall", state: "private", draft: true, byFolder: {} };
+
+function lastChosen(): Last {
+  const kept = stored<Last>(LAST_KEY, NONE);
+  return { ...NONE, ...kept, byFolder: { ...kept.byFolder } };
+}
+
+/** The template and category a folder opens on: what was used there last
+ *  time, where it still exists, and otherwise what the folder suggests. */
+function offered(
+  last: Last, f: Folder, allTemplates: string[], known: string[] | null,
+): [string, string] {
+  const before = last.byFolder[f.folder];
+  const template = before && allTemplates.includes(before.template)
+    ? before.template
+    : f.template ?? allTemplates[0];
+  const category = before && (before.category === "" || known?.includes(before.category))
+    ? before.category
+    : f.category;
+  return [template, category];
+}
 
 /**
  * Creating is local only. A canon.md appears on disk; putting it on World Anvil
@@ -22,39 +59,46 @@ export default function NewEntity({
   onCreated: (detail: Detail) => void;
   onClose: () => void;
 }) {
+  const [last] = useState(lastChosen);
   const [folders, setFolders] = useState<Folder[]>([]);
   const [templates, setTemplates] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [folder, setFolder] = useState("");
   const [template, setTemplate] = useState("");
-  const [era, setEra] = useState("post-fall");
+  const [era, setEra] = useState(last.era);
   const [category, setCategory] = useState("");
   // How it goes onto World Anvil when it is created there. Every article used
   // to go as a private Draft, and a Draft is kept from readers whatever its
   // state, so each had to be switched twice once it was up.
-  const [state, setState] = useState<"private" | "public">("private");
-  const [draft, setDraft] = useState(true);
+  const [state, setState] = useState<"private" | "public">(last.state);
+  const [draft, setDraft] = useState(last.draft);
   const [paths, setPaths] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    listFolders()
-      .then((r) => {
+    // Both at once, so a remembered category is checked against the ones the
+    // world still has before it is offered.
+    Promise.all([
+      listFolders(),
+      listCategories().then((r) => r.categories.map((c) => c.path)).catch(() => null),
+    ])
+      .then(([r, known]) => {
         setFolders(r.folders);
         setTemplates(r.templates);
-        const first = r.folders.find((f) => f.count > 0);
+        if (known) setPaths(known);
+        const first = r.folders.find((f) => f.folder === last.folder)
+          ?? r.folders.find((f) => f.count > 0);
         if (first) {
           setFolder(first.folder);
-          setTemplate(first.template ?? r.templates[0]);
-          setCategory(first.category);
+          const [t, c] = offered(last, first, r.templates, known);
+          setTemplate(t);
+          setCategory(c);
         }
       })
       .catch((e) => setError(readable(e)));
-    listCategories()
-      .then((r) => setPaths(r.categories.map((c) => c.path)))
-      .catch(() => {});
-  }, []);
+  }, [last]);
+
 
   // Picking a folder suggests the template and the category most of its
   // entities already use. Both are suggestions and both are on screen: a new
@@ -63,17 +107,30 @@ export default function NewEntity({
   function chooseFolder(next: string) {
     setFolder(next);
     const match = folders.find((f) => f.folder === next);
-    if (match?.template) setTemplate(match.template);
-    setCategory(match?.category ?? "");
+    if (!match) {
+      setCategory("");
+      return;
+    }
+    const [t, c] = offered(last, match, templates, paths);
+    if (last.byFolder[next] || match.template) setTemplate(t);
+    setCategory(c);
   }
 
   const suggestion = folders.find((f) => f.folder === folder);
+  const usedLast = last.byFolder[folder]?.category;
 
   async function create() {
     setBusy(true);
     setError(null);
     try {
-      onCreated(await createEntity({ title, template, folder, era, category, state, draft }));
+      const made = await createEntity({ title, template, folder, era, category, state, draft });
+      // Kept once it has worked: a choice that was refused is not one to
+      // offer again.
+      remember<Last>(LAST_KEY, {
+        folder, era, state, draft,
+        byFolder: { ...last.byFolder, [folder]: { template, category } },
+      });
+      onCreated(made);
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -141,7 +198,11 @@ export default function NewEntity({
         <label className="mb-4 block">
           <span className="mb-1 flex items-baseline gap-2 text-xs font-medium text-slate-600">
             World Anvil category
-            {suggestion?.category && category === suggestion.category && (
+            {usedLast !== undefined && usedLast !== "" && category === usedLast ? (
+              <span className="font-normal text-slate-400">
+                · what you filed the last one here under
+              </span>
+            ) : suggestion?.category && category === suggestion.category && (
               <span className="font-normal text-slate-400">
                 · what {suggestion.categoryShare > 0.99 ? "all" : "most"} of{" "}
                 {folder.split("/").pop()} is filed under
