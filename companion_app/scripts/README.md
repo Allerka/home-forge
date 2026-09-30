@@ -1,8 +1,8 @@
 # Scripts
 
 Command-line tools nothing imports. Everything else under `companion_app/` is a
-module the editor or the suite reads; these three are run by hand, and two of
-them were run once.
+module the editor or the suite reads; these are run by hand, two of them were
+run once.
 
 | Script | What it does | Still used |
 |---|---|---|
