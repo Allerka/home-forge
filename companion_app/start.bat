@@ -44,13 +44,29 @@ if not exist "%APP%web\node_modules" (
 )
 
 set "QUIET="
-if /i "%~1"=="/nobrowser" set "QUIET=1"
-if /i "%~1"=="-nobrowser" set "QUIET=1"
-if /i "%~1"=="--no-browser" set "QUIET=1"
-if /i "%~1"=="/?" goto :usage
-if /i "%~1"=="-h" goto :usage
-if /i "%~1"=="--help" goto :usage
-if not "%~1"=="" if not defined QUIET goto :usage
+set "ONLINE="
+:args
+if "%~1"=="" goto :parsed
+set "ARG=%~1"
+shift
+if /i "%ARG%"=="/nobrowser" set "QUIET=1" & goto :args
+if /i "%ARG%"=="-nobrowser" set "QUIET=1" & goto :args
+if /i "%ARG%"=="--no-browser" set "QUIET=1" & goto :args
+if /i "%ARG%"=="/online" set "ONLINE=1" & goto :args
+if /i "%ARG%"=="--online" set "ONLINE=1" & goto :args
+goto :usage
+:parsed
+
+rem Offline unless told otherwise. The app lives on the home server, which
+rem publishes and commits there; this copy edits files and leaves World Anvil
+rem alone. /online is for when the server cannot be used.
+if defined ONLINE (
+  set "MERIDIA_OFFLINE="
+  set "MODE=online"
+) else (
+  set "MERIDIA_OFFLINE=1"
+  set "MODE=offline"
+)
 
 set "API_UP="
 set "WEB_UP="
@@ -59,9 +75,10 @@ netstat -ano | findstr LISTENING | findstr ":5173" >nul 2>&1 && set "WEB_UP=1"
 
 if defined API_UP (
   echo   The backend is already listening on 8766. Leaving it alone.
+  echo   The page says whether it is in offline mode.
 ) else (
-  echo   Starting the backend on 8766...
-  start "Meridia backend  (8766)" /d "%REPO%" cmd /k ""%PY%" -m uvicorn api.main:app --host 127.0.0.1 --port 8766 --app-dir companion_app"
+  echo   Starting the backend on 8766, in %MODE% mode...
+  start "Meridia backend  (8766, %MODE%)" /d "%REPO%" cmd /k ""%PY%" -m uvicorn api.main:app --host 127.0.0.1 --port 8766 --app-dir companion_app"
 )
 
 if defined WEB_UP (
@@ -97,12 +114,15 @@ exit /b 0
 
 :usage
 echo.
-echo   start.bat [/nobrowser]
+echo   start.bat [/nobrowser] [/online]
 echo.
 echo   Starts whichever of the two servers is not already running, each in
 echo   its own window, and opens the editor if it was not already up.
 echo.
 echo     /nobrowser   never open a tab, however the servers were found
+echo     /online      let the backend reach World Anvil. Without it, the
+echo                  backend starts in offline mode: files are edited here,
+echo                  and publishing is left to the server.
 echo.
 endlocal
 exit /b 1

@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { ApiError, readable } from "./api";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { ApiError, publishStatus, readable } from "./api";
 
 /**
  * What a failure looks like to whoever is reading it.
@@ -41,5 +41,35 @@ describe("what a failed call says", () => {
   test("readable prefers the reason to the exception", () => {
     const failure = new ApiError("offline", "/api/health");
     expect(readable(failure)).toBe("The editor cannot reach its backend.");
+  });
+});
+
+/**
+ * A 502 has two sources. The proxy in front of the backend sends one when
+ * nothing is listening; the backend sends one, with its reason, when World
+ * Anvil could not be reached or offline mode refused the call. Only the
+ * first is the backend being gone.
+ */
+describe("a 502", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function answering(status: number, body: string) {
+    vi.stubGlobal("fetch", vi.fn(() =>
+      Promise.resolve(new Response(body, { status }))));
+  }
+
+  test("from the proxy, with nothing behind it, is the backend being gone", async () => {
+    answering(502, "<html><body>502 Bad Gateway</body></html>");
+    const failure = await publishStatus("norland").catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).kind).toBe("offline");
+  });
+
+  test("from the backend, with its reason, is the reason", async () => {
+    const reason = "Offline mode: this copy of the app does not contact World Anvil.";
+    answering(502, JSON.stringify({ detail: reason }));
+    const failure = await publishStatus("norland").catch((e: unknown) => e);
+    expect((failure as ApiError).kind).toBe("refused");
+    expect(readable(failure)).toBe(reason);
   });
 });

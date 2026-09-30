@@ -382,6 +382,10 @@ export default function App() {
   // the files on disk. It says so, and this is where that gets said out loud:
   // a stale process was behind three bugs that looked like something else.
   const [stale, setStale] = useState(false);
+  // Offline mode, which start.bat sets on a desktop: files are edited here,
+  // and anything that would reach World Anvil is refused. Unrelated to
+  // `offline` above, which is the backend itself not answering.
+  const [offlineMode, setOfflineMode] = useState(false);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
   const [creating, setCreating] = useState(false);
   // The Vital Statistics rows and the frontmatter keep their own drafts, so
@@ -548,6 +552,7 @@ export default function App() {
   const hear = useCallback((said: Health | null) => {
     if (!said) return;
     setStale(Boolean(said.stale));
+    setOfflineMode(Boolean(said.offline));
     const now = said.working ?? [];
     const gone = wasWorking.current.find(
       (w) => w.what === "publish" && !now.some((n) => n.what === "publish"));
@@ -710,9 +715,9 @@ export default function App() {
             <span>
               <strong>The editor cannot reach its backend.</strong> Nothing on
               screen has been lost, and nothing can be saved until it answers.
-              Run{" "}
+              On a desktop, run{" "}
               <span className="font-mono text-[12px]">companion_app\start.bat</span>{" "}
-              to start it.
+              to start it. On the server, check the backend container.
             </span>
             <button
               onClick={() =>
@@ -732,9 +737,18 @@ export default function App() {
         {stale && offline === null && (
           <div className="border-b border-violet-300 bg-violet-50 px-6 py-2 text-sm text-violet-900">
             <strong>The backend is running older code than the files on disk.</strong>{" "}
-            It does not reload itself. Stop its window and run{" "}
+            It does not reload itself. On a desktop, stop its window and run{" "}
             <span className="font-mono text-[12px]">companion_app\start.bat</span>{" "}
-            again; nothing on screen is lost.
+            again. On the server, deploy again. Nothing on screen is lost.
+          </div>
+        )}
+
+        {offlineMode && offline === null && (
+          <div className="border-b border-sky-300 bg-sky-50 px-6 py-2 text-sm text-sky-900">
+            <strong>Offline mode.</strong> This copy edits the files on this
+            computer and does not contact World Anvil, so publishing, pulling
+            and checking against the site are refused. Commit what changes
+            here and deploy it; publish from the server.
           </div>
         )}
 

@@ -31,7 +31,9 @@ function entity(title: string, extra: Record<string, unknown> = {}) {
 }
 
 /** A backend that answers, until it is told to stop. */
-function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
+function backend(
+  options: { stale?: boolean; offline?: boolean; entities?: unknown[] } = {},
+) {
   const state = {
     up: true, stale: options.stale ?? false, working: [] as unknown[],
   };
@@ -42,6 +44,7 @@ function backend(options: { stale?: boolean; entities?: unknown[] } = {}) {
     if (url.startsWith("/api/health")) {
       return ok({
         ok: true, templates: 26, stale: state.stale, working: state.working,
+        offline: options.offline ?? false,
         lastJob: { id: "", kind: "", finishedAt: "" },
       });
     }
@@ -173,6 +176,29 @@ describe("when the backend is running older code", () => {
       expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
     );
     expect(screen.queryByText(/running older code/)).toBeNull();
+  });
+});
+
+describe("when the backend is in offline mode", () => {
+  test("says that World Anvil is out of reach from this copy", async () => {
+    const { fetcher } = backend({ offline: true });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/Offline mode\./)).toBeDefined());
+    expect(screen.getByText(/does not contact World Anvil/)).toBeDefined();
+    // The files still load: offline mode is about the site, not the backend.
+    expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined();
+    expect(screen.queryByText(/cannot reach its backend/)).toBeNull();
+  });
+
+  test("and says nothing on the server", async () => {
+    const { fetcher } = backend({ offline: false });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
+    );
+    expect(screen.queryByText(/Offline mode\./)).toBeNull();
   });
 });
 
