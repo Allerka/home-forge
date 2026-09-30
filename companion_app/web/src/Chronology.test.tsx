@@ -31,9 +31,26 @@ function entry(over: Partial<ChronologyEntry> = {}): ChronologyEntry {
     titled: true,
     significance: 1,
     wa_id: "t-1",
+    related: {},
     ...over,
   };
 }
+
+const linkChoices = {
+  types: [{ id: "ty-1", title: "Disaster / Destruction" }],
+  offered: {
+    article: null, location: ["location"], species: ["species"],
+    characters: ["person"], organizations: ["organization"],
+  },
+};
+
+const articles = [
+  { slug: "adrian", title: "Adrian", template: "person", wa_id: "p-1" },
+  { slug: "bella", title: "Bella", template: "person", wa_id: "p-2" },
+  { slug: "norland", title: "Norland", template: "organization", wa_id: "o-1" },
+  { slug: "varkun", title: "Varkun", template: "location", wa_id: "l-1" },
+  { slug: "draft", title: "Unmade", template: "person", wa_id: null },
+];
 
 function serving(entries: ChronologyEntry[], results: Record<string, unknown> = {}) {
   const sent: { url: string; method: string; body: unknown }[] = [];
@@ -48,6 +65,10 @@ function serving(entries: ChronologyEntry[], results: Record<string, unknown> = 
     }
     const answer = (payload: unknown) =>
       Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    if (method === "GET" && url === "/api/chronology/links") return answer(linkChoices);
+    if (method === "GET" && url === "/api/entities") {
+      return answer({ entities: articles, folders: [], templates: [] });
+    }
     if (method === "GET") {
       return answer({
         counts: {
@@ -489,3 +510,71 @@ describe("a date the form cannot send", () => {
   });
 });
 
+
+describe("an entry's type and links", () => {
+  const opened = async (entries = [entry()]) => {
+    const served = await mounted(entries);
+    await waitFor(() =>
+      expect((screen.getByRole("button", { name: "links" }) as HTMLButtonElement).disabled)
+        .toBe(false));
+    await userEvent.click(screen.getByRole("button", { name: "links" }));
+    return served;
+  };
+
+  test("sends only what was changed, each link with its id", async () => {
+    const { sent } = await opened();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Type" }), "ty-1");
+    await userEvent.type(screen.getByRole("combobox", { name: "Characters" }), "Adrian");
+    await userEvent.type(screen.getByRole("combobox", { name: "Location" }), "Varkun");
+    await userEvent.click(screen.getByRole("button", { name: "Save the links" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].method).toBe("PATCH");
+    expect(sent[0].body).toEqual({
+      related: {
+        type: { id: "ty-1", title: "Disaster / Destruction" },
+        characters: [{ id: "p-1", title: "Adrian" }],
+        location: { id: "l-1", title: "Varkun" },
+      },
+    });
+  });
+
+  test("each field offers only its own kind, and only what is on World Anvil", async () => {
+    await opened();
+    const offered = (name: string) => {
+      const input = screen.getByRole("combobox", { name });
+      const list = document.getElementById(input.getAttribute("list")!)!;
+      return [...list.querySelectorAll("option")].map((o) => o.getAttribute("value"));
+    };
+    expect(offered("Characters")).toEqual(["Adrian", "Bella"]);
+    expect(offered("Organizations")).toEqual(["Norland"]);
+    // Any article at all, so each says what it is.
+    expect(offered("Related article")).toContain("Norland (organization)");
+    expect(offered("Related article")).not.toContain("Unmade (person)");
+  });
+
+  test("a link taken off is sent as nothing, so it comes off the site", async () => {
+    const { sent } = await opened([entry({
+      related: { characters: [{ id: "p-1", title: "Adrian" }],
+                 location: { id: "l-1", title: "Varkun" } },
+    })]);
+    await userEvent.click(screen.getByRole("button", { name: "take Adrian off" }));
+    await userEvent.click(screen.getByRole("button", { name: "take Varkun off" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save the links" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].body).toEqual({ related: { characters: [], location: null } });
+  });
+
+  test("nothing changed, nothing to save", async () => {
+    await opened();
+    expect((screen.getByRole("button", { name: "Save the links" }) as HTMLButtonElement)
+      .disabled).toBe(true);
+  });
+
+  test("the row says what an entry is linked to", async () => {
+    await mounted([entry({
+      related: { type: { id: "ty-1", title: "Disaster / Destruction" },
+                 organizations: [{ id: "o-1", title: "Norland" }] },
+    })]);
+    expect(screen.getByText(/Disaster \/ Destruction · Norland ·/)).toBeDefined();
+  });
+});

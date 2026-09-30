@@ -506,6 +506,35 @@ entries against the markdown's 106. Entries are keyed by date, `YEAR-Month-DAY`,
 because titles, significance and the record of what is live were all keyed by
 position and inserting two entries put every later one out by one.
 
+**An entry's Type and links.** Read from Sample Event, which the author made
+in the editor on 29 September 2026 with every field filled.
+
+- **Type** is `category`, an object of class `HistoricalEntryCategory` with an
+  id and a title, such as "Disaster / Destruction". It is not `type`, which is
+  the entry's kind, always `historical`. The author reports Type can be changed
+  after creation in the editor.
+- **Links:** `article`, `location` and `species` hold one linked object each,
+  and `characters` and `organizations` hold lists. The lists are missing below
+  granularity 2, so an entry is read back at 2.
+- **Not offered:** `report` and `militaryConflict` came back empty with every
+  field filled, so the editor does not offer them and neither does the app.
+
+No endpoint lists the Types, and the entries listing does not carry them. The
+app offers every Type it has seen: in `schemas/_history_types.json`, on a live
+entry read back, or already set on an entry. The editor page is the only place
+the full list exists.
+
+Links are kept in the overlay under `related`, per entry, as id and title.
+Only a field set in the app is sent, so a link made in the editor stays until
+it is set here. A link taken off is sent as null or [], and the read-back
+compares ids. The first update carrying links is the first test of that write
+shape. Before it, the shape was known only from reading.
+
+Moving an entry's date left its title and significance behind. The overlay is
+keyed by part (titles, significance, now related) and then by entry, and the
+move looked for the entry at the top level. Only the article id in the state
+file moved.
+
 **`PUT /history` creates an entry; `PATCH /history?id=` updates one.** On an
 update `type` is the single field that is refused, returning 500 where title,
 significance, year, month, day, content, world and timelines all return 200. It

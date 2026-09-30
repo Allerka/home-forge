@@ -2324,7 +2324,19 @@ def create_history(key: str, book: str = "ce") -> dict:
         raise PublishError("created, but no entry id came back")
 
     chronology.remember(key, wa_id)
-    return {**entry, "wa_id": wa_id, "created": True}
+    # World Anvil answers success while ignoring a value it did not take, so a
+    # type or link sent with a new entry is read back like any other write.
+    failed: list[str] = []
+    linked = {k: v for k, v in payload.items()
+              if k in {"category", *chronology_links()}}
+    if linked:
+        try:
+            after = module.fetch_history(wa_id)
+        except Exception as exc:  # noqa: BLE001
+            raise _failure(exc, "reading the new entry back") from exc
+        failed = [k for k, v in linked.items()
+                  if not _chronicle("ce").related_landed(v, after.get(k))]
+    return {**entry, "wa_id": wa_id, "created": True, "failed": failed}
 
 
 def create_histories(book: str = "ce") -> dict:
@@ -2355,6 +2367,12 @@ def create_histories(book: str = "ce") -> dict:
             if tries.hopeless:
                 break
     return {"created": created, "failed": failed, "untitled": untitled}
+
+
+def chronology_links() -> tuple[str, ...]:
+    """The link fields a historical entry carries, as World Anvil names them."""
+    from api import chronology
+    return (*chronology.RELATED_ONE, *chronology.RELATED_MANY)
 
 
 def update_history(key: str, book: str = "ce") -> dict:
@@ -2388,10 +2406,17 @@ def update_history(key: str, book: str = "ce") -> dict:
     # to land and the entry still report itself verified.
     module_normalise = module.normalise
     landed, failed = {}, []
+    linked = {"category", *chronology_links()}
+    if book != "ad":
+        _chronicle(book).remember_type(after.get("category"))
     for key, sent in payload.items():
         got = after.get(key)
         landed[key] = got
-        if isinstance(sent, str):
+        if key in linked:
+            # Sent as an id; read back as the whole linked article.
+            if not _chronicle("ce").related_landed(sent, got):
+                failed.append(key)
+        elif isinstance(sent, str):
             if module_normalise(got or "") != module_normalise(sent):
                 failed.append(key)
         elif str(got) != str(sent):

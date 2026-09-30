@@ -267,6 +267,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/categories": (main.list_categories, [()]),
         "/api/todo": (main.writing_tasks, [()]),
         "/api/chronology": (main.chronology_survey, [()]),
+        "/api/chronology/links": (main.chronology_links, [()]),
         "/api/legacy-chronology": (main.legacy_chronology_survey, [()]),
         "/api/search?q={}": (main.search_corpus,
                              [("eastmarch",), ("basilisk",), ("qqqqzz",)]),

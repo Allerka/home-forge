@@ -112,6 +112,7 @@ def entries() -> list[dict]:
     overlay = _overlay()
     titles = overlay.get("titles", {})
     levels = overlay.get("significance", {})
+    related = overlay.get("related", {})
     state = _state()
 
     out = []
@@ -125,6 +126,8 @@ def entries() -> list[dict]:
             # An entry the markdown has that nothing has titled yet: the title
             # shown is cut from its first sentence and wants correcting.
             "titled": key in titles,
+            # Its type and links, as far as they have been set here.
+            "related": related.get(key, {}),
         })
     return out
 
@@ -181,6 +184,10 @@ def payload_for(entry: dict, state: str = "public") -> dict:
             body["endingMonth"] = month
         body["endingDay"] = entry["day_end"]
         body["displayRange"] = True
+    # A new entry goes with the links it has and nothing for the ones it has
+    # not; an update sends a link taken off as empty, which is how it comes off.
+    body.update({k: v for k, v in related_payload(entry.get("related") or {}).items()
+                 if v})
     return body
 
 
@@ -201,11 +208,143 @@ def set_overlay(key: str, title: str | None = None,
         if not 0 <= significance <= 5:
             raise ValueError("significance runs 0 to 5")
         overlay["significance"][key] = significance
-    overlay["titles"] = dict(sorted(overlay["titles"].items()))
-    overlay["significance"] = dict(sorted(overlay["significance"].items()))
-    OVERLAY.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n",
-                       encoding="utf-8")
+    _save_overlay(overlay)
     return next(e for e in entries() if e["key"] == key)
+
+
+def _save_overlay(overlay: dict) -> None:
+    """Write the overlay with each part sorted by entry, so a diff reads."""
+    tidy = {name: dict(sorted(part.items())) if isinstance(part, dict) else part
+            for name, part in overlay.items()}
+    OVERLAY.write_text(json.dumps(tidy, indent=2, ensure_ascii=False) + "\n",
+                       encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# The type and the links an entry carries on the timeline
+# ---------------------------------------------------------------------------
+
+# As World Anvil names them, read from a live entry at granularity 2: Sample
+# Event, which the author made in the editor on 29 September 2026 with every
+# field filled. The editor's Type is `category`, a HistoricalEntryCategory
+# object; `type` is the entry's kind, always "historical", and is refused on
+# an update. `article`, `location` and `species` hold one article each;
+# `characters` and `organizations` hold a list, and appear from granularity 2
+# only. `report` and `militaryConflict` came back empty with everything filled,
+# so the editor does not offer them and neither does this.
+RELATED_ONE = ("article", "location", "species")
+RELATED_MANY = ("characters", "organizations")
+RELATED = ("type", *RELATED_ONE, *RELATED_MANY)
+
+# Which of the corpus's templates each link is offered from. Each names its
+# target's World Anvil class: the sample's location was a Location and its
+# species a Species. A settlement or a landmark is a class of its own, so it
+# goes under the related article.
+OFFERED = {
+    "article": None,                 # any article at all
+    "location": ("location",),
+    "species": ("species",),
+    "characters": ("person",),
+    "organizations": ("organization",),
+}
+
+
+# The editor's Type list. No endpoint lists it, and the entries listing does not
+# carry an entry's type, so it is gathered: whatever was read off the editor
+# page, every type a read of a live entry has returned, and every type set here.
+TYPES = APP / "schemas" / "_history_types.json"
+
+
+def types() -> list[dict]:
+    """The Types an entry can be given, as far as they are known. By title."""
+    found: dict[str, dict] = {}
+    if TYPES.is_file():
+        for row in json.loads(TYPES.read_text(encoding="utf-8")):
+            found[row["id"]] = {"id": row["id"], "title": row["title"]}
+    for held in _overlay().get("related", {}).values():
+        if held.get("type"):
+            found.setdefault(held["type"]["id"], held["type"])
+    return sorted(found.values(), key=lambda t: t["title"].lower())
+
+
+def remember_type(category: dict | None) -> None:
+    """Keep a Type a live entry carried, so it can be offered for others."""
+    if not isinstance(category, dict) or not category.get("id"):
+        return
+    held = json.loads(TYPES.read_text(encoding="utf-8")) if TYPES.is_file() else []
+    if any(row["id"] == category["id"] for row in held):
+        return
+    held.append({"id": category["id"], "title": category.get("title") or ""})
+    TYPES.write_text(json.dumps(held, indent=2, ensure_ascii=False) + "\n",
+                     encoding="utf-8")
+
+
+def _link(value, field: str):  # noqa: ANN001, ANN202 - one link, or none
+    if value is None:
+        return None
+    if (not isinstance(value, dict) or not isinstance(value.get("id"), str)
+            or not value["id"].strip()):
+        raise ValueError(f"{field} needs an id")
+    return {"id": value["id"].strip(), "title": str(value.get("title") or "").strip()}
+
+
+def set_related(key: str, related: dict) -> dict:
+    """Record an entry's type and links. Local only; the site is told on update.
+
+    Only the fields given change. A field set to nothing is kept as nothing,
+    which an update sends, so a link taken off here comes off the site too; a
+    field never touched is not sent at all, so a link made in World Anvil's
+    editor stays until it is set here.
+    """
+    known = {e["key"] for e in parse()}
+    if key not in known:
+        raise KeyError(key)
+    unknown = set(related) - set(RELATED)
+    if unknown:
+        raise ValueError(f"not a link an entry carries: {', '.join(sorted(unknown))}")
+    overlay = _overlay() or {"titles": {}, "significance": {}}
+    held = dict(overlay.setdefault("related", {}).get(key, {}))
+    for field, value in related.items():
+        if field in RELATED_MANY:
+            items = [_link(v, field) for v in (value or [])]
+            # Once each: the same person twice is one link.
+            seen: dict[str, dict] = {}
+            for item in items:
+                seen.setdefault(item["id"], item)
+            held[field] = list(seen.values())
+        else:
+            held[field] = _link(value, field)
+    overlay["related"][key] = held
+    _save_overlay(overlay)
+    return next(e for e in entries() if e["key"] == key)
+
+
+def related_payload(related: dict) -> dict:
+    """What World Anvil is sent for an entry's type and links.
+
+    A link goes by id alone, the way an article's sidebar links do. The title
+    is kept locally only so the page can say what is linked.
+    """
+    body: dict = {}
+    if "type" in related:
+        body["category"] = {"id": related["type"]["id"]} if related["type"] else None
+    for field in RELATED_ONE:
+        if field in related:
+            body[field] = {"id": related[field]["id"]} if related[field] else None
+    for field in RELATED_MANY:
+        if field in related:
+            body[field] = [{"id": item["id"]} for item in related[field]]
+    return body
+
+
+def related_landed(sent, got) -> bool:  # noqa: ANN001 - payload and live values
+    """Whether one type or link field reads back as it was sent."""
+    if isinstance(sent, list):
+        return sorted(i["id"] for i in sent) == sorted(
+            i.get("id") for i in (got or []) if isinstance(i, dict))
+    if sent is None:
+        return not got
+    return isinstance(got, dict) and got.get("id") == sent["id"]
 
 
 def remember(key: str, wa_id: str) -> None:
@@ -224,7 +363,9 @@ NOT_RESENT = ("type", "world", "timelines", "state")
 
 def update_payload(entry: dict) -> dict:
     """What an update sends, as against what a create sends."""
-    return {k: v for k, v in payload_for(entry).items() if k not in NOT_RESENT}
+    body = {k: v for k, v in payload_for(entry).items() if k not in NOT_RESENT}
+    body.update(related_payload(entry.get("related") or {}))
+    return body
 
 
 # ---------------------------------------------------------------------------
@@ -299,12 +440,23 @@ def _move_sidecars(was: str, now: str) -> None:
     """
     if was == now:
         return
-    for path, load in ((OVERLAY, _overlay), (STATE, _state)):
-        held = load()
-        if was in held:
-            held[now] = held.pop(was)
-            path.write_text(json.dumps(dict(sorted(held.items())), indent=2,
-                                       ensure_ascii=False) + "\n", encoding="utf-8")
+    state = _state()
+    if was in state:
+        state[now] = state.pop(was)
+        STATE.write_text(json.dumps(dict(sorted(state.items())), indent=2,
+                                    ensure_ascii=False) + "\n", encoding="utf-8")
+    # The overlay is keyed by what it holds first — titles, significance,
+    # links — and by entry inside each. Looking for the entry's key at the top
+    # found nothing, so a moved entry lost its title and significance while
+    # the state above kept its article.
+    overlay = _overlay()
+    moved = False
+    for part in overlay.values():
+        if isinstance(part, dict) and was in part:
+            part[now] = part.pop(was)
+            moved = True
+    if moved:
+        _save_overlay(overlay)
 
 
 def set_text(key: str, body: str) -> dict:

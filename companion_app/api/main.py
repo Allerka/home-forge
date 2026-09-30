@@ -223,6 +223,9 @@ def writing_tasks() -> dict:
 class ChronologyEdit(BaseModel):
     title: str | None = None
     significance: int | None = None
+    # The entry's Type and the articles it links to, the timeline's own like
+    # the title. Only the fields named change; null or [] takes one off.
+    related: dict | None = None
     # The prose and the date belong to the markdown, and editing either
     # rewrites it. A date change moves the entry, and its key with it.
     body: str | None = None
@@ -250,6 +253,14 @@ class NewChronologyEntry(BaseModel):
 def chronology_survey() -> dict:
     """Every entry the markdown holds, and which are live. Local only."""
     return chronology.survey()
+
+
+@app.get("/api/chronology/links")
+def chronology_links() -> dict:
+    """What an entry can be linked to: the Types known, and which templates
+    each link field offers. Local only."""
+    return {"types": chronology.types(),
+            "offered": {k: list(v) if v else None for k, v in chronology.OFFERED.items()}}
 
 
 @app.patch("/api/chronology/{key}")
@@ -285,6 +296,8 @@ def chronology_edit(key: str, body: ChronologyEdit) -> dict:
                 day_end,
             )
             key = moved["key"]
+        if body.related is not None:
+            chronology.set_related(key, body.related)
         if body.title is not None or body.significance is not None:
             return chronology.set_overlay(key, body.title, body.significance)
         return next(e for e in chronology.entries() if e["key"] == key)
