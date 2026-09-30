@@ -233,6 +233,25 @@ export default function PublishAll({
     } else if (j.kind === "pull") {
       const found = j.result as BulkPullResult;
       if (!found.pulled.length && found.failed.length) setError(found.failed[0].reason);
+      // What landed in full, and what turned out to match already, is done
+      // with. Left in place, its box and its ticks went on offering a write
+      // that had happened, and the check above still called it a conflict.
+      // A partial or failed pull stays, so it can be tried again.
+      const done = new Set([
+        ...found.pulled.filter((p) => p.failed.length === 0).map((p) => p.slug),
+        ...found.quiet.map((q) => q.slug),
+      ]);
+      const left = (slugs: Set<string>) => new Set([...slugs].filter((s) => !done.has(s)));
+      setBack((was) => {
+        if (!was) return was;
+        const entries = was.entries.filter((e) => !done.has(e.slug));
+        const coming = entries.filter(
+          (e) => e.sections.length || e.rows.length || e.metadata.length).length;
+        return coming || was.unreadable.length ? { ...was, entries, coming } : null;
+      });
+      setBringing(left);
+      setPlan((was) => was && { ...was, entries: was.entries.filter((e) => !done.has(e.slug)) });
+      setChosen(left);
       onPushed();
     } else if (j.kind === "push") {
       const found = j.result as BulkResult;
@@ -850,6 +869,12 @@ export default function PublishAll({
                 {brought.failed.length > 0 && (
                   <p className="mt-1 text-red-800">
                     Failed: {brought.failed.map((f) => `${f.slug} (${f.reason})`).join("; ")}
+                  </p>
+                )}
+                {(brought.pulled.some((r) => r.failed.length === 0) || brought.quiet.length > 0) && (
+                  <p className="mt-1 text-emerald-700">
+                    Those are off the lists above. Check again to see whether
+                    any of them has changes of its own left to send.
                   </p>
                 )}
               </div>
