@@ -227,7 +227,8 @@ by root, and the next frontend rebuild fails because the deploy runs as
 UID 1000. `server_update.py` empties and refills the folder and never
 removes it. If it has gone, recreate it as UID 1000
 (`docker exec -u 1000 home-forge mkdir companion_app/web/dist`) before
-restarting the proxy, then deploy a frontend change or run the build by hand.
+restarting the proxy. The next deploy that moves the server rebuilds it,
+since `server_update.py` builds whenever `dist/` holds no `index.html`.
 
 ---
 
@@ -253,9 +254,12 @@ From `HOSTING.md`, restated because they bind the server as well:
 - **Backups.** `/DATA/AppData/meridia/` (repo, `secrets.env`, `build/`) is
   to be included in the planned Restic job. Until then it has no offsite
   copy.
-- **Working practice.** The app should run only on the server now. Running
-  it on a desktop as well would make both copies commit, and each deploy
-  would have merges to reconcile.
+- **Working practice.** The app publishes only from the server. Running it
+  online on a desktop as well would make both copies commit and record World
+  Anvil timestamps the other has not seen. `start.bat` on a desktop therefore
+  starts the backend in offline mode (`HOSTING.md` section 2): files can be
+  edited there without any network, and every call to World Anvil is refused.
+  `start.bat /online` lifts that, for when the server cannot be used.
 
 ---
 

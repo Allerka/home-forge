@@ -55,14 +55,44 @@ sync in both directions:
 
    Otherwise it installs requirements if `requirements.txt` changed,
    fast-forwards `master`, and rebuilds the frontend if anything under
-   `companion_app/web/` changed.
+   `companion_app/web/` changed or `dist/` holds no `index.html`.
 4. The desktop runs the restart command over SSH and waits until
    `/api/health` answers with `"stale": false`.
 
 A deploy also refuses to start while the app is running a publish job, since
 the restart would cut it off. Without `--go` it only reports what would move.
 
+`deploy.bat --pull` runs step 1 alone. It merges the server's commits into the
+desktop's copy and stops, touching nothing on the server. That keeps each
+desktop a full copy of the history, and it is the step to take before working
+offline.
+
 Nothing in this path forces, resets, rebases or discards on either side.
+
+### Working on a desktop, offline
+
+`start.bat` on a desktop starts the backend in **offline mode**. The
+`MERIDIA_OFFLINE` environment variable is set, and `wa/env.py` does two
+things with it. The credentials are never read: placeholders stand in, so the
+modules that build their headers as they load still load. And every HTTP
+request made through `requests` is refused before it is sent, at
+`HTTPAdapter.send`, the layer all of them pass through. The editor, the
+chronology and the to-do list work on the local files with no network at
+all. Publishing, pulling, creating and checking against the site answer with
+a refusal that says why, bulk jobs are refused before they start, and the
+page shows a banner for as long as the mode lasts.
+
+Nothing in offline mode commits: the app commits only when it publishes or
+pulls. What is edited offline stays uncommitted until a person commits it,
+and a deploy then carries it to the server, where it is published. `deploy.bat`
+lists uncommitted work, so it is not mistaken for shipped.
+
+`start.bat /online` starts a desktop backend that can reach World Anvil. Use
+it only while the server cannot be. Two copies publishing record timestamps
+the other has not seen, and the next publish from the server is refused as a
+conflict.
+
+The server never sets `MERIDIA_OFFLINE`.
 
 ---
 
