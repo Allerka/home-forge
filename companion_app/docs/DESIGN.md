@@ -286,6 +286,11 @@ a browser.
   submodule leaves no `wa` to shadow.
 - **Credentials** are read from the environment by the backend and never reach
   the browser, which is one of the reasons the backend exists at all.
+- **Hosting.** The app can run from a working copy on a home server, updated
+  from a desktop by `scripts/deploy.py`. The app commits where it runs, so a
+  deploy merges the server's commits back before pushing, and the server only
+  fast-forwards to a commit whose suite passed in a throwaway worktree.
+  `docs/HOSTING.md` holds the requirements and the setup.
 
 `wa_push` is dry-run by default and requires an explicit flag to write. The
 app's own push path is explicit by construction: reading a plan and sending it
