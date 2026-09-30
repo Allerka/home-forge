@@ -1021,7 +1021,34 @@ export type ChronologyEntry = {
   titled: boolean;
   significance: number;
   wa_id: string | null;
+  /** The Type and the articles it links to, as far as they are set here. A
+   *  field absent is one never set here, and an update leaves it alone. */
+  related: EntryRelated;
 };
+
+/** One article an entry links to. The title is kept only to show it. */
+export type Linked = { id: string; title: string };
+
+export type EntryRelated = {
+  type?: Linked | null;
+  article?: Linked | null;
+  location?: Linked | null;
+  species?: Linked | null;
+  characters?: Linked[];
+  organizations?: Linked[];
+};
+
+export type ChronologyLinks = {
+  /** The Types known so far, by title. */
+  types: Linked[];
+  /** Which templates each link field offers; null is any article. */
+  offered: Record<"article" | "location" | "species" | "characters" | "organizations",
+    string[] | null>;
+};
+
+export function chronologyLinks() {
+  return json<ChronologyLinks>("/api/chronology/links");
+}
 
 export type ChronologySurvey = {
   counts: { entries: number; live: number; unpushed: number; years: string };
@@ -1048,6 +1075,7 @@ export type ChronologyPatch = {
   month?: string;
   day_start?: number;
   day_end?: number | null;
+  related?: EntryRelated;
 };
 
 export function addChronology(entry: {

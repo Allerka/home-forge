@@ -65,6 +65,7 @@ def main() -> int:
     corpus.creating_and_filing_hold()
     chronology.chronology_holds()
     chronology.the_legacy_chronology_holds()
+    chronology.an_entry_carries_its_type_and_links()
     chronology.pushing_every_entry_holds()
     publishing.what_a_push_would_send()
     publishing.publishing_commits_its_own_files()

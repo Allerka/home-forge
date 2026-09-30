@@ -200,7 +200,8 @@ if __name__ == "__main__":
 
 
 def fetch_history(entry_id: str) -> dict:
-    r = reading.get(f"{BASE}/history", params={"id": entry_id, "granularity": 1},
+    # Granularity 2: characters and organizations are missing below it.
+    r = reading.get(f"{BASE}/history", params={"id": entry_id, "granularity": 2},
                      headers=HEADERS, timeout=30)
     r.raise_for_status()
     body = r.json()

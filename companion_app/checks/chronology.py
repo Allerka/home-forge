@@ -8,6 +8,7 @@ compared as well as the file.
 
 from __future__ import annotations
 
+import json
 import pathlib
 import shutil
 import sys
@@ -101,7 +102,7 @@ def chronology_holds() -> None:
     overlay = chronology._overlay()
     orphans = sorted(
         (set(overlay.get("titles", {})) | set(overlay.get("significance", {}))
-         | set(chronology._state())) - known)
+         | set(overlay.get("related", {})) | set(chronology._state())) - known)
     check("nothing is keyed to an entry that is gone", not orphans,
           ", ".join(orphans[:4]))
 
@@ -169,6 +170,8 @@ def the_chronology_can_be_written_back() -> None:
               next(e for e in chronology.parse()
                    if e["key"] == made["key"])["body"] == "Rewritten by the check.")
 
+        chronology.set_overlay(made["key"], "A title the check gave", 4)
+        chronology.set_related(made["key"], {"characters": [{"id": "p1", "title": "P"}]})
         moved = chronology.set_date(made["key"], 1016, "Primo", 3)
         check("moving it to another date renames it",
               moved["key"] == "1016-Primo-3", moved["key"])
@@ -176,6 +179,15 @@ def the_chronology_can_be_written_back() -> None:
               chronology._state().get("1016-Primo-3") == "wa-id-here"
               and "1016-Decimo-14" not in chronology._state(),
               str(chronology._state()))
+        # The overlay is keyed by part and then by entry, and the move looked
+        # for the entry at the top, so titles and significance stayed behind.
+        carried = next(e for e in chronology.entries() if e["key"] == "1016-Primo-3")
+        check("and its title, significance and links with it",
+              carried["title"] == "A title the check gave" and carried["significance"] == 4
+              and carried["related"] == {"characters": [{"id": "p1", "title": "P"}]}
+              and all("1016-Decimo-14" not in part
+                      for part in chronology._overlay().values()),
+              str({k: carried[k] for k in ("title", "significance", "related")}))
 
         after = {e["key"]: e["body"] for e in chronology.parse()
                  if e["key"] != moved["key"]}
@@ -293,6 +305,122 @@ def the_legacy_chronology_holds() -> None:
           refused(lambda: ad.check_calendar({"calendar": {"id": ad.CE_CALENDAR}})))
     check("one linked to another calendar is taken",
           not refused(lambda: ad.check_calendar({"calendar": {"id": 100999}})))
+
+
+def an_entry_carries_its_type_and_links() -> None:
+    """The Type and the related articles, as World Anvil names them.
+
+    Read from Sample Event, made in the editor with every field filled: Type
+    is `category`, one of each of `article`, `location` and `species`, and
+    lists of `characters` and `organizations`. A link goes by id, and comes
+    back as the whole article, so what landed is compared by id.
+    """
+    print("\nan entry's type and links")
+    from api import chronology
+
+    was = chronology.OVERLAY, chronology.SOURCE, chronology.STATE
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        chronology.SOURCE = scratch / "chronology.md"
+        chronology.SOURCE.write_text(was[1].read_text(encoding="utf-8"),
+                                     encoding="utf-8", newline="\n")
+        chronology.OVERLAY = scratch / "overlay.json"
+        chronology.STATE = scratch / "state.json"
+        key = chronology.parse()[0]["key"]
+
+        entry = chronology.set_related(key, {
+            "type": {"id": "t1", "title": "Disaster / Destruction"},
+            "location": {"id": "l1", "title": "Varkun"},
+            "characters": [{"id": "p1", "title": "Adrian"}, {"id": "p1", "title": "Adrian"},
+                           {"id": "p2", "title": "Bella"}],
+        })
+        check("a type and links are kept against the entry",
+              entry["related"]["type"] == {"id": "t1", "title": "Disaster / Destruction"}
+              and [c["id"] for c in entry["related"]["characters"]] == ["p1", "p2"],
+              str(entry["related"]))
+
+        chronology.set_related(key, {"organizations": [{"id": "o1", "title": "Norland"}]})
+        entry = next(e for e in chronology.entries() if e["key"] == key)
+        check("and setting one leaves the others as they were",
+              set(entry["related"]) == {"type", "location", "characters", "organizations"},
+              str(sorted(entry["related"])))
+
+        sent = chronology.update_payload(entry)
+        check("an update sends the Type as `category`, each link by id alone",
+              sent["category"] == {"id": "t1"} and sent["location"] == {"id": "l1"}
+              and sent["characters"] == [{"id": "p1"}, {"id": "p2"}]
+              and "type" not in sent and "article" not in sent, str(sent)[:200])
+
+        chronology.set_related(key, {"location": None, "characters": []})
+        entry = next(e for e in chronology.entries() if e["key"] == key)
+        sent = chronology.update_payload(entry)
+        check("a link taken off is sent empty, so it comes off the site",
+              sent["location"] is None and sent["characters"] == [], str(sent)[:200])
+        made = chronology.payload_for(entry)
+        check("while a new entry leaves out the links it does not have",
+              "location" not in made and "characters" not in made
+              and made["category"] == {"id": "t1"} and made["type"] == "historical",
+              str(made)[:200])
+
+        # The update itself, with the site stood in for: it answers with whole
+        # articles where ids were sent, and this one kept only one character.
+        from api import publish
+        chronology.STATE.write_text(json.dumps({key: "w1"}), encoding="utf-8")
+        chronology.set_overlay(key, "A title the check gave")
+        chronology.set_related(key, {"characters": [{"id": "p1", "title": "Adrian"},
+                                                    {"id": "p2", "title": "Bella"}]})
+
+        class _Site:
+            THROTTLE = 0
+            sent: dict = {}
+
+            @staticmethod
+            def normalise(text):  # noqa: ANN001, ANN205
+                return " ".join((text or "").split())
+
+            def patch_history(self, _id, payload):  # noqa: ANN001, ANN201
+                _Site.sent = payload
+                return {}
+
+            def fetch_history(self, _id):  # noqa: ANN001, ANN201
+                live = dict(_Site.sent)
+                live["category"] = {"id": "t1", "title": "Disaster / Destruction",
+                                    "entityClass": "HistoricalEntryCategory"}
+                live["characters"] = [{"id": "p1", "title": "Adrian", "entityClass": "Person"}]
+                return live
+
+        was_site, was_types = publish._push_module, chronology.TYPES
+        try:
+            publish._push_module = lambda: _Site()
+            chronology.TYPES = scratch / "types.json"
+            result = publish.update_history(key)
+        finally:
+            publish._push_module, chronology.TYPES = was_site, was_types
+        check("an update names the link that did not land, and only that one",
+              result["failed"] == ["characters"] and result["verified"] is False,
+              str(result["failed"]))
+
+        for why, given in (("a field entries do not carry", {"report": None}),
+                           ("a link with no id", {"article": {"title": "x"}})):
+            try:
+                chronology.set_related(key, given)
+                check(f"refuses {why}", False, "it was allowed")
+            except ValueError:
+                check(f"refuses {why}", True)
+    finally:
+        chronology.OVERLAY, chronology.SOURCE, chronology.STATE = was
+        shutil.rmtree(scratch, ignore_errors=True)
+
+    live = {"id": "p1", "title": "Adrian", "entityClass": "Person"}
+    check("a link that landed reads back by id",
+          chronology.related_landed({"id": "p1"}, live)
+          and not chronology.related_landed({"id": "p2"}, live))
+    check("a list reads back as the same ids in any order",
+          chronology.related_landed([{"id": "a"}, {"id": "b"}], [{"id": "b"}, {"id": "a"}])
+          and not chronology.related_landed([{"id": "a"}], [{"id": "a"}, {"id": "b"}]))
+    check("and a link taken off reads back as nothing",
+          chronology.related_landed(None, None) and chronology.related_landed([], [])
+          and not chronology.related_landed(None, live))
 
 
 def pushing_every_entry_holds() -> None:

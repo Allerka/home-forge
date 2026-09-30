@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ChronologyEntry, ChronologySurvey } from "./api";
+import type {
+  ChronologyEntry, ChronologyLinks, ChronologySurvey, Entity, EntryRelated,
+} from "./api";
 import {
   addChronology,
+  chronologyLinks,
   editChronology,
   listChronology,
+  listEntities,
   publishAllChronology,
   publishChronology,
   pushedAllSummary,
   updateChronology,
   readable,
 } from "./api";
+import EntryLinks from "./EntryLinks";
+import { linkSummary } from "./linkSummary";
 import LegacyChronology from "./LegacyChronology";
 
 /**
@@ -51,6 +57,10 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [writing, setWriting] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
+  // The entry whose Type and links are open, and what they can be set to.
+  const [linking, setLinking] = useState<string | null>(null);
+  const [links, setLinks] = useState<ChronologyLinks | null>(null);
+  const [articles, setArticles] = useState<Entity[]>([]);
   const [fresh, setFresh] = useState({
     year: "", month: MONTHS[0], day: "1", to: "", title: "",
     significance: String(SIGNIFICANCE_DEFAULT), body: "",
@@ -60,6 +70,10 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     listChronology().then(setData).catch((e) => setError(readable(e)));
   }
   useEffect(load, []);
+  useEffect(() => {
+    chronologyLinks().then(setLinks).catch(() => {});
+    listEntities().then((r) => setArticles(r.entities)).catch(() => {});
+  }, []);
 
   const shown = useMemo(() => {
     const rows = data?.entries ?? [];
@@ -93,6 +107,21 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
     try {
       replace(await editChronology(entry.key, { body: text }));
       setWriting(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveLinks(entry: ChronologyEntry, related: EntryRelated) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      replace(await editChronology(entry.key, { related }));
+      setLinking(null);
+      // A Type set here is offered for the others from now on.
+      chronologyLinks().then(setLinks).catch(() => {});
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -325,8 +354,8 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
 
       <p className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px] text-slate-500">
         Dates and prose live in <span className="font-mono">{data.source}</span>, which is
-        authoritative for them. Titles and significance are the timeline's own and are set
-        here.
+        authoritative for them. Titles, significance, Type and links are the timeline's own
+        and are set here.
       </p>
 
       {adding && (
@@ -472,7 +501,7 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
                 <button
                   onClick={() => void resend(e)}
                   disabled={busy === e.key}
-                  title="Send this entry's title, significance and text to World Anvil again"
+                  title="Send this entry's title, significance, text, Type and links to World Anvil again"
                   className="w-24 shrink-0 rounded border border-slate-300 px-2 py-0.5 text-[11px] hover:bg-slate-100 disabled:opacity-50"
                 >
                   {busy === e.key ? "Sending…" : sent === e.key ? "Sent" : "Update site"}
@@ -498,8 +527,18 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               >
                 {writing === e.key ? "close" : "text"}
               </button>
+              <button
+                onClick={() => setLinking(linking === e.key ? null : e.key)}
+                disabled={!links}
+                className="shrink-0 text-[11px] text-slate-500 underline disabled:opacity-50"
+              >
+                {linking === e.key ? "close links" : "links"}
+              </button>
               {writing !== e.key && (
                 <p className="truncate text-[11px] text-slate-500" title={e.body}>
+                  {linkSummary(e.related ?? {}) && (
+                    <span className="mr-2 text-sky-800">{linkSummary(e.related ?? {})} ·</span>
+                  )}
                   {e.body}
                 </p>
               )}
@@ -568,6 +607,18 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
                     />
                   </span>
                 </div>
+              </div>
+            )}
+
+            {linking === e.key && links && (
+              <div className="ml-36 pl-3 pt-1">
+                <EntryLinks
+                  related={e.related ?? {}}
+                  links={links}
+                  articles={articles}
+                  saving={busy === e.key}
+                  onSave={(changed) => void saveLinks(e, changed)}
+                />
               </div>
             )}
 
