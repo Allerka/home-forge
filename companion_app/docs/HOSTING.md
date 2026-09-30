@@ -82,10 +82,15 @@ all. Publishing, pulling, creating and checking against the site answer with
 a refusal that says why, bulk jobs are refused before they start, and the
 page shows a banner for as long as the mode lasts.
 
-Nothing in offline mode commits: the app commits only when it publishes or
-pulls. What is edited offline stays uncommitted until a person commits it,
-and a deploy then carries it to the server, where it is published. `deploy.bat`
-lists uncommitted work, so it is not mistaken for shipped.
+Nothing in offline mode commits by itself: the app commits only when it
+publishes or pulls. The offline banner carries a **Commit changes** button
+instead. It lists every file in the corpus and the app's records
+(`companion_app/state/`, tracked `companion_app/schemas/`) that differs from
+the last commit, ticked, with a message naming what changed, and commits the
+ticked files by path (`api/changes.py`). The button exists only offline, and
+the backend refuses the commit anywhere else. A deploy then carries the commit
+to the server, where it is published. `deploy.bat` lists anything still
+uncommitted, so it is not mistaken for shipped.
 
 `start.bat /online` starts a desktop backend that can reach World Anvil. Use
 it only while the server cannot be. Two copies publishing record timestamps

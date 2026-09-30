@@ -189,9 +189,11 @@ describe("when the backend is in offline mode", () => {
     // The files still load: offline mode is about the site, not the backend.
     expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined();
     expect(screen.queryByText(/cannot reach its backend/)).toBeNull();
+    // Offline is the only place work is left for a person to commit.
+    expect(screen.getByRole("button", { name: /Commit changes/ })).toBeDefined();
   });
 
-  test("and says nothing on the server", async () => {
+  test("and says nothing on the server, where publishing commits", async () => {
     const { fetcher } = backend({ offline: false });
     vi.stubGlobal("fetch", fetcher);
     render(<App />);
@@ -199,6 +201,7 @@ describe("when the backend is in offline mode", () => {
       expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined(),
     );
     expect(screen.queryByText(/Offline mode\./)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Commit changes/ })).toBeNull();
   });
 });
 
