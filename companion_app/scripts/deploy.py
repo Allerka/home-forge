@@ -228,9 +228,20 @@ def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None
             print("  nothing to send; this copy now holds everything the server has")
         return
 
-    sha =git("rev-parse", "HEAD").stdout.strip()
+    sha = git("rev-parse", "HEAD").stdout.strip()
     pushed = git("push", "--quiet", cfg["remote"], f"HEAD:refs/heads/{DEPLOY}", check=False)
     if pushed.returncode != 0:
+        stranded = unfinished(cfg)
+        if stranded:
+            raise Refused(
+                f"the server's {DEPLOY} branch holds commits that are neither here nor in "
+                f"its {BRANCH}:\n      " + "\n      ".join(stranded[:10])
+                + ("\n      ..." if len(stranded) > 10 else "")
+                + "\n    That is another copy's deploy that never finished, usually "
+                "because the server refused it. Finish it from the machine that made "
+                "those commits: fix what the server reported and deploy again there. "
+                f"To ship them from here instead, `git merge {cfg['remote']}/{DEPLOY}` "
+                "and deploy again. Nothing was sent.")
         raise Refused("the push was refused:\n    "
                       + (pushed.stderr or pushed.stdout).strip()[:600])
     print(f"  pushed {sha[:10]} to the server's {DEPLOY} branch")
@@ -247,6 +258,18 @@ def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None
     if git("rev-parse", f"refs/remotes/{cfg['remote']}/{BRANCH}").stdout.strip() != sha:
         raise Refused(f"the server's {BRANCH} is not at {sha[:10]} after the update")
     print(f"\nDeployed {sha[:10]}.")
+
+
+def unfinished(cfg: dict[str, str]) -> list[str]:
+    """Commits on the server's deploy branch that this copy does not hold.
+
+    The push to `deploy` is refused only when it would not fast-forward, and
+    after the merge of the server's master that leaves one cause: another copy
+    pushed there and the server never took it into master."""
+    if git("fetch", "--quiet", cfg["remote"], DEPLOY, check=False).returncode != 0:
+        return []
+    return lines(git("log", "--format=%h %s",
+                     f"HEAD..refs/remotes/{cfg['remote']}/{DEPLOY}", check=False).stdout)
 
 
 def bring_back(cfg: dict[str, str], incoming: list[str]) -> None:

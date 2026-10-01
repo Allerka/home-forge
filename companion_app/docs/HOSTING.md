@@ -41,6 +41,10 @@ sync in both directions:
    stops the deploy with the merge left for a person to finish.
 2. The desktop pushes to a branch named **`deploy`** on the server's working
    copy. The branch the server has checked out (`master`) is never pushed to.
+   When `deploy` holds commits from another desktop that the server never
+   took into `master`, the push is refused, and the deploy names those commits
+   and stops. They are finished from the desktop that made them, or merged
+   here from `server/deploy` and shipped with this deploy.
 3. Over SSH, the desktop runs `companion_app/scripts/server_update.py` on the
    server. That script refuses, with the reason and without changing anything,
    when:
