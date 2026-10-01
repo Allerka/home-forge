@@ -37,7 +37,7 @@ Read section 6 before changing anything the list there touches.
 | OS | homeserver (appliance Linux; most system folders read-only, no package manager) |
 | Hostname | `homeserver`, resolved by Tailscale MagicDNS |
 | Access | Tailscale only. Nothing is port-forwarded. |
-| Time zone | `America/New_York`, set as `TZ` in both containers |
+| Time zone | `America/New_York`, set as `TZ` in both containers. The timestamps `docker logs -t` adds are UTC whatever this says (they end in `Z`); uvicorn's own log lines carry no time at all |
 | Persistent storage | `/DATA` (internal SSD). Everything below lives there. |
 
 Paths on the host:

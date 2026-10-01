@@ -792,8 +792,8 @@ left off.
 
 **A rename or a move is recorded too.** Each one used to re-read every
 category in the world afterwards. On 1 October 2026 a move dragged on the
-categories page took 36 seconds that way, from the plan at 16:35:06 to the
-answer at 16:35:42 in the server's log. The page showed nothing in between,
+categories page took 36 seconds that way, from the plan at 12:35:06 Eastern to
+the answer at 12:35:42 in the server's log. The page showed nothing in between,
 and the author took the move, which had landed, for one that had failed. Now
 the category is read back once for its title and, after a move, until it
 reports its new parent; only that category's row is rewritten in the local
@@ -861,7 +861,7 @@ it or below it that is not known to be public, and the backend reads it from
 World Anvil first: it must be `private` with no `articles` and no `children`,
 and no file here may name it. The request is `DELETE /category?id=`,
 confirmed on 1 October 2026 when the author deleted Nano-forging from the page
-at 17:20: the world's listing no longer carried it, and reading it by id
+at 13:20 Eastern: the world's listing no longer carried it, and reading it by id
 answered 404 with `{"success":"false","error":"resource_not_found"}`. Note the
 `success` there is the string "false".
 The delete counts only once a read of the category finds it gone, by a 404 or
