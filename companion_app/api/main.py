@@ -27,7 +27,8 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import changes, chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
+from api import (changes, chronology, entities, jobs, legacy_chronology,  # noqa: E402
+                 publish, records, todo)
 from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
@@ -56,6 +57,22 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def commit_records(request: Request, call_next):  # noqa: ANN001, ANN201
+    """After a request that saves something, have it committed.
+
+    Only writes count, so a commit follows a press of Save or its like and
+    never the reading of a page. A read can write too: opening an article
+    caches its pictures' addresses. That waits for the next save and goes in
+    its commit. `api/records.py` says what is committed and what is left for
+    publishing to commit.
+    """
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
+        records.nudge(f"{request.method} {path}")
+    return response
 
 
 class SaveRequest(BaseModel):
@@ -163,8 +180,8 @@ def list_entities() -> dict:
     rows = entities.listing()
     changed = entities.dirty()
     # Two different kinds of unfinished: differing from the last push, and not
-    # in the history at all. A push commits what it sends, so the second only
-    # happens for an edit that changes nothing publishable.
+    # in the history at all. On the server the second lasts only until
+    # api/records.py sweeps it; on a desktop it lasts until Commit changes.
     unrecorded = entities.uncommitted()
     return {
         "entities": [

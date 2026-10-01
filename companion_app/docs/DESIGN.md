@@ -241,7 +241,48 @@ Two derived files follow canon and are committed with it: the `.bbcode`
 publishing copy, regenerated whenever a field is saved, and the manifest hash.
 An entity whose edit matches what the site already holds still records, or it
 reads as locally changed for good — the push has nothing to send, so nothing
-would ever clear the mark.
+would ever clear the mark. A forced push commits the copy of the live article
+it kept in `schemas/overwritten/` in the same commit.
+
+**Everything else the app writes is committed by a sweep, not by its writer.**
+Each writer remembering to commit was how files fell through: on 30 September
+2026 the chronology and its overlays, the world's prose, `_images.json`, the
+copies kept before a forced push, and the old path of a renamed or removed
+folder had no commit anywhere in the app. On the server that meant work that
+never reached a desktop, and deploys refused over files nobody had committed.
+`api/records.py` now commits them. A middleware in `api/main.py` notes every
+request that saves something, which is any but a GET. The author asked for a
+commit per save rather than per request: a first version counted reads too,
+since opening an article writes `_images.json`, and that made commits out of
+browsing. Now what a read writes goes in with the next save. One press of
+Save sends up to three requests (fields, sidebar, frontmatter), so three
+seconds after the saving requests stop, a worker commits what
+differs from HEAD under the corpus (`meridia/`, `starverse/`),
+`companion_app/state/` and the tracked half of `companion_app/schemas/`, by
+path, under the `_WRITING` lock. Removing, renaming and moving an entity name
+their paths with `records.touch`, so the old folder, the new one and the
+manifest row go in one commit described by what was done ("Rename x to y").
+Anything else is subject "Record" and what changed, article titles first
+("Record Norland, the chronology and the image addresses"), and the body
+names the requests.
+
+An article's edits are swept too, as they are saved. Originally they waited
+for the article's publish, and on the server that kept unpublished writing
+off every desktop and refused any deploy touching the same file, so the
+author chose on 30 September 2026 to sweep them. The "Publish" commit, which
+names the fields sent, is still the record of what reached World Anvil; a
+"Record" commit says nothing about the site. The manifest is what says what
+was published, so it is swept only when touched: a push with a field that did
+not land writes its row and deliberately commits nothing. While a publish job
+runs, articles are left to it and only the rest is swept. The sweep never
+runs in offline mode, where the Commit changes button is the way to commit,
+and the suite, which calls modules directly, never reaches it.
+
+With edits swept, the uncommitted mark in the listing is a desktop matter: on
+the server it lasts the few seconds before a sweep. Nothing depended on it
+there. A check finds unpublished edits through the manifest hash, and a pull
+that finds its file committed leaves the copy it would have kept to the
+history.
 
 ---
 
