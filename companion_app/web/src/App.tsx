@@ -54,6 +54,7 @@ function EntityList({
   onImages,
   onWorld,
   onCategories,
+  page,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -69,6 +70,8 @@ function EntityList({
   onImages: () => void;
   onWorld: () => void;
   onCategories: () => void;
+  /** The page open beside the list, which its button shows as current. */
+  page?: string;
 }) {
   const [query, setQuery] = useState("");
   // Kept across reloads: how the list is filtered is a way of working, not
@@ -101,8 +104,52 @@ function EntityList({
 
   const rows = useMemo(() => group(shown, by, hidden), [shown, by, hidden]);
 
+  const pages = [
+    { kind: "publish", label: "Publish", go: onPublishAll,
+      title: "Check and push several articles at once" },
+    { kind: "chronology", label: "Dates", go: onChronology,
+      title: "The chronology, and which entries are on World Anvil" },
+    { kind: "world", label: "World", go: onWorld,
+      title: "The world's own prose, and the files it lives in" },
+    { kind: "categories", label: "Categories", go: onCategories,
+      title: "The category tree: make, rename, move, and what each one opens" },
+    { kind: "images", label: "Pictures", go: onImages,
+      title: "Every picture in the world, and what is using it" },
+    { kind: "todo", label: "To do", go: onTodo,
+      title: "What is left to write, counted from the corpus" },
+  ];
+
   return (
     <aside className="flex h-full w-80 shrink-0 flex-col border-r border-slate-200 bg-slate-50">
+      {/* The other pages, apart from the filters below them: these leave the
+          list, where By category and Search text only change what it shows. */}
+      <nav
+        aria-label="Pages"
+        className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-3 py-2"
+      >
+        {pages.map((p) => (
+          <button
+            key={p.kind}
+            onClick={p.go}
+            title={p.title}
+            aria-current={page === p.kind ? "page" : undefined}
+            className={`rounded px-2 py-1 text-xs font-medium ${
+              page === p.kind
+                ? "bg-slate-800 text-white"
+                : "text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+        <button
+          onClick={onNew}
+          title="Make a new article"
+          className="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+        >
+          New
+        </button>
+      </nav>
       <div className="space-y-2 border-b border-slate-200 p-3">
         <input
           value={query}
@@ -137,54 +184,6 @@ function EntityList({
               }`}
             >
               Search text
-            </button>
-            <button
-              onClick={onPublishAll}
-              title="Check and push several articles at once"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              Publish
-            </button>
-            <button
-              onClick={onChronology}
-              title="The chronology, and which entries are on World Anvil"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              Dates
-            </button>
-            <button
-              onClick={onWorld}
-              title="The world's own prose, and the files it lives in"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              World
-            </button>
-            <button
-              onClick={onCategories}
-              title="The category tree: make, rename, move, and what each one opens"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              Categories
-            </button>
-            <button
-              onClick={onImages}
-              title="Every picture in the world, and what is using it"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              Pictures
-            </button>
-            <button
-              onClick={onTodo}
-              title="What is left to write, counted from the corpus"
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              To do
-            </button>
-            <button
-              onClick={onNew}
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
-            >
-              New
             </button>
           </div>
         </div>
@@ -670,6 +669,7 @@ export default function App() {
         onImages={() => go({ kind: "images" })}
         onWorld={() => go({ kind: "world" })}
         onCategories={() => go({ kind: "categories" })}
+        page={route.kind}
       />
 
       {creating && (
