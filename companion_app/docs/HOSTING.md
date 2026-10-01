@@ -71,6 +71,15 @@ desktop's copy and stops, touching nothing on the server. That keeps each
 desktop a full copy of the history, and it is the step to take before working
 offline.
 
+A pull, and a deploy that goes through, then copy the server's gitignored
+records down: `companion_app/schemas/` and the chronology state files, which
+hold the World Anvil id of every timeline entry and cannot be read back from
+the site. `scripts/server_caches.py` packs them on the server, and only files
+the desktop's git also ignores are written. Until the server has an offsite
+backup, the desktops are where these survive. Tracked files the server holds
+uncommitted are listed and not copied; they arrive once something commits
+them.
+
 Nothing in this path forces, resets, rebases or discards on either side.
 
 ### Working on a desktop, offline
