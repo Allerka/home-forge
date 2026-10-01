@@ -724,6 +724,18 @@ confirmed the same way, with the count of files it rewrites. Making a category
 no longer offers it to an article, since no article is open where it is made;
 a file naming a path the site lacks is listed at the top of the page.
 
+The tree folds, per category and all at once, sorts siblings by name or by how
+many articles they hold, and shows each category's own articles above the
+categories inside it when asked. Folding, sorting and showing articles are
+view settings kept in the browser. A category or an article can be dragged onto
+another category. A dropped category goes through the same plan and question
+as a move, and a drop that would file it inside itself, or where it already is,
+is not taken. A dropped article saves its file with the new category and then
+pushes the category alone, as the article's own Move button does; when that
+push fails the file still says the new place and the publish page sends it.
+Dragging is HTML5 drag and drop, which a touch screen may not start, so the
+move button stays on every row.
+
 **A write is not immediately on every read.** Refreshing the local copy the
 instant a PATCH returned brought back the old title, and the picker went on
 offering a category by a name it no longer had. The category is read back until
