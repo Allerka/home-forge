@@ -50,9 +50,10 @@ sync in both directions:
    when:
    - `master` there cannot fast-forward to `deploy`, because the app committed
      after the desktop fetched. Deploying again brings those commits back.
-   - a file the deploy changes has uncommitted edits on the server. Saving a
-     field writes `canon.md` and does not commit it until the article is
-     published.
+   - a file the deploy changes has uncommitted edits on the server. The app
+     commits what it writes a few seconds after the requests stop
+     (`api/records.py`), so this means a deploy made while someone was
+     editing. Deploying again a moment later goes through.
    - the suite fails against the new commit. It runs in a throwaway `git
      worktree` with the server's untracked caches copied in, so the live copy
      is untouched.

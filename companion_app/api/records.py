@@ -12,23 +12,27 @@ below that differ from the last commit are committed together, a few seconds
 after the requests stop, so a run of edits makes one commit and no request
 waits on git:
 
+- the corpus, `meridia/` and `starverse/`: an article's edits as they are
+  saved, the chronologies, the world's prose;
 - the app's records: the tracked files under `companion_app/state/` and
   `companion_app/schemas/` (the ignored half stays ignored), apart from the
   manifest;
-- the two chronologies, which belong to no article and have no publish of
-  their own that commits;
-- the world's prose files;
 - whatever a request named through `touch`: an entity folder renamed, moved
   or removed, whose old path only a commit can let go of.
 
-An article's own edits are left out. Those are committed when the article is
-published, with the fields sent in the message, and an edit not yet published
-shows as such in the listing until then.
+An article's edits used to wait for its publish. On the server that kept
+unpublished writing off every desktop and refused any deploy touching the same
+file, so the author chose on 30 September 2026 to have them swept too. A
+publish still commits as it always has, and its "Publish" commit, naming the
+fields sent, is the record of what reached World Anvil; a sweep commit says
+nothing about the site. The manifest is what says what was published, so it
+is swept only when a request touched it. A push with a field that did not
+land writes its row and leaves it uncommitted on purpose, since a commit would
+record a publish that did not happen in full. Removing and renaming an entity
+touch it.
 
-The manifest is swept only when a request touched it. A publish writes its
-row and commits it with the article, and a push with a field that did not land
-writes the row and leaves both uncommitted on purpose: a commit would record a
-publish that did not happen in full. Removing and renaming an entity touch it.
+While a publish job runs, articles are left to the job, which commits each one
+it writes under its own name.
 
 Nothing is swept in offline mode, where the Commit changes button does this
 on purpose. A git failure is printed and never raised.
@@ -73,16 +77,25 @@ def _world_files() -> list[str]:
 
 def roots() -> list[str]:
     """Every path the sweep looks under, apart from what was touched."""
-    return ["companion_app/state", "companion_app/schemas",
-            CHRONOLOGY[0], LEGACY[0], *_world_files()]
+    from api import entities
+    return [*entities.CORPUS_ROOTS, "companion_app/state", "companion_app/schemas"]
+
+
+def _article(path: str, world: set[str]) -> bool:
+    """Whether a path is an article's, which a publish job may be writing."""
+    from api import entities
+    return (path.split("/", 1)[0] in entities.CORPUS_ROOTS
+            and path not in (CHRONOLOGY[0], LEGACY[0]) and path not in world)
 
 
 def touch(done: str, *paths: pathlib.Path | str) -> None:
     """Have the next sweep commit these paths, under this description.
 
-    For a change outside the swept paths that has to be committed whole, such
-    as a folder renamed: the new path alone would leave the old one in the
-    history as an entity that no longer exists.
+    For a change that is one act across several paths, such as a folder
+    renamed: the old path, the new one and the manifest row go in one commit
+    that says what happened, and the manifest, which is otherwise left to
+    publishing, goes with them. While a job runs, touched paths are still
+    committed.
     """
     rel = []
     for path in paths:
@@ -92,7 +105,7 @@ def touch(done: str, *paths: pathlib.Path | str) -> None:
         _touched.setdefault(done, []).extend(rel)
 
 
-def _name(path: str, world: set[str]) -> str:
+def _name(path: str, world: set[str], owners: dict[str, str]) -> str:
     if path in CHRONOLOGY:
         return "the chronology"
     if path in LEGACY:
@@ -105,19 +118,45 @@ def _name(path: str, world: set[str]) -> str:
         return "the image addresses"
     if path.startswith("companion_app/schemas/overwritten/"):
         return "the copy kept before an overwrite"
+    if not path.startswith("companion_app/"):
+        folder = path.rsplit("/", 1)[0] if "/" in path else ""
+        while folder:
+            if folder in owners:
+                return owners[folder]
+            folder = folder.rsplit("/", 1)[0] if "/" in folder else ""
+        return path.rsplit("/", 1)[-1]
     return "other app records"
 
 
-# The order a subject names them in: writing first, the app's own after.
+def _owners(repo: pathlib.Path) -> dict[str, str]:
+    """-> each entity folder, relative to the repository, and its title."""
+    from api import entities
+    found = {}
+    for canon in sorted(c for root in entities.CORPUS_ROOTS
+                        for c in (repo / root).rglob("canon.md")):
+        folder = canon.parent.relative_to(repo).as_posix()
+        try:
+            found[folder] = entities.summarise(canon).title
+        except (OSError, ValueError, KeyError):
+            found[folder] = canon.parent.name
+    return found
+
+
+# The order a subject names them in: articles first, by title, then the rest
+# of the writing, then the app's own.
 _ORDER = ["the chronology", "the Legacy of Meridia chronology", "the world's prose",
           "the copy kept before an overwrite", "the manifest", "the image addresses",
           "other app records"]
 
 
-def _subject(done: list[str], swept: list[str]) -> str:
+def _subject(done: list[str], swept: list[str], repo: pathlib.Path) -> str:
     world = set(_world_files())
-    names = sorted(set(_name(p, world) for p in swept), key=_ORDER.index)
+    owners = _owners(repo) if any(not p.startswith("companion_app/") for p in swept) else {}
+    names = sorted(set(_name(p, world, owners) for p in swept),
+                   key=lambda n: (_ORDER.index(n) if n in _ORDER else -1, n))
     if names:
+        if len(names) > 4:
+            names = [*names[:3], f"{len(names) - 3} more"]
         listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
         done = [*done, f"Record {listed}"]
     return "; ".join(done)
@@ -127,7 +166,7 @@ def settle(why: list[str] | None = None, repo: pathlib.Path = REPO) -> dict | No
     """Commit what has changed in the swept and touched paths. -> the commit,
     or None when there was nothing to commit. `repo` is for the suite, which
     checks this in a scratch repository laid out like this one."""
-    from api import entities, publish
+    from api import entities, jobs, publish
 
     with _lock:
         touched = {k: list(v) for k, v in _touched.items()}
@@ -143,12 +182,15 @@ def settle(why: list[str] | None = None, repo: pathlib.Path = REPO) -> dict | No
             return None
         if MANIFEST not in moved:
             changed = [p for p in changed if p != MANIFEST]
+        if jobs.current().get("running"):
+            world = set(_world_files())
+            changed = [p for p in changed if p in moved or not _article(p, world)]
         if not changed:
             return None
         under_moved = {p for p in changed
                        if any(p == m or p.startswith(m.rstrip("/") + "/") for m in moved)}
         swept = [p for p in changed if p not in under_moved]
-        subject = _subject(list(touched), swept)
+        subject = _subject(list(touched), swept, repo)
         asked = list(dict.fromkeys(why or []))
         # The requests that set out to change something say more than the
         # reads around them, when there were any.
