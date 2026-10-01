@@ -98,6 +98,20 @@ def remember_category(cat_id: str, title: str, parent: str | None) -> None:
                       encoding="utf-8")
 
 
+def remember_moved(cat_id: str, title: str, parent: str | None) -> None:
+    """Record a category renamed or moved, keeping what else is known of it.
+
+    Re-reading every category after one moved took over half a minute. The
+    article count and redirect are the category's own and a move leaves them
+    alone. Its descendants keep their parent ids, so their paths follow.
+    """
+    nested = json.loads(NESTED.read_text(encoding="utf-8")) if NESTED.is_file() else {}
+    row = nested.get(cat_id, {"articles": 0, "redirect": None})
+    nested[cat_id] = {**row, "title": title, "parent": parent}
+    NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+
+
 def redirect_of(detail: dict) -> dict | None:
     """The article a category opens in place of its own page, as id and title.
 

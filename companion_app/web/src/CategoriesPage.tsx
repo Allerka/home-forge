@@ -107,7 +107,10 @@ export default function CategoriesPage({
   const [parent, setParent] = useState("");
   const [opens, setOpens] = useState("");
   const [plan, setPlan] = useState<CategoryPlan | null>(null);
-  const [busy, setBusy] = useState(false);
+  // What is being done on World Anvil, said while it happens: a move took
+  // half a minute once and the page showed nothing, so it read as failed.
+  const [doing, setDoing] = useState<string | null>(null);
+  const busy = doing !== null;
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [dragged, setDragged] = useState<Dragged | null>(null);
@@ -174,8 +177,11 @@ export default function CategoriesPage({
     setError(null);
   }
 
-  async function act(work: () => Promise<{ said: string; change: CategoryChange }>) {
-    setBusy(true);
+  async function act(
+    what: string,
+    work: () => Promise<{ said: string; change: CategoryChange }>,
+  ) {
+    setDoing(what);
     setError(null);
     try {
       const done = await work();
@@ -187,12 +193,12 @@ export default function CategoriesPage({
     } catch (e) {
       setError(readable(e));
     } finally {
-      setBusy(false);
+      setDoing(null);
     }
   }
 
   const make = (inside: string) =>
-    act(async () => {
+    act(`Making ${inside ? `${inside} / ` : ""}${title.trim()} on World Anvil…`, async () => {
       const made = await createCategory(title, inside);
       return {
         said:
@@ -205,7 +211,7 @@ export default function CategoriesPage({
     });
 
   async function look(path: string, action: Action) {
-    setBusy(true);
+    setDoing(`Working out what this would change…`);
     setError(null);
     try {
       setPlan(await categoryPlan(path, action === "rename" ? title : "",
@@ -213,7 +219,7 @@ export default function CategoriesPage({
     } catch (e) {
       setError(readable(e));
     } finally {
-      setBusy(false);
+      setDoing(null);
     }
   }
 
@@ -245,13 +251,14 @@ export default function CategoriesPage({
 
   function apply(path: string, action: Action) {
     if (!plan || !agreed(action === "move" ? "Move" : "Rename", plan)) return;
-    void act(async () =>
+    const becomes = plan.becomes;
+    void act(`${action === "move" ? "Moving" : "Renaming"} ${path} to ${becomes} on World Anvil…`, async () =>
       changed(await renameCategory(path, action === "rename" ? title : "",
                                    action === "move" ? parent : null)));
   }
 
   const redirect = (path: string) =>
-    act(async () => {
+    act(`Setting what ${path} opens on World Anvil…`, async () => {
       const result = await setCategoryRedirect(path, opens);
       return {
         said: result.redirect
@@ -264,7 +271,7 @@ export default function CategoriesPage({
   /** Pick up what was changed on the site: a rename made in World Anvil's
    *  own editor leaves every file filed there naming a path that is gone. */
   const reread = () =>
-    act(async () => {
+    act("Reading every category from World Anvil, which takes a little while…", async () => {
       const found = await refreshCategories();
       const words = [`Read ${found.categories} categories.`];
       for (const r of found.renamed) words.push(`${r.from} is now ${r.to}.`);
@@ -329,19 +336,20 @@ export default function CategoriesPage({
 
   async function land(what: Dragged, into: string) {
     if (what.kind === "category") {
-      setBusy(true);
+      setDoing(`Working out what moving ${what.path} would change…`);
       setError(null);
       let planned: CategoryPlan;
       try {
         planned = await categoryPlan(what.path, "", into);
       } catch (e) {
         setError(readable(e));
-        setBusy(false);
+        setDoing(null);
         return;
       }
-      setBusy(false);
+      setDoing(null);
       if (!planned.moves || !agreed("Move", planned)) return;
-      await act(async () => changed(await renameCategory(what.path, "", into)));
+      await act(`Moving ${what.path} to ${planned.becomes} on World Anvil…`,
+                async () => changed(await renameCategory(what.path, "", into)));
       return;
     }
     if (!window.confirm(
@@ -350,7 +358,7 @@ export default function CategoriesPage({
     )) {
       return;
     }
-    await act(async () => {
+    await act(`Filing ${what.title} under ${into}…`, async () => {
       await saveFrontmatter(what.slug, { wa_category: into });
       if (!what.tracked) {
         return { said: `Filed ${what.title} under ${into}.`, change: { from: "", to: "" } };
@@ -672,7 +680,15 @@ export default function CategoriesPage({
         </span>
       </div>
 
-      {said && <p className="bg-emerald-50 px-6 py-2 text-xs text-emerald-900">{said}</p>}
+      {doing && (
+        <p role="status" className="flex items-center gap-2 bg-sky-50 px-6 py-2 text-xs text-sky-900">
+          <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-sky-500" />
+          {doing}
+        </p>
+      )}
+      {said && !doing && (
+        <p className="bg-emerald-50 px-6 py-2 text-xs text-emerald-900">{said}</p>
+      )}
       {error && !open && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
       <div className="flex-1 overflow-y-auto px-4 py-3 text-sm">

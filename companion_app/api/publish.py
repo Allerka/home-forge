@@ -1557,6 +1557,20 @@ def _category_settles(cat_id: str, title: str, was: str = "",
     return held
 
 
+def _parent_settles(cat_id: str, parent_id: str | None, tries: int = 6) -> bool:
+    """Read a moved category back until it is filed where it was sent."""
+    from wa import categories as wa_categories
+
+    for attempt in range(tries):
+        time.sleep(0.5 if attempt else 0.2)
+        try:
+            if wa_categories.parent_of(cat_id) == parent_id:
+                return True
+        except Exception:  # noqa: BLE001, S112 - one attempt of several
+            continue
+    return False
+
+
 def _under(path: str, other: str) -> bool:
     """Whether `other` is `path` itself or something filed inside it."""
     return other == path or other.startswith(path + " / ")
@@ -1802,9 +1816,21 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
     if not answer.ok:
         raise PublishError(f"{answer.status_code} from World Anvil")
 
-    # Read it back before refreshing, or the refresh brings back the old title.
+    # Read it back before recording it, or the record carries the old title.
     held = _category_settles(plan["id"], wanted, was_title) or wanted
-    wa_categories.refetch_categories()
+    known = _category_by_path()
+    if parent is None:
+        above = plan["path"].rsplit(" / ", 1)[0] if " / " in plan["path"] else ""
+    parent_id = known[above]["id"] if above else None
+    if parent is not None and not _parent_settles(plan["id"], parent_id):
+        raise PublishError(
+            "World Anvil answered yes, and the category is still filed where it "
+            "was. Nothing local was changed.")
+    # Only this category changed, so only it is recorded. Re-reading every
+    # category in the world after a move took 36 seconds on 1 October 2026,
+    # with the page showing nothing, and the author took the move for one
+    # that had failed.
+    wa_categories.remember_moved(plan["id"], held, parent_id)
 
     # Files are rewritten to the path World Anvil actually holds. Rewriting
     # them to the one asked for, when it stored something else, would file

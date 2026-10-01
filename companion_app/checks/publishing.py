@@ -385,7 +385,7 @@ def every_write_reads_itself_back() -> None:
     # and `remember_redirect` the article one opens, where
     # `refetch_categories` re-reads them all.
     refreshes = re.compile(r"_cache\(|refetch_categories\(|remember_category\("
-                           r"|remember_redirect\("
+                           r"|remember_redirect\(|remember_moved\("
                            r"|chronology\.remember\(|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
@@ -607,13 +607,29 @@ def renaming_a_category_carries_its_articles() -> None:
     from wa import categories as wa_categories
 
     rewritten: dict[str, str] = {}
+    recorded: list[tuple] = []
+    reread: list[int] = []
     was_calls = (requests.patch, publish._category_settles,
                  wa_categories.refetch_categories, wa_categories._wire,
-                 entities.set_frontmatter)
-    try:
-        requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
+                 entities.set_frontmatter, wa_categories.remember_moved,
+                 publish._parent_settles)
+
+    def stand_in(settles: bool = True) -> None:
         wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
-        wa_categories.refetch_categories = lambda: 0
+        wa_categories.refetch_categories = lambda: reread.append(1) or 0
+        wa_categories.remember_moved = lambda cid, title, parent: recorded.append(
+            (cid, title, parent))
+        publish._parent_settles = lambda cid, parent: settles
+
+    def put_back_calls() -> None:
+        (requests.patch, publish._category_settles,
+         wa_categories.refetch_categories, wa_categories._wire,
+         entities.set_frontmatter, wa_categories.remember_moved,
+         publish._parent_settles) = was_calls
+
+    try:
+        stand_in()
+        requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
         publish._category_settles = lambda cid, title, was="": title.replace(
             "(", "").replace(")", "")
         entities.set_frontmatter = lambda slug, values: rewritten.__setitem__(
@@ -621,9 +637,7 @@ def renaming_a_category_carries_its_articles() -> None:
         done = publish.rename_category(paren, paren_title.split(" (")[0] + " (Folk)",
                                        commit=False)
     finally:
-        (requests.patch, publish._category_settles,
-         wa_categories.refetch_categories, wa_categories._wire,
-         entities.set_frontmatter) = was_calls
+        put_back_calls()
     check("a rename World Anvil altered reports what it stored",
           done["becomes"] == folk
           and done["asked"] == folk.replace(" Folk", " (Folk)")
@@ -639,21 +653,42 @@ def renaming_a_category_carries_its_articles() -> None:
     # kept parentheses from before World Anvil stopped allowing them, and
     # sending the title with a move would have had them stripped.
     sent: list[dict] = []
+    recorded.clear()
     try:
+        stand_in()
         requests.patch = lambda *a, **k: (sent.append(k.get("json") or {}),
                                           SimpleNamespace(status_code=200, ok=True))[1]
-        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
-        wa_categories.refetch_categories = lambda: 0
         publish._category_settles = lambda cid, title, was="": title
         entities.set_frontmatter = lambda slug, values: None
         publish.rename_category(paren, "", "Locations", commit=False)
     finally:
-        (requests.patch, publish._category_settles,
-         wa_categories.refetch_categories, wa_categories._wire,
-         entities.set_frontmatter) = was_calls
+        put_back_calls()
     check("moving a category does not send its title back",
           len(sent) == 1 and "title" not in sent[0] and "parent" in sent[0],
           str(sent))
+    # Re-reading all of them after a move took 36 seconds and the page said
+    # nothing meanwhile, so the author took a move that had worked for one
+    # that had not.
+    check("a move records the one category it moved, and reads no others",
+          recorded == [(known[paren]["id"], paren_title, known["Locations"]["id"])]
+          and not reread, str(recorded))
+
+    # A move World Anvil answered yes to and did not keep leaves every file alone.
+    moved_files: list[str] = []
+    refused = None
+    try:
+        stand_in(settles=False)
+        requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
+        publish._category_settles = lambda cid, title, was="": title
+        entities.set_frontmatter = lambda slug, values: moved_files.append(slug)
+        publish.rename_category(branch, "", "Locations", commit=False)
+    except publish.PublishError as exc:
+        refused = exc
+    finally:
+        put_back_calls()
+    check("a move World Anvil did not keep is refused, and no file is rewritten",
+          refused is not None and "still filed where it was" in str(refused)
+          and not moved_files, str(refused))
 
 
 def a_category_opens_an_article() -> None:

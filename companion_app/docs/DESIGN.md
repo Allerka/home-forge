@@ -790,6 +790,17 @@ world's categories are listed once, and one with the same title under the same
 parent is taken instead, so a run that stopped partway is picked up where it
 left off.
 
+**A rename or a move is recorded too.** Each one used to re-read every
+category in the world afterwards. On 1 October 2026 a move dragged on the
+categories page took 36 seconds that way, from the plan at 16:35:06 to the
+answer at 16:35:42 in the server's log. The page showed nothing in between,
+and the author took the move, which had landed, for one that had failed. Now
+the category is read back once for its title and, after a move, until it
+reports its new parent; only that category's row is rewritten in the local
+list, and its descendants follow through their parent ids. A move World Anvil
+does not keep is refused before any file is rewritten. The page also says what
+it is doing while any write is on its way.
+
 **A rename made on the site is followed by reading the categories again.** A
 rename in World Anvil's own editor left every file filed in the category naming
 a path that no longer existed. Categories are known by id under their paths, so
