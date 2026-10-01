@@ -21,8 +21,8 @@ const categories = [
   { id: "3", title: "Norland", path: "Locations / Nations / Norland", articles: 0 },
   { id: "4", title: "Eastland", path: "Locations / Eastland", articles: 1,
     redirect: { id: "eastland-id", title: "Eastland" } },
-  { id: "5", title: "People", path: "People", articles: 0 },
-  { id: "6", title: "Atlas", path: "Atlas", articles: 0 },
+  { id: "5", title: "People", path: "People", articles: 0, state: "public" },
+  { id: "6", title: "Atlas", path: "Atlas", articles: 0, state: "private" },
 ];
 
 const entities = [
@@ -58,6 +58,9 @@ function serving(plan: Record<string, unknown> = {}) {
                       becomes: "People / Westerra" }],
         commit: { committed: true, sha: "abc1234" },
       });
+    }
+    if (url === "/api/categories/delete") {
+      return answer({ path: body!.path, id: "x", deleted: true, already: false });
     }
     if (url === "/api/categories/redirect") {
       const article = entities.find((e) => e.wa_id === body!.article);
@@ -399,6 +402,48 @@ describe("dragging", () => {
     const article = screen.getByRole("button", { name: "Norland" }).closest("li")!;
     drag(article, row("Eastland"));
     await settle();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("deleting one", () => {
+  /**
+   * A category made by mistake is private, and World Anvil's own pages would
+   * have it published before it could be deleted there. Only a category that
+   * is unpublished and holds nothing is offered; one with articles or
+   * categories in it, or one that is public, is deleted on the site.
+   */
+  const offered = (title: string) =>
+    within(row(title)).queryByRole("button", { name: "delete" }) !== null;
+
+  test("is offered only for an empty category that is not public", async () => {
+    await mounted();
+    expect(offered("Atlas")).toBe(true);
+    // Empty, and its state not yet recorded: World Anvil is asked first.
+    expect(offered("Norland")).toBe(true);
+    expect(offered("People")).toBe(false);
+    expect(offered("Nations")).toBe(false);
+    expect(offered("Eastland")).toBe(false);
+    expect(within(row("Atlas")).getByText("unpublished")).toBeDefined();
+  });
+
+  test("asks first, then sends the path and says it is gone", async () => {
+    const asked = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", asked);
+    const { sent, onChanged } = await mounted();
+    await userEvent.click(within(row("Atlas")).getByRole("button", { name: "delete" }));
+    expect(String(asked.mock.calls[0][0])).toMatch(/Delete Atlas from World Anvil\?/);
+    expect(String(asked.mock.calls[0][0])).toMatch(/cannot be undone/);
+    await screen.findByText("Deleted Atlas.");
+    expect(sent).toEqual([{ url: "/api/categories/delete", method: "POST",
+                            body: { path: "Atlas" } }]);
+    expect(onChanged).toHaveBeenCalledWith({ from: "", to: "" });
+  });
+
+  test("answering no sends nothing", async () => {
+    vi.stubGlobal("confirm", () => false);
+    const { sent } = await mounted();
+    await userEvent.click(within(row("Atlas")).getByRole("button", { name: "delete" }));
     expect(sent).toEqual([]);
   });
 });

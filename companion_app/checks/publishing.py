@@ -379,13 +379,13 @@ def every_write_reads_itself_back() -> None:
 
     # `_world_patch` counts as a send wherever it is called, so pulling the
     # request out into a helper does not take its callers out of this check.
-    sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\("
+    sends = re.compile(r"module\.patch\(|requests\.(put|patch|delete)\(|\.patch_history\("
                        r"|_world_patch[,)(]")
     # `remember_category` records the one category a write made or moved,
-    # and `remember_redirect` the article one opens, where
-    # `refetch_categories` re-reads them all.
+    # `remember_redirect` the article one opens and `forget_category` one
+    # deleted, where `refetch_categories` re-reads them all.
     refreshes = re.compile(r"_cache\(|refetch_categories\(|remember_category\("
-                           r"|remember_redirect\(|remember_moved\("
+                           r"|remember_redirect\(|remember_moved\(|forget_category\("
                            r"|chronology\.remember\(|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
@@ -762,6 +762,88 @@ def a_category_opens_an_article() -> None:
           and sent[2] == {"articleRedirect": None}, str(cleared))
     check("an article the corpus does not track is refused before anything is sent",
           isinstance(stranger, publish.PublishError) and len(sent) == 3, str(stranger))
+
+
+def an_unpublished_empty_category_can_be_deleted() -> None:
+    """A category made by mistake can be deleted without publishing it first.
+
+    Only one World Anvil holds as private and empty, with no file here naming
+    it, and only once World Anvil has been read just before. Every call that
+    would reach the site is stood in for.
+    """
+    print("\nan unpublished empty category can be deleted")
+    import requests
+    from types import SimpleNamespace
+    from api import publish
+    from wa import categories as wa_categories
+
+    known = publish._category_by_path()
+    filed = {e.category for e in entities.listing() if e.category}
+    empty = next((p for p in sorted(known)
+                  if not any(publish._under(p, f) for f in filed)), None)
+    used = next(p for p in sorted(known) if p in filed)
+    if empty is None:
+        check("a category no file names exists to try deleting", False, "none found")
+        return
+
+    private = {"state": "private", "articles": None, "children": None}
+    for why, detail, path in (
+        ("a public one", {**private, "state": "public"}, empty),
+        ("one holding articles", {**private, "articles": [{"id": "a"}]}, empty),
+        ("one holding categories", {**private, "children": [{"id": "c"}]}, empty),
+        ("one a file here still names", private, used),
+    ):
+        check(f"refuses {why}", publish._deletable(detail, path) is not None,
+              str(publish._deletable(detail, path)))
+    check("takes an unpublished one with nothing in it",
+          publish._deletable(private, empty) is None,
+          str(publish._deletable(private, empty)))
+
+    deleted: list[str] = []
+    forgotten: list[str] = []
+    reads: list[dict] = []
+
+    def answer(detail: dict | None) -> SimpleNamespace:
+        if detail is None:
+            return SimpleNamespace(status_code=404, ok=False, json=lambda: {})
+        return SimpleNamespace(status_code=200, ok=True, json=lambda: detail)
+
+    was = (requests.delete, publish.reading.get, wa_categories._wire,
+           wa_categories.forget_category, publish.time.sleep)
+
+    def run(path: str, before: dict | None, after: dict | None) -> object:
+        replies = [before, after, after, after, after, after, after]
+        requests.delete = lambda *a, **k: (deleted.append(k["params"]["id"]),
+                                           SimpleNamespace(ok=True, status_code=200,
+                                                           text=""))[1]
+        publish.reading.get = lambda *a, **k: (reads.append(k["params"]),
+                                               answer(replies.pop(0)))[1]
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        wa_categories.forget_category = forgotten.append
+        publish.time.sleep = lambda s: None
+        try:
+            return publish.delete_category(path)
+        except publish.PublishError as exc:
+            return exc
+
+    try:
+        gone = run(empty, private, None)
+        refused = run(empty, {**private, "state": "public"}, None)
+        stayed = run(empty, private, private)
+    finally:
+        (requests.delete, publish.reading.get, wa_categories._wire,
+         wa_categories.forget_category, publish.time.sleep) = was
+
+    cid = known[empty]["id"]
+    check("deletes it, finds it gone, and drops it from the local list",
+          isinstance(gone, dict) and gone["deleted"] and deleted[:1] == [cid]
+          and forgotten[:1] == [cid], str(gone))
+    check("World Anvil is read before anything is sent, and a public one is refused",
+          isinstance(refused, publish.PublishError) and len(deleted) == 2,
+          str(refused))
+    check("a delete World Anvil answered and did not do is said, and kept locally",
+          isinstance(stayed, publish.PublishError) and "still there" in str(stayed)
+          and forgotten == [cid], str(stayed))
 
 
 def a_full_check_follows_the_categories() -> None:

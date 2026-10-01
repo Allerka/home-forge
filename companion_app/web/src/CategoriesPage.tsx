@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DragEvent } from "react";
 import type { Category, CategoryPlan, Entity } from "./api";
 import {
-  categoryPlan, createCategory, listCategories, listEntities, pushCategory,
+  categoryPlan, createCategory, deleteCategory, listCategories, listEntities, pushCategory,
   readable, refreshCategories, renameCategory, saveFrontmatter, setCategoryRedirect,
 } from "./api";
 import { useStored } from "./prefs";
@@ -255,6 +255,24 @@ export default function CategoriesPage({
     void act(`${action === "move" ? "Moving" : "Renaming"} ${path} to ${becomes} on World Anvil…`, async () =>
       changed(await renameCategory(path, action === "rename" ? title : "",
                                    action === "move" ? parent : null)));
+  }
+
+  /** Only offered for a category that is unpublished and holds nothing; the
+   *  backend checks both against World Anvil before it sends anything. */
+  function remove(path: string) {
+    if (!window.confirm(
+      `Delete ${path} from World Anvil?\n\n` +
+        "It is unpublished and holds nothing. This cannot be undone.",
+    )) {
+      return;
+    }
+    void act(`Deleting ${path} from World Anvil…`, async () => {
+      const done = await deleteCategory(path);
+      return {
+        said: done.already ? `${path} was already gone from World Anvil.` : `Deleted ${path}.`,
+        change: { from: "", to: "" },
+      };
+    });
   }
 
   const redirect = (path: string) =>
@@ -588,6 +606,14 @@ export default function CategoriesPage({
               opens {cat.redirect.title}
             </span>
           )}
+          {cat.state === "private" && (
+            <span
+              title="Private on World Anvil: not published"
+              className="shrink-0 rounded-full border border-slate-300 px-1.5 text-[11px] text-slate-500"
+            >
+              unpublished
+            </span>
+          )}
           <span
             className={`ml-auto flex shrink-0 gap-0.5 text-[11px] ${
               active ? "" : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"}`}
@@ -600,6 +626,18 @@ export default function CategoriesPage({
             <button onClick={() => start(cat.path, "inside")} className={ACTION}>
               new inside
             </button>
+            {/* A category read before its state was recorded has none here;
+                World Anvil is asked before anything is deleted. */}
+            {total === 0 && children.length === 0 && cat.state !== "public" && (
+              <button
+                onClick={() => remove(cat.path)}
+                disabled={busy}
+                title="Unpublished and empty, so it can be deleted here"
+                className="rounded border border-transparent px-1.5 py-0.5 text-red-700 hover:border-red-300 hover:bg-white disabled:opacity-50"
+              >
+                delete
+              </button>
+            )}
           </span>
         </div>
 
@@ -717,8 +755,9 @@ export default function CategoriesPage({
         <ul className="max-w-4xl space-y-0.5">{tree.map(row)}</ul>
 
         <p className="px-2 pt-6 text-[11px] text-slate-400">
-          Deleting a category is done on World Anvil itself; nothing here deletes.
-          A category made here arrives private.
+          A category made here arrives unpublished. Only an unpublished, empty
+          category can be deleted here; anything else is deleted on World Anvil
+          itself.
         </p>
       </div>
     </div>

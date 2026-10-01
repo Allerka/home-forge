@@ -518,7 +518,22 @@ export type Category = {
   path: string;
   articles: number;
   redirect?: CategoryRedirect | null;
+  /** public or private; absent until the categories are read again. */
+  state?: string | null;
 };
+
+/** Delete an unpublished, empty category. The backend checks both against
+ *  World Anvil before it sends anything. */
+export function deleteCategory(path: string) {
+  return json<{ path: string; id: string; deleted: boolean; already: boolean }>(
+    "/api/categories/delete",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    },
+  );
+}
 
 export function listCategories() {
   return json<{

@@ -92,10 +92,21 @@ def remember_category(cat_id: str, title: str, parent: str | None) -> None:
     would have made it a second time. What was made is already known here.
     """
     nested = json.loads(NESTED.read_text(encoding="utf-8")) if NESTED.is_file() else {}
+    # Made private, as every category made here is.
     nested[cat_id] = {"title": title, "parent": parent, "articles": 0,
-                      "redirect": None}
+                      "redirect": None, "state": "private"}
     NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
                       encoding="utf-8")
+
+
+def forget_category(cat_id: str) -> None:
+    """Take a deleted category out of the nested file the app reads."""
+    if not NESTED.is_file():
+        return
+    nested = json.loads(NESTED.read_text(encoding="utf-8"))
+    if nested.pop(cat_id, None) is not None:
+        NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                          encoding="utf-8")
 
 
 def remember_moved(cat_id: str, title: str, parent: str | None) -> None:
@@ -178,6 +189,7 @@ def refetch_categories() -> int:
             "parent": parent.get("id") if isinstance(parent, dict) else None,
             "articles": len(detail.get("articles") or []),
             "redirect": redirect_of(detail),
+            "state": detail.get("state") or row.get("state"),
         }
         time.sleep(0.4)
     NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",

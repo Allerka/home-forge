@@ -604,6 +604,19 @@ def category_redirect(body: CategoryRedirectRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class CategoryDeleteRequest(BaseModel):
+    path: str
+
+
+@app.post("/api/categories/delete")
+def category_delete(body: CategoryDeleteRequest) -> dict:
+    """Delete an unpublished, empty category from World Anvil."""
+    try:
+        return publish.delete_category(body.path)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/categories/refresh")
 def refresh_categories() -> dict:
     """Read the categories again, and move files after a rename made on the site."""

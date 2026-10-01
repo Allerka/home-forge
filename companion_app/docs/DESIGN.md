@@ -852,7 +852,19 @@ and the `displayChildrenUnder` switch on the article payload. None of the
 world's articles had a parent on 1 October 2026. Nothing here reads or writes
 it.
 
-Deleting a category is not offered. The tool issues no DELETE.
+**An unpublished, empty category can be deleted.** On 1 October 2026 the
+author made Science & Technology / Nano-forging by mistake, and World Anvil's
+own pages would have had it published before it could be deleted there. The
+categories listing carries each one's `state`, which the local list now
+records. The categories page offers delete only on a category with nothing in
+it or below it that is not known to be public, and the backend reads it from
+World Anvil first: it must be `private` with no `articles` and no `children`,
+and no file here may name it. The request is `DELETE /category?id=`, inferred
+from the API's other verbs and not yet confirmed; the first press answers it.
+The delete counts only once a read of the category finds it gone, by a 404 or
+`success: false`, and only then is it taken out of the local list. Anything
+public, or holding anything, is deleted on World Anvil itself. Nothing else
+in the tool issues a DELETE.
 
 ## 12. Still open
 
