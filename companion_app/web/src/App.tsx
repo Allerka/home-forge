@@ -27,6 +27,8 @@ import EntityActions from "./EntityActions";
 import Frontmatter from "./Frontmatter";
 import Images from "./Images";
 import World from "./World";
+import CategoriesPage from "./CategoriesPage";
+import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
 import Working from "./Working";
@@ -51,6 +53,7 @@ function EntityList({
   onPublishAll,
   onImages,
   onWorld,
+  onCategories,
 }: {
   entities: Entity[];
   selected: string | null;
@@ -65,6 +68,7 @@ function EntityList({
   onPublishAll: () => void;
   onImages: () => void;
   onWorld: () => void;
+  onCategories: () => void;
 }) {
   const [query, setQuery] = useState("");
   // Kept across reloads: how the list is filtered is a way of working, not
@@ -154,6 +158,13 @@ function EntityList({
               className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
             >
               World
+            </button>
+            <button
+              onClick={onCategories}
+              title="The category tree: make, rename, move, and what each one opens"
+              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium hover:bg-slate-100"
+            >
+              Categories
             </button>
             <button
               onClick={onImages}
@@ -427,7 +438,14 @@ export default function App() {
   const showBulk = route.kind === "publish";
   const showImages = route.kind === "images";
   const showWorld = route.kind === "world";
-  const panelOpen = showTodo || showChron || showBulk || showImages || showWorld;
+  const showCategories = route.kind === "categories";
+  const panelOpen =
+    showTodo || showChron || showBulk || showImages || showWorld || showCategories;
+  // The last change made on the categories page, numbered so the same change
+  // twice is still news. The editor behind it carries an unsaved category
+  // choice through a rename with it.
+  const [categoryChange, setCategoryChange] =
+    useState<(CategoryChange & { seq: number }) | null>(null);
   const back = () =>
     go(lastEntity.current ? { kind: "entity", slug: lastEntity.current } : { kind: "home" });
 
@@ -651,6 +669,7 @@ export default function App() {
         onPublishAll={() => go({ kind: "publish" })}
         onImages={() => go({ kind: "images" })}
         onWorld={() => go({ kind: "world" })}
+        onCategories={() => go({ kind: "categories" })}
       />
 
       {creating && (
@@ -721,6 +740,18 @@ export default function App() {
 
         {showWorld && <World onClose={back} />}
 
+        {showCategories && (
+          <CategoriesPage
+            onClose={back}
+            onOpen={(next) => selectEntity(next)}
+            onChanged={(change) => {
+              setCategoryChange((was) => ({ ...change, seq: (was?.seq ?? 0) + 1 }));
+              void listEntities().then((r) => setEntities(r.entities));
+              if (slug) getEntity(slug).then(setDetail).catch(failed);
+            }}
+          />
+        )}
+
         {offline !== null && (
           <div className="flex items-center gap-3 border-b border-amber-300 bg-amber-50 px-6 py-2 text-sm text-amber-900">
             <span>
@@ -778,7 +809,7 @@ export default function App() {
           </div>
         )}
 
-        {!showTodo && !showChron && !showBulk && !showImages && !showWorld && !detail && (
+        {!panelOpen && !detail && (
           <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
             {slug ? "Loading…" : "Pick an entity to edit."}
           </div>
@@ -875,6 +906,8 @@ export default function App() {
                         was.frontmatter === d ? was : { ...was, frontmatter: d })
                     }
                     registerSave={registerFrontmatterSave}
+                    categoryChange={categoryChange}
+                    onManageCategories={() => go({ kind: "categories" })}
                   />
                 </div>
                 {(live?.images.length ?? 0) > 0 && (

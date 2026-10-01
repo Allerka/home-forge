@@ -5,7 +5,6 @@ import {
   setArticleState,
 } from "./api";
 import IconPicker from "./IconPicker";
-import Categories from "./Categories";
 
 type Options = {
   categories: Category[];
@@ -26,6 +25,8 @@ export default function Frontmatter({
   onSaved,
   onDirty,
   registerSave,
+  categoryChange = null,
+  onManageCategories,
 }: {
   detail: Detail;
   /** What World Anvil holds about this article, read once when it opened. */
@@ -39,6 +40,11 @@ export default function Frontmatter({
   /** Hands the page this panel's save while it holds unsaved values, so the
    *  page's own Save saves them too; null when there is nothing to save. */
   registerSave?: (save: (() => Promise<void>) | null) => void;
+  /** The last change made on the categories page, numbered so a repeat is
+   *  still news. `from` is empty for a category made or a read of them all. */
+  categoryChange?: { seq: number; from: string; to: string } | null;
+  /** Open the categories page, where they are made, renamed and moved. */
+  onManageCategories?: () => void;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
@@ -51,6 +57,29 @@ export default function Frontmatter({
   useEffect(() => {
     listCategories().then(setOptions).catch((e) => setError(readable(e)));
   }, []);
+
+  // A change on the categories page: the list is read again, and a rename or
+  // a move carries an unsaved choice with it. The rename rewrites the files
+  // that name the old path, and an unsaved choice is in no file; left alone,
+  // saving it wrote a path that no longer existed. A choice naming a path
+  // gone for any other reason is refused at Save.
+  const seq = categoryChange?.seq;
+  useEffect(() => {
+    if (seq === undefined || !categoryChange) return;
+    listCategories().then(setOptions).catch((e) => setError(readable(e)));
+    const { from, to } = categoryChange;
+    if (from) {
+      setDraft((was) => {
+        const picked = was?.wa_category;
+        return picked !== undefined && (picked === from || picked.startsWith(from + " / "))
+          ? { ...was, wa_category: to + picked.slice(from.length) }
+          : was;
+      });
+    }
+    onLive();
+    // Only a new change is acted on; the rest are read through it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seq]);
 
   async function move() {
     setMoving(true);
@@ -290,34 +319,14 @@ export default function Frontmatter({
                 </option>
               )}
           </select>
-          <Categories
-            paths={(options?.categories ?? []).map((c) => c.path)}
-            redirects={Object.fromEntries(
-              (options?.categories ?? []).map((c) => [c.path, c.redirect]),
-            )}
-            onChanged={(change) => {
-              listCategories().then(setOptions).catch((e) => setError(readable(e)));
-              // No change named means everything was read again from the site:
-              // the files have moved already, and an unsaved choice naming a
-              // path now gone is refused at Save.
-              const { from, to } = change ?? { from: "", to: "" };
-              const picked = draft?.wa_category;
-              if (change && !from) {
-                // Made from this article's own category field, which is
-                // nearly always to file this article in it. Offered, not
-                // saved: it sits in the draft until Save.
-                edit("wa_category", to);
-              } else if (change && picked !== undefined &&
-                         (picked === from || picked.startsWith(from + " / "))) {
-                // A rename rewrites the files that name the old path, and an
-                // unsaved choice is in no file. Left alone, saving it wrote a
-                // path that no longer existed.
-                edit("wa_category", to + picked.slice(from.length));
-              }
-              onLive();
-              onRefiled();
-            }}
-          />
+          {onManageCategories && (
+            <button
+              onClick={onManageCategories}
+              className="mt-1 text-[11px] text-slate-500 underline"
+            >
+              make, rename or move categories
+            </button>
+          )}
         </div>
 
         <div className="col-span-2 text-xs xl:col-span-1">

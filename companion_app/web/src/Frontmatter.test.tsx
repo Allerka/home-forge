@@ -319,50 +319,77 @@ describe("the category, and where World Anvil thinks it is", () => {
       .toHaveProperty("value", "Locations / Gone");
   });
 
-  test("a category made here reaches the list without a reload", async () => {
-    const { onRefiled, onLive } = await mounted(agreeing);
-    await userEvent.click(screen.getByRole("button", { name: "new category" }));
-    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
-    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
-    await waitFor(() => expect(onRefiled).toHaveBeenCalled());
-    expect(onLive).toHaveBeenCalled();
+  /** Categories are made, renamed and moved on their own page, and the panel
+   *  hears of it through `categoryChange` while it sits behind that page. */
+  function renamed(served: ReturnType<typeof serving>) {
+    served.state.known = {
+      ...categories,
+      categories: [categories.categories[0],
+                   { id: "2", title: "Realms", path: "Locations / Realms", articles: 12 }],
+    };
+  }
+
+  function told(change: { seq: number; from: string; to: string },
+                frontmatter: Record<string, string> = {}) {
+    return (
+      <Frontmatter
+        detail={detail(frontmatter)}
+        live={agreeing}
+        onLive={() => {}}
+        onRefiled={() => {}}
+        onSaved={() => {}}
+        categoryChange={change}
+      />
+    );
+  }
+
+  test("a category made on the categories page reaches the list without a reload", async () => {
+    const served = serving();
+    vi.stubGlobal("fetch", served.fetcher);
+    const { rerender } = render(told({ seq: 0, from: "", to: "" }));
+    await screen.findByRole("option", { name: "Locations / Regions" });
+    renamed(served);
+    rerender(told({ seq: 1, from: "", to: "Locations / Realms" }));
+    await screen.findByRole("option", { name: "Locations / Realms" });
   });
 
-  test("a category made here is offered for this article, unsaved", async () => {
-    const { sent } = await mounted(agreeing);
-    await userEvent.click(screen.getByRole("button", { name: "new category" }));
-    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
-    await userEvent.click(screen.getByRole("button", { name: "Make it" }));
-    await waitFor(() =>
-      expect(screen.getByLabelText(/wa_category/)).toHaveProperty("value", "Realms"));
-    // Offered, not saved: nothing was written to the file.
-    expect(sent.some((s) => s.url.endsWith("/frontmatter"))).toBe(false);
-    expect(screen.getByRole("button", { name: "Save frontmatter" })).toBeDefined();
+  test("the categories page is a link away", async () => {
+    const served = serving();
+    vi.stubGlobal("fetch", served.fetcher);
+    const onManage = vi.fn();
+    render(
+      <Frontmatter detail={detail()} live={agreeing} onLive={() => {}}
+        onRefiled={() => {}} onSaved={() => {}} onManageCategories={onManage} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "make, rename or move categories" }));
+    expect(onManage).toHaveBeenCalled();
   });
 
   test("a rename carries an unsaved choice with it", async () => {
     // The file names Nations; Regions is picked and not yet saved, then
     // renamed. The rename rewrites files, and this choice is in none.
-    vi.stubGlobal("confirm", () => true);
-    await mounted(agreeing);
+    const served = serving();
+    vi.stubGlobal("fetch", served.fetcher);
+    const { rerender } = render(told({ seq: 0, from: "", to: "" }));
+    await screen.findByRole("option", { name: "Locations / Regions" });
     await userEvent.selectOptions(screen.getByLabelText(/wa_category/), "Locations / Regions");
-    await userEvent.click(screen.getByRole("button", { name: "rename one" }));
-    await userEvent.selectOptions(screen.getAllByRole("combobox").at(-1)!, "Locations / Regions");
-    await userEvent.type(screen.getAllByRole("textbox")[0], "Realms");
-    await userEvent.click(screen.getByRole("button", { name: "What would change?" }));
-    await userEvent.click(await screen.findByRole("button", { name: /^Rename, and rewrite/ }));
+    renamed(served);
+    rerender(told({ seq: 1, from: "Locations / Regions", to: "Locations / Realms" }));
     await waitFor(() =>
       expect(screen.getByLabelText(/wa_category/))
         .toHaveProperty("value", "Locations / Realms"));
   });
 
   test("a choice the site has since renamed is refused at Save, not written", async () => {
-    const { sent } = await mounted(agreeing);
+    const served = serving();
+    vi.stubGlobal("fetch", served.fetcher);
+    const { sent } = served;
+    const { rerender } = render(told({ seq: 0, from: "", to: "" }));
+    await screen.findByRole("option", { name: "Locations / Regions" });
     await userEvent.selectOptions(screen.getByLabelText(/wa_category/), "Locations / Regions");
     // Read again: Regions is Realms now, and the choice still says Regions.
-    await userEvent.click(screen.getByRole("button", { name: "read again" }));
-    await waitFor(() =>
-      expect(screen.getByText(/Locations \/ Regions is now Locations \/ Realms/)).toBeDefined());
+    renamed(served);
+    rerender(told({ seq: 1, from: "", to: "" }));
     await waitFor(() =>
       expect(screen.getByRole("option", { name: /Locations \/ Regions \(not a category path/ }))
         .toBeDefined());
