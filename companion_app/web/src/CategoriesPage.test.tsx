@@ -331,6 +331,27 @@ describe("dragging", () => {
       from: "Locations / Nations / Norland", to: "Locations / Eastland / Norland" }));
   });
 
+  test("says what it is doing while the move is on its way", async () => {
+    // A move once took 36 seconds with nothing on the page, and was taken for
+    // one that had failed.
+    await mounted();
+    const ordinary = globalThis.fetch;
+    let release = () => {};
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      init?.method === "PATCH"
+        ? new Promise<Response>((resolve) => {
+            release = () => resolve(ordinary(url, init) as unknown as Response);
+          })
+        : ordinary(url, init));
+    drag(row("Norland"), row("Eastland"));
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toMatch(
+      /Moving Locations \/ Nations \/ Norland to Locations \/ Eastland \/ Norland on World Anvil/);
+    release();
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    await screen.findByText(/is now Locations \/ Eastland \/ Norland/);
+  });
+
   test("answering no to a drop sends nothing past the plan", async () => {
     vi.stubGlobal("confirm", () => false);
     const { sent } = await mounted();
