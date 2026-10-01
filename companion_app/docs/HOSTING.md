@@ -51,9 +51,10 @@ sync in both directions:
    - `master` there cannot fast-forward to `deploy`, because the app committed
      after the desktop fetched. Deploying again brings those commits back.
    - a file the deploy changes has uncommitted edits on the server. The app
-     commits what it writes a few seconds after the requests stop
-     (`api/records.py`), so this means a deploy made while someone was
-     editing. Deploying again a moment later goes through.
+     commits what it writes a few seconds after each save
+     (`api/records.py`), so this means a deploy made just after a save, or
+     after a read wrote a cache that no save has committed yet. Deploying
+     again a moment later, or after the next save, goes through.
    - the suite fails against the new commit. It runs in a throwaway `git
      worktree` with the server's untracked caches copied in, so the live copy
      is untouched.

@@ -251,8 +251,12 @@ copies kept before a forced push, and the old path of a renamed or removed
 folder had no commit anywhere in the app. On the server that meant work that
 never reached a desktop, and deploys refused over files nobody had committed.
 `api/records.py` now commits them. A middleware in `api/main.py` notes every
-request except the polls, reads included, since opening an article writes
-`_images.json`. Three seconds after the requests stop, a worker commits what
+request that saves something, which is any but a GET. The author asked for a
+commit per save rather than per request: a first version counted reads too,
+since opening an article writes `_images.json`, and that made commits out of
+browsing. Now what a read writes goes in with the next save. One press of
+Save sends up to three requests (fields, sidebar, frontmatter), so three
+seconds after the saving requests stop, a worker commits what
 differs from HEAD under the corpus (`meridia/`, `starverse/`),
 `companion_app/state/` and the tracked half of `companion_app/schemas/`, by
 path, under the `_WRITING` lock. Removing, renaming and moving an entity name
