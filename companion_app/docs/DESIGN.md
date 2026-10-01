@@ -802,9 +802,11 @@ string holding the category page's column layout. On 1 October 2026 all forty
 of the world's categories had `articleRedirect` null and `isBook` false. The
 panel's "open an article" sends `PATCH /category?id=` with
 `{"articleRedirect": {"id": "<article uuid>"}}`, the linked-object shape
-`parent` and an article's `category` take, and `null` to clear it. That shape
-is inferred and not yet confirmed: the first press answers it, and the write
-is read back and called done only when the category reports that article.
+`parent` and an article's `category` take, and `null` to clear it. Confirmed
+on 1 October 2026, when the author pointed Locations / Eastland at Eastland and
+Locations / Westland at Westland and both read back holding them. The write is
+read back every time and called done only when the category reports that
+article. Clearing with `null` has not been tried.
 What a reader sees when a redirecting category also holds articles, whether it
 still lists them in the world's navigation, needs a person looking at the
 site. No file names a redirect, so nothing local is rewritten; the category
