@@ -252,7 +252,8 @@ OFFERED = {
 # The editor's Type list. No endpoint lists it, and the entries listing does not
 # carry an entry's type, so it is gathered: whatever was read off the editor
 # page, every type a read of a live entry has returned, and every type set here.
-TYPES = APP / "schemas" / "_history_types.json"
+# Kept in `state/`, which is tracked, so the server running the app has it.
+TYPES = APP / "state" / "history-types.json"
 
 
 def types() -> list[dict]:

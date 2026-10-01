@@ -525,7 +525,7 @@ in the editor on 29 September 2026 with every field filled.
   field filled, so the editor does not offer them and neither does the app.
 
 No endpoint lists the Types, and the entries listing does not carry them. The
-app offers every Type it has seen: in `schemas/_history_types.json`, on a live
+app offers every Type it has seen: in `state/history-types.json`, on a live
 entry read back, or already set on an entry. The editor page is the only place
 the full list exists.
 
