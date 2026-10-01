@@ -1920,6 +1920,82 @@ def set_category_redirect(path: str, article_id: str = "") -> dict:
     return {"path": path, "id": cat_id, "redirect": held}
 
 
+def _deletable(detail: dict, path: str) -> str | None:
+    """Why a category, as World Anvil holds it, may not be deleted here. None if it may.
+
+    Only an unpublished category with nothing in it: one made by mistake, which
+    the author would otherwise have to publish to be able to delete on the
+    site. Anything a reader could have seen, or anything filed in it, is
+    deleted on World Anvil itself, where its own warnings apply.
+    """
+    if detail.get("state") != "private":
+        return (f"{path} is {detail.get('state') or 'not private'} on World Anvil. "
+                "Only an unpublished category is deleted here.")
+    if detail.get("articles"):
+        return f"{path} holds articles on World Anvil."
+    if detail.get("children"):
+        return f"{path} holds other categories on World Anvil."
+    naming = _files_naming(path)
+    if naming:
+        return (f"{len(naming)} file{'s' if len(naming) != 1 else ''} here "
+                f"name {path} or a category inside it: "
+                + ", ".join(slug for slug, _ in naming[:4]))
+    return None
+
+
+def delete_category(path: str) -> dict:
+    """Delete an unpublished, empty category from World Anvil.
+
+    Everything is checked against the category as World Anvil holds it now,
+    read just before the delete, and the delete is confirmed by reading it
+    again and finding it gone.
+    """
+    import requests
+    from wa import categories as wa_categories
+
+    known = _category_by_path()
+    if path not in known:
+        raise PublishError(f"World Anvil has no category at {path!r}")
+    cat_id = known[path]["id"]
+
+    headers, write_headers, base = wa_categories._wire()
+    try:
+        live = reading.get(f"{base}/category", params={"id": cat_id, "granularity": 2},
+                           headers=headers, timeout=25)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "reading the category before deleting it") from exc
+    if live.status_code == 404:
+        wa_categories.forget_category(cat_id)
+        return {"path": path, "id": cat_id, "deleted": True, "already": True}
+    if not live.ok:
+        raise PublishError(f"{live.status_code} from World Anvil reading {path}")
+    refused = _deletable(live.json(), path)
+    if refused:
+        raise PublishError(refused)
+
+    try:
+        answer = requests.delete(f"{base}/category", params={"id": cat_id},
+                                 headers=write_headers, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "deleting the category") from exc
+    if not answer.ok:
+        raise PublishError(f"{answer.status_code} from World Anvil: {answer.text[:300]}")
+
+    for attempt in range(6):
+        time.sleep(0.5 if attempt else 0.2)
+        try:
+            back = reading.get(f"{base}/category", params={"id": cat_id, "granularity": 2},
+                               headers=headers, timeout=25)
+        except Exception:  # noqa: BLE001, S112 - one attempt of several
+            continue
+        if back.status_code == 404 or (back.ok and back.json().get("success") is False):
+            wa_categories.forget_category(cat_id)
+            return {"path": path, "id": cat_id, "deleted": True, "already": False}
+    raise PublishError(
+        f"World Anvil answered the delete, and {path} is still there. "
+        "Nothing local was changed.")
+
+
 def sync_categories(commit: bool = True) -> dict:
     """Read the categories again, and move the files that name one renamed there.
 
