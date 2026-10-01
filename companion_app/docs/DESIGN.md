@@ -859,8 +859,11 @@ categories listing carries each one's `state`, which the local list now
 records. The categories page offers delete only on a category with nothing in
 it or below it that is not known to be public, and the backend reads it from
 World Anvil first: it must be `private` with no `articles` and no `children`,
-and no file here may name it. The request is `DELETE /category?id=`, inferred
-from the API's other verbs and not yet confirmed; the first press answers it.
+and no file here may name it. The request is `DELETE /category?id=`,
+confirmed on 1 October 2026 when the author deleted Nano-forging from the page
+at 17:20: the world's listing no longer carried it, and reading it by id
+answered 404 with `{"success":"false","error":"resource_not_found"}`. Note the
+`success` there is the string "false".
 The delete counts only once a read of the category finds it gone, by a 404 or
 `success: false`, and only then is it taken out of the local list. Anything
 public, or holding anything, is deleted on World Anvil itself. Nothing else
