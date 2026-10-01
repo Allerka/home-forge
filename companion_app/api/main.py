@@ -58,21 +58,19 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Asked every few seconds by every screen, and none of them writes anything.
-_POLLS = {"/api/health", "/api/publish/job", "/api/images/progress"}
-
-
 @app.middleware("http")
 async def commit_records(request: Request, call_next):  # noqa: ANN001, ANN201
-    """After any request, have what it wrote committed once things go quiet.
+    """After a request that saves something, have it committed.
 
-    Reads write too: opening an article caches its pictures' addresses. So
-    every request counts, apart from the polls. `api/records.py` says what is
-    committed and what is left for publishing to commit.
+    Only writes count, so a commit follows a press of Save or its like and
+    never the reading of a page. A read can write too: opening an article
+    caches its pictures' addresses. That waits for the next save and goes in
+    its commit. `api/records.py` says what is committed and what is left for
+    publishing to commit.
     """
     response = await call_next(request)
     path = request.url.path
-    if path.startswith("/api/") and path not in _POLLS:
+    if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
         records.nudge(f"{request.method} {path}")
     return response
 

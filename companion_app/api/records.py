@@ -7,10 +7,13 @@ overwrite, a folder renamed or removed. On the server that work never reached
 a desktop, and a deploy touching the same file was refused. Each of those
 was a writer that forgot to commit, and the next one would have forgotten too.
 
-So the commit does not belong to the writer. After any request, the files
-below that differ from the last commit are committed together, a few seconds
-after the requests stop, so a run of edits makes one commit and no request
-waits on git:
+So the commit does not belong to the writer. After a request that saves
+something (anything but a read), the files below that differ from the last
+commit are committed together. The sweep waits until such requests have
+stopped for a few seconds, so one press of Save, which can send three, makes
+one commit, and no request waits on git. Reading never commits: what a read
+writes, such as the image addresses an opened article caches, goes in with
+the next save:
 
 - the corpus, `meridia/` and `starverse/`: an article's edits as they are
   saved, the chronologies, the world's prose;
