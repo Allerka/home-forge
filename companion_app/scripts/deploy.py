@@ -9,6 +9,12 @@ commits here and stops: nothing is pushed, and the server is not touched. Run
 it to keep this copy as a backup of what the server holds, and before working
 in offline mode, so the edits start from what the server last committed.
 
+A pull, and a deploy that goes through, also copy the server's gitignored
+records here: the schema caches and the chronology state, which git never
+carries (server_caches.py says which). The server's copies are the live
+ones, so they replace this copy's. Only files this copy's git also ignores are
+written, and none is deleted.
+
 The app runs from the server's working copy and commits there on every publish
 and pull. That makes a deploy a sync in both directions: the server's commits
 are merged here first, and only then is anything sent. Nothing is copied over
@@ -46,10 +52,12 @@ deploy.example.json and fill it in:
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -61,6 +69,7 @@ KEYS = ("remote", "ssh", "run", "restart", "health")
 BRANCH = "master"
 DEPLOY = "deploy"
 HEALTH_WAIT = 90.0
+CACHES = ("companion_app/schemas/", "companion_app/state/")
 
 
 class Refused(Exception):
@@ -78,8 +87,8 @@ def settings() -> dict[str, str]:
     return {key: str(held[key]).strip() for key in KEYS}
 
 
-def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
-    done = subprocess.run(("git", *args), cwd=str(REPO), capture_output=True,
+def git(*args: str, check: bool = True, stdin: str | None = None) -> subprocess.CompletedProcess:
+    done = subprocess.run(("git", *args), cwd=str(REPO), capture_output=True, input=stdin,
                           text=True, encoding="utf-8", errors="replace")
     if check and done.returncode != 0:
         raise Refused(f"git {args[0]} failed: "
@@ -228,9 +237,20 @@ def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None
             print("  nothing to send; this copy now holds everything the server has")
         return
 
-    sha =git("rev-parse", "HEAD").stdout.strip()
+    sha = git("rev-parse", "HEAD").stdout.strip()
     pushed = git("push", "--quiet", cfg["remote"], f"HEAD:refs/heads/{DEPLOY}", check=False)
     if pushed.returncode != 0:
+        stranded = unfinished(cfg)
+        if stranded:
+            raise Refused(
+                f"the server's {DEPLOY} branch holds commits that are neither here nor in "
+                f"its {BRANCH}:\n      " + "\n      ".join(stranded[:10])
+                + ("\n      ..." if len(stranded) > 10 else "")
+                + "\n    That is another copy's deploy that never finished, usually "
+                "because the server refused it. Finish it from the machine that made "
+                "those commits: fix what the server reported and deploy again there. "
+                f"To ship them from here instead, `git merge {cfg['remote']}/{DEPLOY}` "
+                "and deploy again. Nothing was sent.")
         raise Refused("the push was refused:\n    "
                       + (pushed.stderr or pushed.stdout).strip()[:600])
     print(f"  pushed {sha[:10]} to the server's {DEPLOY} branch")
@@ -249,6 +269,18 @@ def deploy(cfg: dict[str, str], incoming: list[str], state: dict | None) -> None
     print(f"\nDeployed {sha[:10]}.")
 
 
+def unfinished(cfg: dict[str, str]) -> list[str]:
+    """Commits on the server's deploy branch that this copy does not hold.
+
+    The push to `deploy` is refused only when it would not fast-forward, and
+    after the merge of the server's master that leaves one cause: another copy
+    pushed there and the server never took it into master."""
+    if git("fetch", "--quiet", cfg["remote"], DEPLOY, check=False).returncode != 0:
+        return []
+    return lines(git("log", "--format=%h %s",
+                     f"HEAD..refs/remotes/{cfg['remote']}/{DEPLOY}", check=False).stdout)
+
+
 def bring_back(cfg: dict[str, str], incoming: list[str]) -> None:
     """Merge the server's commits here, and nothing else."""
     print("\nPulling")
@@ -256,6 +288,35 @@ def bring_back(cfg: dict[str, str], incoming: list[str]) -> None:
         merge_theirs(cfg)
     print("  this copy now holds everything the server has committed. "
           "Nothing was sent.")
+
+
+def keep_caches(cfg: dict[str, str]) -> None:
+    """Copy the server's gitignored records here. A failure is reported, not raised:
+    the merge or deploy before it has already happened."""
+    print("\nCopying the server's gitignored records", flush=True)
+    done = subprocess.run(["ssh", "-o", "BatchMode=yes", cfg["ssh"],
+                           f"{cfg['run']} companion_app/scripts/server_caches.py"],
+                          stdout=subprocess.PIPE)
+    if done.returncode != 0:
+        print("  not copied: the server's script failed (above). A server that has "
+              "not been deployed to since it was added does not have it yet.")
+        return
+    try:
+        with tarfile.open(fileobj=io.BytesIO(done.stdout), mode="r:") as tar:
+            members = [m for m in tar.getmembers() if m.isfile()
+                       and m.name.startswith(CACHES) and ".." not in m.name.split("/")]
+            # Never write over a file this copy tracks, whatever the server sent.
+            ignored = set(git("check-ignore", "-z", "--stdin", check=False,
+                              stdin="\0".join(m.name for m in members)).stdout.split("\0"))
+            kept = [m for m in members if m.name in ignored]
+            for member in kept:
+                tar.extract(member, path=str(REPO), filter="data")
+    except (tarfile.TarError, OSError) as why:
+        print(f"  not copied: {why}")
+        return
+    skipped = len(members) - len(kept)
+    print(f"  kept {len(kept)} here"
+          + (f"; {skipped} skipped, since git tracks them here" if skipped else ""))
 
 
 def restart(cfg: dict[str, str]) -> None:
@@ -280,12 +341,14 @@ def main() -> int:
         state = report(cfg, incoming, outgoing)
         if pull:
             bring_back(cfg, incoming)
+            keep_caches(cfg)
             return 0
         if not go:
             print("\nNothing was changed. Run again with --go to deploy, "
                   "or with --pull to bring the server's commits here only.")
             return 0
         deploy(cfg, incoming, state)
+        keep_caches(cfg)
     except Refused as why:
         print(f"\nStopped: {why}")
         return 1

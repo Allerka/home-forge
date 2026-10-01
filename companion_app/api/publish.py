@@ -998,7 +998,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
         record(slug)
         return {**plan, "pushed": [], "verified": True,
                 "forced": bool(kept), "keptCopy": kept,
-                "commit": commit_for(slug, []) if commit else None}
+                "commit": commit_for(slug, [], kept) if commit else None}
 
     module = _push_module()
     path = entities.find(slug)
@@ -1036,7 +1036,7 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     # would be the record a person trusts later.
     return {**plan, "pushed": sorted(payload), "failed": failed,
             "verified": not failed, "forced": bool(kept), "keptCopy": kept,
-            "commit": commit_for(slug, sorted(payload))
+            "commit": commit_for(slug, sorted(payload), kept)
             if commit and not failed else None}
 
 
@@ -1097,14 +1097,18 @@ def _commit_paths(repo: pathlib.Path, paths: list[str],
     return {"committed": True, "sha": sha, "subject": subject}
 
 
-def commit_for(slug: str, pushed: list[str]) -> dict:
-    """Commit what a push just sent, and the manifest entry recording it."""
+def commit_for(slug: str, pushed: list[str], kept: str | None = None) -> dict:
+    """Commit what a push just sent, the manifest entry recording it, and the
+    copy of the live article a forced push kept before overwriting it."""
     path = entities.find(slug)
     folder = str(path.parent.relative_to(REPO)).replace("\\", "/")
     title = entities.summarise(path).title
     body = ("Fields sent: " + ", ".join(sorted(pushed)) if pushed else
             "Nothing to send; World Anvil already held what the file holds.")
-    return commit_paths(REPO, [folder, MANIFEST], f"Publish {title}", body)
+    if kept:
+        body += f"\nForced. What the site held before is kept in {kept}."
+    return commit_paths(REPO, [folder, MANIFEST, *([kept] if kept else [])],
+                        f"Publish {title}", body)
 
 
 OVERWRITTEN = APP / "schemas" / "overwritten"

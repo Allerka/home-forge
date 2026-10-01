@@ -14,9 +14,10 @@ it was and says why. In order:
    publish and pull, so if it committed after the desktop last fetched, it
    cannot. The answer then is to deploy again, which brings those commits back
    first.
-2. No file the deploy changes may have uncommitted edits here. Saving a field
-   writes canon.md without committing it, and a merge over that file would
-   either refuse or take the edit away.
+2. No file the deploy changes may have uncommitted edits here. The app
+   commits what it writes a few seconds after each save (api/records.py),
+   but a deploy made in those seconds would merge over the edit, and git
+   would either refuse or take it away.
 3. New Python requirements are installed.
 4. The suite runs against the new commit in a throwaway worktree, with this
    copy's untracked caches copied in, so a failure leaves the live files as
@@ -202,7 +203,8 @@ def main() -> int:
         if blocked:
             raise Refused("these files have uncommitted edits here, and the deploy "
                           "changes them:\n      " + "\n      ".join(blocked)
-                          + "\n    Publish or discard those edits in the app, then deploy again.")
+                          + "\n    The app commits them a few seconds after a save. "
+                          "Deploy again then; that brings the commit back first.")
         print(f"Updating {head[:10]} -> {target[:10]}, {len(changed)} files.")
         install_requirements(target, changed)
         rehearse(target)

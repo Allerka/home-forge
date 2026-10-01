@@ -25,7 +25,7 @@ for path in (str(HERE), str(REPO / "tools")):
 
 from checks import (aftermath, chronology, contract, converter,  # noqa: E402
                     corpus, lineage, mentions, pictures, publishing,
-                    sidebar, surface, templates, world)
+                    records, sidebar, surface, templates, world)
 from checks.report import FAILURES  # noqa: E402
 
 
@@ -69,6 +69,7 @@ def main() -> int:
     chronology.pushing_every_entry_holds()
     publishing.what_a_push_would_send()
     publishing.publishing_commits_its_own_files()
+    records.the_sweep_commits_what_publishing_does_not()
     publishing.a_stale_index_is_not_work()
     sidebar.a_new_property_wires_itself()
     sidebar.a_refused_property_speaks_up()

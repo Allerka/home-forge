@@ -41,14 +41,20 @@ sync in both directions:
    stops the deploy with the merge left for a person to finish.
 2. The desktop pushes to a branch named **`deploy`** on the server's working
    copy. The branch the server has checked out (`master`) is never pushed to.
+   When `deploy` holds commits from another desktop that the server never
+   took into `master`, the push is refused, and the deploy names those commits
+   and stops. They are finished from the desktop that made them, or merged
+   here from `server/deploy` and shipped with this deploy.
 3. Over SSH, the desktop runs `companion_app/scripts/server_update.py` on the
    server. That script refuses, with the reason and without changing anything,
    when:
    - `master` there cannot fast-forward to `deploy`, because the app committed
      after the desktop fetched. Deploying again brings those commits back.
-   - a file the deploy changes has uncommitted edits on the server. Saving a
-     field writes `canon.md` and does not commit it until the article is
-     published.
+   - a file the deploy changes has uncommitted edits on the server. The app
+     commits what it writes a few seconds after each save
+     (`api/records.py`), so this means a deploy made just after a save, or
+     after a read wrote a cache that no save has committed yet. Deploying
+     again a moment later, or after the next save, goes through.
    - the suite fails against the new commit. It runs in a throwaway `git
      worktree` with the server's untracked caches copied in, so the live copy
      is untouched.
@@ -66,6 +72,15 @@ the restart would cut it off. Without `--go` it only reports what would move.
 desktop's copy and stops, touching nothing on the server. That keeps each
 desktop a full copy of the history, and it is the step to take before working
 offline.
+
+A pull, and a deploy that goes through, then copy the server's gitignored
+records down: `companion_app/schemas/` and the chronology state files, which
+hold the World Anvil id of every timeline entry and cannot be read back from
+the site. `scripts/server_caches.py` packs them on the server, and only files
+the desktop's git also ignores are written. Until the server has an offsite
+backup, the desktops are where these survive. Tracked files the server holds
+uncommitted are listed and not copied; they arrive once something commits
+them.
 
 Nothing in this path forces, resets, rebases or discards on either side.
 
