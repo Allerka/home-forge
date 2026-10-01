@@ -1,7 +1,8 @@
 import { useState } from "react";
-import type { CategoryPlan } from "./api";
+import type { CategoryPlan, CategoryRedirect } from "./api";
 import {
-  categoryPlan, createCategory, readable, refreshCategories, renameCategory,
+  categoryPlan, createCategory, listEntities, readable, refreshCategories,
+  renameCategory, setCategoryRedirect,
 } from "./api";
 
 /**
@@ -20,15 +21,20 @@ const ALTERED =
 
 export default function Categories({
   paths,
+  redirects = {},
   onChanged,
 }: {
   paths: string[];
+  /** The article each category opens in place of its own page, by path. */
+  redirects?: Record<string, CategoryRedirect | null | undefined>;
   /** Called after a change, so the picker and the article list catch up.
    *  Says what moved: `from` is empty for a category just made, and there is
    *  no change named after reading them all again. */
   onChanged: (change?: { from: string; to: string }) => void;
 }) {
-  const [mode, setMode] = useState<"none" | "new" | "rename">("none");
+  const [mode, setMode] = useState<"none" | "new" | "rename" | "opens">("none");
+  const [articles, setArticles] = useState<{ id: string; title: string }[] | null>(null);
+  const [opens, setOpens] = useState("");
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState("");
   const [source, setSource] = useState("");
@@ -38,7 +44,7 @@ export default function Categories({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  function open(next: "new" | "rename") {
+  function open(next: "new" | "rename" | "opens") {
     setMode(next);
     setError(null);
     setDone(null);
@@ -46,7 +52,47 @@ export default function Categories({
     setTitle("");
     setParent("");
     setMoving(false);
-    setSource(next === "rename" ? paths[0] ?? "" : "");
+    setSource(next === "new" ? "" : paths[0] ?? "");
+    if (next === "opens") {
+      listEntities()
+        .then((r) => {
+          const tracked = r.entities
+            .filter((e) => e.wa_id)
+            .map((e) => ({ id: e.wa_id as string, title: e.title }))
+            .sort((a, b) => a.title.localeCompare(b.title));
+          setArticles(tracked);
+          setOpens(likely(paths[0] ?? "", tracked));
+        })
+        .catch((e) => setError(readable(e)));
+    }
+  }
+
+  /** What a category opens now, or else the article sharing its title, which
+   *  is nearly always the one wanted: Eastland for the Eastland category. */
+  function likely(path: string, list = articles ?? []) {
+    const held = redirects[path];
+    if (held) return held.id;
+    const title = path.split(" / ").pop();
+    return list.find((a) => a.title === title)?.id ?? "";
+  }
+
+  async function redirect() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await setCategoryRedirect(source, opens);
+      setDone(
+        result.redirect
+          ? `${result.path} now opens ${result.redirect.title}.`
+          : `${result.path} opens its own page again.`,
+      );
+      setMode("none");
+      onChanged();
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(false);
+    }
   }
 
   function close() {
@@ -167,6 +213,13 @@ export default function Categories({
             rename one
           </button>
           <button
+            onClick={() => open("opens")}
+            title="Make a category open an article in place of its own page"
+            className="text-slate-500 underline"
+          >
+            open an article
+          </button>
+          <button
             onClick={() => void reread()}
             disabled={busy}
             title="Pick up categories made or renamed on World Anvil itself"
@@ -183,7 +236,11 @@ export default function Categories({
         <div className="rounded border border-slate-300 bg-white p-2">
           <div className="mb-2 flex items-baseline gap-2">
             <strong className="text-slate-700">
-              {mode === "new" ? "New category" : "Rename or move a category"}
+              {mode === "new"
+                ? "New category"
+                : mode === "rename"
+                  ? "Rename or move a category"
+                  : "What a category opens"}
             </strong>
             <span className="text-slate-400">on World Anvil, for the whole world</span>
             <button onClick={close} className="ml-auto text-slate-500 underline">
@@ -191,7 +248,7 @@ export default function Categories({
             </button>
           </div>
 
-          {mode === "rename" && (
+          {mode !== "new" && (
             <label className="mb-2 block">
               <span className="mb-0.5 block text-slate-500">which one</span>
               <select
@@ -199,16 +256,54 @@ export default function Categories({
                 onChange={(e) => {
                   setSource(e.target.value);
                   setPlan(null);
+                  if (mode === "opens") setOpens(likely(e.target.value));
                 }}
                 className={BOX}
               >
                 {paths.map((p) => (
-                  <option key={p}>{p}</option>
+                  <option key={p} value={p}>
+                    {mode === "opens" && redirects[p] ? `${p} → ${redirects[p]?.title}` : p}
+                  </option>
                 ))}
               </select>
             </label>
           )}
 
+          {mode === "opens" && (
+            <>
+              <label className="mb-2 block">
+                <span className="mb-0.5 block text-slate-500">
+                  opens{" "}
+                  <span className="text-slate-400">
+                    · what is filed in it stays filed there
+                  </span>
+                </span>
+                <select
+                  value={opens}
+                  onChange={(e) => setOpens(e.target.value)}
+                  disabled={!articles}
+                  className={BOX}
+                >
+                  <option value="">(its own page)</option>
+                  {(articles ?? []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {error && <p className="mb-2 text-red-700">{error}</p>}
+              <button
+                onClick={redirect}
+                disabled={busy || !articles || opens === (redirects[source]?.id ?? "")}
+                className="rounded bg-slate-800 px-2 py-1 font-medium text-white disabled:opacity-50"
+              >
+                {busy ? "Setting…" : "Set it"}
+              </button>
+            </>
+          )}
+
+          {mode !== "opens" && (<>
           <label className="mb-2 block">
             <span className="mb-0.5 block text-slate-500">
               {mode === "new" ? "title" : "new title"}
@@ -320,6 +415,7 @@ export default function Categories({
               </button>
             )}
           </div>
+          </>)}
         </div>
       )}
     </div>

@@ -76,6 +76,7 @@ def main() -> int:
     publishing.every_write_reads_itself_back()
     surface.a_failed_call_is_said_in_words()
     publishing.renaming_a_category_carries_its_articles()
+    publishing.a_category_opens_an_article()
     publishing.a_full_check_follows_the_categories()
     publishing.a_rename_on_the_site_is_followed()
     publishing.a_date_alone_is_taken_as_read()

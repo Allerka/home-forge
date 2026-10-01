@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Detail, LiveView } from "./api";
+import type { Category, Detail, LiveView } from "./api";
 import {
   listCategories, listFolders, pushCategory, readable, saveFrontmatter,
   setArticleState,
@@ -8,7 +8,7 @@ import IconPicker from "./IconPicker";
 import Categories from "./Categories";
 
 type Options = {
-  categories: { id: string; title: string; path: string; articles: number }[];
+  categories: Category[];
   eras: string[];
   statuses: string[];
 };
@@ -292,6 +292,9 @@ export default function Frontmatter({
           </select>
           <Categories
             paths={(options?.categories ?? []).map((c) => c.path)}
+            redirects={Object.fromEntries(
+              (options?.categories ?? []).map((c) => [c.path, c.redirect]),
+            )}
             onChanged={(change) => {
               listCategories().then(setOptions).catch((e) => setError(readable(e)));
               // No change named means everything was read again from the site:

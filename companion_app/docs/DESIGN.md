@@ -795,6 +795,26 @@ VII came to name "Westerra" after it had become "Westerra People". The panel now
 carries an unsaved choice through a rename, and refuses to save a path the
 site does not have unless the file already named it.
 
+**A category can open an article in place of its own page.** A category read
+at granularity 2 carries `articleRedirect`, alongside `isBook`,
+`displayBookTitle`, `isCollapsed`, `description`, `excerpt` and a `systemMeta`
+string holding the category page's column layout. On 1 October 2026 all forty
+of the world's categories had `articleRedirect` null and `isBook` false. The
+panel's "open an article" sends `PATCH /category?id=` with
+`{"articleRedirect": {"id": "<article uuid>"}}`, the linked-object shape
+`parent` and an article's `category` take, and `null` to clear it. That shape
+is inferred and not yet confirmed: the first press answers it, and the write
+is read back and called done only when the category reports that article.
+What a reader sees when a redirecting category also holds articles, whether it
+still lists them in the world's navigation, needs a person looking at the
+site. No file names a redirect, so nothing local is rewritten; the category
+list records it as `redirect` and `refetch_categories` reads it.
+
+**An article can also nest under another article**, through `articleParent`
+and the `displayChildrenUnder` switch on the article payload. None of the
+world's articles had a parent on 1 October 2026. Nothing here reads or writes
+it.
+
 Deleting a category is not offered. The tool issues no DELETE.
 
 ## 12. Still open

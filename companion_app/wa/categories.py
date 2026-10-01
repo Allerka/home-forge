@@ -92,7 +92,32 @@ def remember_category(cat_id: str, title: str, parent: str | None) -> None:
     would have made it a second time. What was made is already known here.
     """
     nested = json.loads(NESTED.read_text(encoding="utf-8")) if NESTED.is_file() else {}
-    nested[cat_id] = {"title": title, "parent": parent, "articles": 0}
+    nested[cat_id] = {"title": title, "parent": parent, "articles": 0,
+                      "redirect": None}
+    NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+
+
+def redirect_of(detail: dict) -> dict | None:
+    """The article a category opens in place of its own page, as id and title.
+
+    `articleRedirect` on a category read at granularity 2. It was null on all
+    forty of the world's categories when first read on 1 October 2026.
+    """
+    held = detail.get("articleRedirect")
+    if isinstance(held, dict) and held.get("id"):
+        return {"id": held["id"], "title": held.get("title") or ""}
+    return None
+
+
+def remember_redirect(cat_id: str, redirect: dict | None) -> None:
+    """Record the article a category now opens, without re-reading them all."""
+    if not NESTED.is_file():
+        return
+    nested = json.loads(NESTED.read_text(encoding="utf-8"))
+    if cat_id not in nested:
+        return
+    nested[cat_id]["redirect"] = redirect
     NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
                       encoding="utf-8")
 
@@ -138,6 +163,7 @@ def refetch_categories() -> int:
             "title": detail.get("title") or row.get("title") or "",
             "parent": parent.get("id") if isinstance(parent, dict) else None,
             "articles": len(detail.get("articles") or []),
+            "redirect": redirect_of(detail),
         }
         time.sleep(0.4)
     NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",

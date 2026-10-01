@@ -589,6 +589,21 @@ def rename_category(body: CategoryRenameRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class CategoryRedirectRequest(BaseModel):
+    path: str
+    # An article's wa_id; "" sends the category back to its own page.
+    article: str = ""
+
+
+@app.put("/api/categories/redirect")
+def category_redirect(body: CategoryRedirectRequest) -> dict:
+    """Make a category open an article in place of its own page, or stop it."""
+    try:
+        return publish.set_category_redirect(body.path, body.article)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/categories/refresh")
 def refresh_categories() -> dict:
     """Read the categories again, and move files after a rename made on the site."""

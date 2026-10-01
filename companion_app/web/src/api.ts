@@ -509,13 +509,36 @@ export function renameEntity(
   });
 }
 
+/** The article a category opens in place of its own page. */
+export type CategoryRedirect = { id: string; title: string };
+
+export type Category = {
+  id: string;
+  title: string;
+  path: string;
+  articles: number;
+  redirect?: CategoryRedirect | null;
+};
+
 export function listCategories() {
   return json<{
-    categories: { id: string; title: string; path: string; articles: number }[];
+    categories: Category[];
     eras: string[];
     statuses: string[];
     editable: string[];
   }>("/api/categories");
+}
+
+/** Make a category open an article, or with "" its own page again. */
+export function setCategoryRedirect(path: string, article: string) {
+  return json<{ path: string; id: string; redirect: CategoryRedirect | null }>(
+    "/api/categories/redirect",
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, article }),
+    },
+  );
 }
 
 /** What renaming or moving a category would do, and what it did. */
