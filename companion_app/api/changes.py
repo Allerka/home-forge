@@ -13,8 +13,9 @@ against HEAD and never against git's index, for the reason
 `publish.commit_paths`, which stages exactly the named files and commits
 nothing else.
 
-Committing is refused outside offline mode. On the server the app commits as
-it publishes, and nothing there should be committed from a page.
+Committing is refused outside offline mode. On the server the app commits an
+article as it publishes it, and `api/records.py` commits everything else it
+writes, so nothing there should be committed from a page.
 """
 
 from __future__ import annotations
