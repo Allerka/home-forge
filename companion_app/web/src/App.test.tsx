@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 
@@ -153,6 +153,30 @@ describe("when the backend is not there", () => {
       expect(screen.getByText(/Nothing matches that filter/)).toBeDefined(),
     );
     expect(screen.queryByText(/cannot reach its backend/)).toBeNull();
+  });
+});
+
+describe("the page buttons", () => {
+  /**
+   * The buttons that open another page sit above the search, apart from the
+   * two that only change what the list shows, and say which page is open.
+   */
+  test("are their own row, and mark the page that is open", async () => {
+    const { fetcher } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    const pages = screen.getByRole("navigation", { name: "Pages" });
+    expect(within(pages).getAllByRole("button").map((b) => b.textContent)).toEqual(
+      ["Publish", "Dates", "World", "Categories", "Pictures", "To do", "New"]);
+    expect(within(pages).queryByRole("button", { name: /By category|Search text/ })).toBeNull();
+    // Ahead of the search box in the page's order.
+    const search = screen.getByPlaceholderText(/Filter by name/);
+    expect(pages.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+
+    expect(within(pages).queryByRole("button", { current: "page" })).toBeNull();
+    await userEvent.click(within(pages).getByRole("button", { name: "Categories" }));
+    expect(within(pages).getByRole("button", { current: "page" }).textContent).toBe("Categories");
   });
 });
 
