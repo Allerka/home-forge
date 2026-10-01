@@ -23,6 +23,38 @@ from api import entities  # noqa: E402
 from .report import check, put_back  # noqa: E402
 
 
+def the_log_says_when() -> None:
+    """Each line uvicorn logs starts with the time on the server's own clock.
+
+    Without one, the only time in `docker logs -t` is Docker's, which is UTC,
+    and a delete made at 13:20 Eastern was reported as 17:20.
+    """
+    print("\nthe server's log")
+    import logging
+    import re
+    from api import main
+
+    stamped = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d [+-]\d{4} INFO: ")
+    lines = {}
+    for name, args in (("uvicorn", None),
+                       ("uvicorn.access", ("127.0.0.1:1", "GET", "/api/health", "1.1", 200))):
+        handler = logging.StreamHandler()
+        logger = logging.getLogger(name)
+        logger.addHandler(handler)
+        try:
+            main.stamp_logs()
+            record = logging.LogRecord(name, logging.INFO, __file__, 0,
+                                       "Started" if args is None else '%s - "%s %s HTTP/%s" %d',
+                                       args, None)
+            lines[name] = handler.formatter.format(record) if handler.formatter else ""
+        finally:
+            logger.removeHandler(handler)
+    check("a server line and a request line both start with the date, time and offset",
+          all(stamped.match(line) for line in lines.values()), str(lines))
+    check("and the request line still says what was asked for",
+          '"GET /api/health HTTP/1.1" 200' in lines["uvicorn.access"], lines["uvicorn.access"])
+
+
 def the_http_surface_answers() -> None:
     """Every read-only endpoint, called directly rather than over HTTP.
 

@@ -34,6 +34,36 @@ from wa import templates as wa_templates  # noqa: E402
 
 app = FastAPI(title="Home Forge", version="0.1")
 
+# uvicorn's log lines carry no time, so the only one in `docker logs -t` is
+# Docker's own, which is always UTC: a delete at 13:20 on the server's clock
+# read as 17:20. Each line now starts with the time on this machine's clock,
+# which on the server is America/New_York.
+LOG_TIME = "%Y-%m-%d %H:%M:%S %z"
+LOG_FORMATS = {
+    "uvicorn": "%(asctime)s %(levelprefix)s %(message)s",
+    "uvicorn.access":
+        '%(asctime)s %(levelprefix)s %(client_addr)s - "%(request_line)s" %(status_code)s',
+}
+
+
+def stamp_logs() -> None:
+    """Put the local time at the front of uvicorn's log lines.
+
+    uvicorn has set up its handlers before it imports this module, so they
+    are given new formatters here, of the same kinds it chose. A process with
+    no uvicorn handlers, such as the selftest, is left as it is.
+    """
+    import logging
+    from uvicorn.logging import AccessFormatter, DefaultFormatter
+
+    for name, fmt in LOG_FORMATS.items():
+        kind = AccessFormatter if name == "uvicorn.access" else DefaultFormatter
+        for handler in logging.getLogger(name).handlers:
+            handler.setFormatter(kind(fmt, datefmt=LOG_TIME, use_colors=None))
+
+
+stamp_logs()
+
 # Held from the first moment rather than from the first credentials() call,
 # so the guarantee does not rest on which module happens to load them.
 if wa_env.offline():

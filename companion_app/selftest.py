@@ -87,6 +87,7 @@ def main() -> int:
     publishing.creating_makes_its_category()
     publishing.reading_back_holds()
     surface.the_http_surface_answers()
+    surface.the_log_says_when()
     corpus.every_entity_not_one_of_them()
     publishing.the_two_directions_agree()
     publishing.a_bulk_pull_carries_on_past_a_failure()
