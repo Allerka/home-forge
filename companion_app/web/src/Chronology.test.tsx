@@ -524,8 +524,8 @@ describe("an entry's type and links", () => {
   test("sends only what was changed, each link with its id", async () => {
     const { sent } = await opened();
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Type" }), "ty-1");
-    await userEvent.type(screen.getByRole("combobox", { name: "Characters" }), "Adrian");
-    await userEvent.type(screen.getByRole("combobox", { name: "Location" }), "Varkun");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Characters" }), "p-1");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Location" }), "l-1");
     await userEvent.click(screen.getByRole("button", { name: "Save the links" }));
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0].method).toBe("PATCH");
@@ -538,18 +538,28 @@ describe("an entry's type and links", () => {
     });
   });
 
-  test("each field offers only its own kind, and only what is on World Anvil", async () => {
+  test("each field is the whole list of its own kind, of what is on World Anvil", async () => {
     await opened();
-    const offered = (name: string) => {
-      const input = screen.getByRole("combobox", { name });
-      const list = document.getElementById(input.getAttribute("list")!)!;
-      return [...list.querySelectorAll("option")].map((o) => o.getAttribute("value"));
-    };
-    expect(offered("Characters")).toEqual(["Adrian", "Bella"]);
-    expect(offered("Organizations")).toEqual(["Norland"]);
-    // Any article at all, so each says what it is.
-    expect(offered("Related article")).toContain("Norland (organization)");
-    expect(offered("Related article")).not.toContain("Unmade (person)");
+    const offered = (name: string) =>
+      [...(screen.getByRole("combobox", { name }) as HTMLSelectElement).options]
+        .map((o) => o.text);
+    // A drop-down of every one, never a box to type into.
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(offered("Characters")).toEqual(["add…", "Adrian", "Bella"]);
+    expect(offered("Organizations")).toEqual(["add…", "Norland"]);
+    expect(offered("Location")).toEqual(["(none)", "Varkun"]);
+    // Any article at all, grouped by what it is.
+    const related = screen.getByRole("combobox", { name: "Related article" });
+    expect([...related.querySelectorAll("optgroup")].map((g) => g.label))
+      .toEqual(["location", "organization", "person"]);
+    expect(offered("Related article")).not.toContain("Unmade");
+  });
+
+  test("one already linked is not offered again", async () => {
+    await opened([entry({ related: { characters: [{ id: "p-1", title: "Adrian" }] } })]);
+    const left = [...(screen.getByRole("combobox", { name: "Characters" }) as HTMLSelectElement)
+      .options].map((o) => o.text);
+    expect(left).toEqual(["add…", "Bella"]);
   });
 
   test("a link taken off is sent as nothing, so it comes off the site", async () => {
@@ -558,7 +568,7 @@ describe("an entry's type and links", () => {
                  location: { id: "l-1", title: "Varkun" } },
     })]);
     await userEvent.click(screen.getByRole("button", { name: "take Adrian off" }));
-    await userEvent.click(screen.getByRole("button", { name: "take Varkun off" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Location" }), "");
     await userEvent.click(screen.getByRole("button", { name: "Save the links" }));
     await waitFor(() => expect(sent.length).toBe(1));
     expect(sent[0].body).toEqual({ related: { characters: [], location: null } });

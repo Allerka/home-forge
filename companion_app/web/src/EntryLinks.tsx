@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { ChronologyLinks, Entity, EntryRelated, Linked } from "./api";
 
 /**
@@ -23,56 +23,71 @@ const MANY: [Many, string][] = [
   ["organizations", "Organizations"],
 ];
 
+/** One article a field offers, with the template it is grouped under. */
+type Offer = Linked & { template: string; label: string };
+
 /** The articles a field offers, each under a label that tells it apart. */
-function choices(articles: Entity[], templates: string[] | null) {
+function choices(articles: Entity[], templates: string[] | null): Offer[] {
   const pool = articles.filter(
     (a) => a.wa_id && (templates === null || templates.includes(a.template)));
   const counts = new Map<string, number>();
-  pool.forEach((a) => counts.set(a.title, (counts.get(a.title) ?? 0) + 1));
-  const byLabel = new Map<string, Linked>();
-  for (const a of pool) {
-    // Any template at all needs the template said; two of one title within a
-    // template need more than that.
-    let label = templates === null ? `${a.title} (${a.template})` : a.title;
-    if ((counts.get(a.title) ?? 0) > 1 && templates !== null) label = `${a.title} (${a.slug})`;
-    byLabel.set(label, { id: a.wa_id!, title: a.title });
-  }
-  return byLabel;
+  pool.forEach((a) => counts.set(`${a.template}/${a.title}`,
+    (counts.get(`${a.template}/${a.title}`) ?? 0) + 1));
+  return pool
+    .map((a) => ({
+      id: a.wa_id!, title: a.title, template: a.template,
+      // Two of one title within a template need telling apart.
+      label: (counts.get(`${a.template}/${a.title}`) ?? 0) > 1 ? `${a.title} (${a.slug})` : a.title,
+    }))
+    .sort((x, y) => x.label.localeCompare(y.label));
 }
 
-function Finder({
-  label, options, onPick, disabled,
+/**
+ * The whole list as a drop-down. Picking from it hands the article up; with a
+ * `current`, it shows that one and offers "(none)", and without one it is an
+ * "add…" list that goes back to its placeholder after each pick. Any template
+ * at all is grouped by template, since a single list of every article in the
+ * world reads as noise.
+ */
+function Chooser({
+  label, options, current, grouped, onPick, disabled,
 }: {
   label: string;
-  options: Map<string, Linked>;
-  onPick: (picked: Linked) => void;
+  options: Offer[];
+  current?: Linked | null;
+  grouped: boolean;
+  onPick: (picked: Linked | null) => void;
   disabled: boolean;
 }) {
-  const list = useId();
-  const [typed, setTyped] = useState("");
+  const single = current !== undefined;
+  const items = (offers: Offer[]) =>
+    offers.map((o) => <option key={o.id} value={o.id}>{o.label}</option>);
+  const groups = [...new Set(options.map((o) => o.template))].sort();
   return (
-    <>
-      <input
-        aria-label={label}
-        list={list}
-        value={typed}
-        disabled={disabled}
-        placeholder="type to find…"
-        onChange={(ev) => {
-          const hit = options.get(ev.target.value);
-          if (hit) {
-            onPick(hit);
-            setTyped("");
-          } else {
-            setTyped(ev.target.value);
-          }
-        }}
-        className="w-44 rounded border border-slate-300 px-1.5 py-0.5"
-      />
-      <datalist id={list}>
-        {[...options.keys()].sort().map((l) => <option key={l} value={l} />)}
-      </datalist>
-    </>
+    <select
+      aria-label={label}
+      value={single ? current?.id ?? "" : ""}
+      disabled={disabled}
+      onChange={(ev) => {
+        const hit = options.find((o) => o.id === ev.target.value);
+        onPick(hit ? { id: hit.id, title: hit.title } : null);
+      }}
+      className="max-w-72 rounded border border-slate-300 bg-white px-1 py-0.5"
+    >
+      <option value="">{single ? "(none)" : "add…"}</option>
+      {/* An article linked on the site that this list no longer offers is
+          still shown, so the drop-down never claims it is something else. */}
+      {single && current && !options.some((o) => o.id === current.id) && (
+        <option value={current.id}>{current.title}</option>
+      )}
+      {grouped
+        ? groups.map((g) => (
+          <optgroup key={g} label={g}>
+            {items(options.filter((o) => o.template === g))}
+          </optgroup>
+        ))
+        : items(options)}
+    </select>
   );
 }
 
@@ -105,7 +120,7 @@ export default function EntryLinks({
   const [touched, setTouched] = useState<Set<keyof EntryRelated>>(new Set());
 
   const offered = useMemo(() => {
-    const out = {} as Record<One | Many, Map<string, Linked>>;
+    const out = {} as Record<One | Many, Offer[]>;
     for (const [field] of [...ONE, ...MANY]) {
       out[field] = choices(articles, links.offered[field]);
     }
@@ -156,16 +171,14 @@ export default function EntryLinks({
       {ONE.map(([field, label]) => (
         <div key={field} className="flex items-center gap-2">
           <span className="w-28 text-slate-500">{label}</span>
-          {draft[field] ? (
-            <Chip item={draft[field]!} onRemove={() => change(field, null)} />
-          ) : (
-            <Finder
-              label={label}
-              options={offered[field]}
-              disabled={saving}
-              onPick={(picked) => change(field, picked)}
-            />
-          )}
+          <Chooser
+            label={label}
+            options={offered[field]}
+            current={draft[field] ?? null}
+            grouped={links.offered[field] === null}
+            disabled={saving}
+            onPick={(picked) => change(field, picked)}
+          />
         </div>
       ))}
 
@@ -180,13 +193,15 @@ export default function EntryLinks({
                 change(field, (draft[field] ?? []).filter((i) => i.id !== item.id))}
             />
           ))}
-          <Finder
+          <Chooser
             label={label}
-            options={offered[field]}
+            // Already linked ones are not offered again.
+            options={offered[field].filter(
+              (o) => !(draft[field] ?? []).some((i) => i.id === o.id))}
+            grouped={false}
             disabled={saving}
             onPick={(picked) => {
-              const now = draft[field] ?? [];
-              if (!now.some((i) => i.id === picked.id)) change(field, [...now, picked]);
+              if (picked) change(field, [...(draft[field] ?? []), picked]);
             }}
           />
         </div>
