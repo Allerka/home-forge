@@ -20,6 +20,7 @@ for path in (str(APP), str(REPO / "tools")):
 
 import wa_bbcode as W  # noqa: E402
 from wa import manifest as wa_manifest  # noqa: E402
+from api import records  # noqa: E402
 from wa import properties as wa_properties  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
@@ -636,6 +637,8 @@ def change_template(slug: str, template: str) -> dict:
             raise ValueError(f"{homes[0]['folder']} already holds a {path.parent.name}")
         shutil.move(str(path.parent), str(target))
         moved = {"from": here, "to": homes[0]["folder"]}
+        records.touch(f"Move {path.parent.name} to {homes[0]['folder']}",
+                      path.parent, target)
         path = target / "canon.md"
     _wrote(path)
     # A publishing copy follows the template's field order, so it is
@@ -884,6 +887,7 @@ def remove(slug: str) -> dict:
     rows = wa_manifest.load()
     if rows.pop(slug, None) is not None:
         wa_manifest.save(rows)
+    records.touch(f"Remove {risk['title']}", risk["folder"], wa_manifest.MANIFEST)
     return {**risk, "removed": True}
 
 
@@ -926,6 +930,10 @@ def rename(slug: str, title: str | None = None,
             row["path"] = f"{entity.folder}/{target_slug}/canon.md"
             rows[target_slug] = row
             wa_manifest.save(rows)
+        # The old folder goes out of the history only through a commit; a
+        # publish commits the new one alone.
+        records.touch(f"Rename {slug} to {target_slug}", path.parent,
+                      path.parent.parent / target_slug, wa_manifest.MANIFEST)
 
     return detail(target_slug)
 

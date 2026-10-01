@@ -241,7 +241,32 @@ Two derived files follow canon and are committed with it: the `.bbcode`
 publishing copy, regenerated whenever a field is saved, and the manifest hash.
 An entity whose edit matches what the site already holds still records, or it
 reads as locally changed for good — the push has nothing to send, so nothing
-would ever clear the mark.
+would ever clear the mark. A forced push commits the copy of the live article
+it kept in `schemas/overwritten/` in the same commit.
+
+**Everything else the app writes is committed by a sweep, not by its writer.**
+Each writer remembering to commit was how files fell through: on 30 September
+2026 the chronology and its overlays, the world's prose, `_images.json`, the
+copies kept before a forced push, and the old path of a renamed or removed
+folder had no commit anywhere in the app. On the server that meant work that
+never reached a desktop, and deploys refused over files nobody had committed.
+`api/records.py` now commits them. A middleware in `api/main.py` notes every
+request except the polls, reads included, since opening an article writes
+`_images.json`. Three seconds after the requests stop, a worker commits what
+differs from HEAD under `companion_app/state/`, the tracked half of
+`companion_app/schemas/`, both chronologies and the world files, by path,
+under the `_WRITING` lock. A change outside those paths that must be committed
+whole is named with `records.touch`: removing, renaming and moving an entity
+do, with the manifest. The subject says what was recorded ("Record the
+chronology") or what was done ("Rename x to y"), and the body names the
+requests.
+
+Two things stay out of the sweep. An article's own edits wait for its publish,
+which commits them with the fields sent. And the manifest is swept only when
+touched: a push with a field that did not land writes its row and deliberately
+commits nothing. The sweep never runs in offline mode, where the Commit
+changes button is the way to commit, and the suite, which calls modules
+directly, never reaches it.
 
 ---
 

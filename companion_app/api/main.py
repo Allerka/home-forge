@@ -27,7 +27,8 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import changes, chronology, entities, jobs, legacy_chronology, publish, todo  # noqa: E402
+from api import (changes, chronology, entities, jobs, legacy_chronology,  # noqa: E402
+                 publish, records, todo)
 from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
@@ -56,6 +57,24 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Asked every few seconds by every screen, and none of them writes anything.
+_POLLS = {"/api/health", "/api/publish/job", "/api/images/progress"}
+
+
+@app.middleware("http")
+async def commit_records(request: Request, call_next):  # noqa: ANN001, ANN201
+    """After any request, have what it wrote committed once things go quiet.
+
+    Reads write too: opening an article caches its pictures' addresses. So
+    every request counts, apart from the polls. `api/records.py` says what is
+    committed and what is left for publishing to commit.
+    """
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/") and path not in _POLLS:
+        records.nudge(f"{request.method} {path}")
+    return response
 
 
 class SaveRequest(BaseModel):
