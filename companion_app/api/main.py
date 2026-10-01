@@ -182,8 +182,8 @@ def list_entities() -> dict:
     rows = entities.listing()
     changed = entities.dirty()
     # Two different kinds of unfinished: differing from the last push, and not
-    # in the history at all. A push commits what it sends, so the second only
-    # happens for an edit that changes nothing publishable.
+    # in the history at all. On the server the second lasts only until
+    # api/records.py sweeps it; on a desktop it lasts until Commit changes.
     unrecorded = entities.uncommitted()
     return {
         "entities": [

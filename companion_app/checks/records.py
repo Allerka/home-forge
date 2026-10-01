@@ -10,16 +10,16 @@ from checks.report import check
 def the_sweep_commits_what_publishing_does_not() -> None:
     """Real git, in a scratch repository laid out like this one.
 
-    The sweep must take the chronology and the app's records, leave an
-    article's unpublished edit and the manifest to publishing, and commit a
-    renamed folder whole, old path and new.
+    The sweep must take the corpus, unpublished edits included, and the app's
+    records; leave the manifest to publishing, and articles to a running job;
+    and commit a renamed folder whole, old path and new.
     """
     print("\ncommitting the app's records")
     import os
     import shutil
     import subprocess
     import tempfile
-    from api import records
+    from api import jobs, records
 
     root = pathlib.Path(tempfile.mkdtemp(prefix="selftest-records-"))
     try:
@@ -63,15 +63,29 @@ def the_sweep_commits_what_publishing_does_not() -> None:
               and records.CHRONOLOGY[0] in held and records.CHRONOLOGY[1] in held
               and "companion_app/schemas/_images.json" in held
               and "companion_app/schemas/overwritten/abc-1.json" in held, held)
-        check("its message says what it recorded and after what",
-              held.startswith("Record the chronology, ")
+        check("its message names the article first, then the rest, and the request",
+              held.startswith("Record someone, the chronology, ")
               and "PATCH /api/chronology/1-Primo-1" in held, held[:120])
         check("an ignored cache stays out of it",
               "schemas/articles" not in held, held)
-        check("an article's unpublished edit is left for publishing",
-              "meridia/persons/someone/canon.md" not in held, held)
-        check("and so is the manifest, which a publish commits with its article",
+        check("an article's unpublished edit is committed with it",
+              "meridia/persons/someone/canon.md" in held, held)
+        check("the manifest is left for a publish to commit with its article",
               records.MANIFEST not in held, held)
+
+        # A publish job commits each article it writes under its own name.
+        real = jobs.current
+        jobs.current = lambda: {"running": True}
+        try:
+            put("meridia/persons/someone/canon.md", "a pull is writing this\n")
+            put(records.CHRONOLOGY[1], '{"titles": {}}\n')
+            records.settle(["PATCH /api/chronology/1-Primo-1"], root)
+        finally:
+            jobs.current = real
+        held = git("show", "--name-only", "--format=%s", "HEAD").stdout
+        check("while a job runs, the records are swept and the articles left to it",
+              records.CHRONOLOGY[1] in held
+              and "meridia/persons/someone/canon.md" not in held, held)
 
         git("commit", "-q", "-am", "the rest")
         (root / "meridia/persons/someone").rename(root / "meridia/persons/someone-else")
