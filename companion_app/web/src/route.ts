@@ -15,6 +15,7 @@ export type Route =
   | { kind: "chronology" }
   | { kind: "publish" }
   | { kind: "images" }
+  | { kind: "categories" }
   | { kind: "world" };
 
 export function parse(path: string): Route {
@@ -26,6 +27,7 @@ export function parse(path: string): Route {
   if (parts[0] === "chronology") return { kind: "chronology" };
   if (parts[0] === "publish") return { kind: "publish" };
   if (parts[0] === "images") return { kind: "images" };
+  if (parts[0] === "categories") return { kind: "categories" };
   if (parts[0] === "world") return { kind: "world" };
   return { kind: "home" };
 }

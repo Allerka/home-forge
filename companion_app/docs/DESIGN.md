@@ -714,6 +714,16 @@ confirmed against the live world:
 - `PATCH /category?id=` with `{title}` to rename, `{parent: {id}}` to move it
   inside another, `{parent: null}` to bring it back to the top.
 
+**Categories have a page of their own**, at `/categories`. They were first
+managed from a box under each article's category field, which read as though
+it changed that article; and moving one meant renaming it to its own title
+with a box ticked. The page shows the tree with each category's articles and
+what it opens, and offers rename, move, open an article and new inside on every
+row. A move is the rename call with a parent and no title, so it is planned and
+confirmed the same way, with the count of files it rewrites. Making a category
+no longer offers it to an article, since no article is open where it is made;
+a file naming a path the site lacks is listed at the top of the page.
+
 **A write is not immediately on every read.** Refreshing the local copy the
 instant a PATCH returned brought back the old title, and the picker went on
 offering a category by a name it no longer had. The category is read back until
@@ -773,7 +783,7 @@ rename in World Anvil's own editor left every file filed in the category naming
 a path that no longer existed. Categories are known by id under their paths, so
 `sync_categories` reads them again, pairs old paths with new by id, and
 rewrites the files below each one, deepest match first so a renamed parent
-carries everything under it. The category panel's "read again" runs it.
+carries everything under it. The categories page's "Read again" runs it.
 
 A check of everything on the publish page runs it too, before reading any
 article. Moving a category on the site changes no article's date and no
@@ -791,16 +801,18 @@ paths.
 
 **A category picked and then renamed before saving** is in no file, so the
 rename did not carry it, and saving wrote the old path. That is how Charles
-VII came to name "Westerra" after it had become "Westerra People". The panel now
-carries an unsaved choice through a rename, and refuses to save a path the
-site does not have unless the file already named it.
+VII came to name "Westerra" after it had become "Westerra People". The article's
+frontmatter panel now carries an unsaved choice through a rename made on the
+categories page, which tells it through `categoryChange` while it sits hidden
+behind that page, and refuses to save a path the site does not have unless the
+file already named it.
 
 **A category can open an article in place of its own page.** A category read
 at granularity 2 carries `articleRedirect`, alongside `isBook`,
 `displayBookTitle`, `isCollapsed`, `description`, `excerpt` and a `systemMeta`
 string holding the category page's column layout. On 1 October 2026 all forty
 of the world's categories had `articleRedirect` null and `isBook` false. The
-panel's "open an article" sends `PATCH /category?id=` with
+categories page's "open an article" sends `PATCH /category?id=` with
 `{"articleRedirect": {"id": "<article uuid>"}}`, the linked-object shape
 `parent` and an article's `category` take, and `null` to clear it. Confirmed
 on 1 October 2026, when the author pointed Locations / Eastland at Eastland and
