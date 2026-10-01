@@ -524,10 +524,13 @@ in the editor on 29 September 2026 with every field filled.
 - **Not offered:** `report` and `militaryConflict` came back empty with every
   field filled, so the editor does not offer them and neither does the app.
 
-No endpoint lists the Types, and the entries listing does not carry them. The
-app offers every Type it has seen: in `state/history-types.json`, on a live
-entry read back, or already set on an entry. The editor page is the only place
-the full list exists.
+No endpoint lists the Types, and the entries listing does not carry them, nor
+does the editor page's HTML: the editor is a React app that loads them into its
+own state. The author read all 50 out of that state on 1 October 2026, and
+they are in `state/history-types.json`, which is tracked so the server has
+them. "Disaster / Destruction" in that list carries the id Sample Event
+returned through the API. A Type a live entry is read back with is added to
+the file if it is new.
 
 Links are kept in the overlay under `related`, per entry, as id and title.
 Only a field set in the app is sent, so a link made in the editor stays until
