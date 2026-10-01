@@ -686,7 +686,9 @@ def categories() -> list[dict]:
 
         return sorted(
             ({"id": cid, "title": row["title"], "path": path_of(cid),
-              "articles": row.get("articles", 0)} for cid, row in rows.items()),
+              "articles": row.get("articles", 0),
+              # The article the category opens in place of its own page.
+              "redirect": row.get("redirect")} for cid, row in rows.items()),
             key=lambda c: c["path"].lower(),
         )
 
@@ -696,7 +698,7 @@ def categories() -> list[dict]:
     data = json.loads(flat.read_text(encoding="utf-8"))
     return sorted(
         ({"id": c["id"], "title": c.get("title") or "",
-          "path": c.get("title") or "", "articles": 0}
+          "path": c.get("title") or "", "articles": 0, "redirect": None}
          for c in data.get("categories", [])),
         key=lambda c: c["path"].lower(),
     )

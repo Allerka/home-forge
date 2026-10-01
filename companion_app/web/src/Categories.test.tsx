@@ -300,6 +300,86 @@ describe("when World Anvil stores something other than what was sent", () => {
   });
 });
 
+describe("what a category opens", () => {
+  /**
+   * A category can open an article in place of its own page, which is how the
+   * Eastland category and the Eastland article become one place. It is a write to
+   * the world like the rest, so what must hold: the article offered first is
+   * the one sharing the category's title, the choice sent is the article's
+   * World Anvil id, and setting what is already set offers no button.
+   */
+  const continents = ["Locations", "Locations / Eastland", "Locations / Westland"];
+  const listed = {
+    entities: [
+      { slug: "eastland", title: "Eastland", wa_id: "eastland-id" },
+      { slug: "westland", title: "Westland", wa_id: "westland-id" },
+      { slug: "draft", title: "Draft", wa_id: null },
+    ],
+    folders: [],
+    templates: [],
+  };
+
+  function opening(redirects: Record<string, { id: string; title: string } | null> = {}) {
+    const sent: { url: string; method: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      sent.push({ url, method: init?.method ?? "GET", body });
+      const payload = url === "/api/entities"
+        ? listed
+        : { path: body.path, id: "c", redirect: body.article
+            ? { id: body.article, title: body.article === "eastland-id" ? "Eastland" : "Westland" }
+            : null };
+      return Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    });
+    const onChanged = vi.fn();
+    render(<Categories paths={continents} redirects={redirects} onChanged={onChanged} />);
+    return { sent, onChanged };
+  }
+
+  test("offers the article sharing the category's title, and sends its id", async () => {
+    const { sent, onChanged } = opening();
+    await userEvent.click(screen.getByRole("button", { name: "open an article" }));
+    const [which, opens] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    await userEvent.selectOptions(which, "Locations / Eastland");
+    await waitFor(() => expect(opens.value).toBe("eastland-id"));
+    // Only articles World Anvil has can be opened.
+    expect(Array.from(opens.options).map((o) => o.text))
+      .toEqual(["(its own page)", "Westland", "Eastland"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Set it" }));
+    await waitFor(() => expect(screen.getByText("Locations / Eastland now opens Eastland."))
+      .toBeDefined());
+    const put = sent.find((s) => s.method === "PUT");
+    expect(put).toEqual({ url: "/api/categories/redirect", method: "PUT",
+                          body: { path: "Locations / Eastland", article: "eastland-id" } });
+    expect(onChanged).toHaveBeenCalled();
+  });
+
+  test("shows what one opens already, and setting the same again offers nothing", async () => {
+    opening({ "Locations / Eastland": { id: "eastland-id", title: "Eastland" } });
+    await userEvent.click(screen.getByRole("button", { name: "open an article" }));
+    const [which, opens] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    expect(Array.from(which.options).map((o) => o.text))
+      .toContain("Locations / Eastland → Eastland");
+    await userEvent.selectOptions(which, "Locations / Eastland");
+    await waitFor(() => expect(opens.value).toBe("eastland-id"));
+    expect(screen.getByRole("button", { name: "Set it" })).toHaveProperty("disabled", true);
+  });
+
+  test("sending it back to its own page sends an empty article", async () => {
+    const { sent } = opening({ "Locations / Eastland": { id: "eastland-id", title: "Eastland" } });
+    await userEvent.click(screen.getByRole("button", { name: "open an article" }));
+    const [which, opens] = screen.getAllByRole("combobox") as HTMLSelectElement[];
+    await userEvent.selectOptions(which, "Locations / Eastland");
+    await waitFor(() => expect(opens.value).toBe("eastland-id"));
+    await userEvent.selectOptions(opens, "");
+    await userEvent.click(screen.getByRole("button", { name: "Set it" }));
+    await waitFor(() => expect(screen.getByText(/opens its own page again/)).toBeDefined());
+    expect(sent.find((s) => s.method === "PUT")?.body)
+      .toEqual({ path: "Locations / Eastland", article: "" });
+  });
+});
+
 describe("reading them again", () => {
   test("says what was renamed on the site, and that the files followed", async () => {
     const sent: string[] = [];

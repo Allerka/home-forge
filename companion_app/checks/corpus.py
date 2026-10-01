@@ -7,6 +7,7 @@ here is that saving a field back unchanged leaves the file exactly as it was.
 
 from __future__ import annotations
 
+import collections
 import json
 import pathlib
 import shutil
@@ -544,10 +545,19 @@ def creating_and_filing_hold() -> None:
     check("the template value is the camelCase the API wants",
           payload["templateType"] == "militaryConflict", payload["templateType"])
 
-    found = publish.resolve_category("Locations / Westland / Cities")
-    check("a category resolves by its full path", found["id"])
-    for name, why in (("Cities", "a title two categories share"),
-                      ("Nowhere At All", "a category that does not exist")):
+    # Taken from the tree as it stands, which is the author's filing and
+    # moves: a title two categories share, such as Norland under Eastland and
+    # under People.
+    known = publish._category_by_path()
+    shared = collections.Counter(c["title"] for c in known.values())
+    twice = sorted(t for t, n in shared.items() if n > 1)
+    deep = max(sorted(known), key=lambda p: p.count(" / "))
+    found = publish.resolve_category(deep)
+    check("a category resolves by its full path", found["id"], deep)
+    refused = [("Nowhere At All", "a category that does not exist")]
+    if twice:
+        refused.insert(0, (twice[0], "a title two categories share"))
+    for name, why in refused:
         try:
             publish.resolve_category(name)
             check(f"{why} is refused", False, "it resolved")

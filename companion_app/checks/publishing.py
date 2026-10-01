@@ -382,8 +382,10 @@ def every_write_reads_itself_back() -> None:
     sends = re.compile(r"module\.patch\(|requests\.(put|patch)\(|\.patch_history\("
                        r"|_world_patch[,)(]")
     # `remember_category` records the one category a write made or moved,
-    # where `refetch_categories` re-reads them all.
+    # and `remember_redirect` the article one opens, where
+    # `refetch_categories` re-reads them all.
     refreshes = re.compile(r"_cache\(|refetch_categories\(|remember_category\("
+                           r"|remember_redirect\("
                            r"|chronology\.remember\(|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
@@ -536,12 +538,13 @@ def renaming_a_category_carries_its_articles() -> None:
 
     # Chosen from the tree as it stands, which is the author's and moves: a
     # branch under People with something below it, and a category whose title
-    # kept its parentheses.
+    # kept its parentheses while one does. The renames below are stood in
+    # for, so once none does the branch serves.
     known = publish._category_by_path()
     branch = next(p for p in sorted(known) if p.startswith("People / ")
                   and p.count(" / ") == 1 and any(q.startswith(p + " / ") for q in known))
     leaf = branch.rsplit(" / ", 1)[-1]
-    paren = next(p for p in sorted(known) if "(" in p.rsplit(" / ", 1)[-1])
+    paren = next((p for p in sorted(known) if "(" in p.rsplit(" / ", 1)[-1]), branch)
     above, paren_title = paren.rsplit(" / ", 1)
     folk = f"{above} / {paren_title.split(' (')[0]} Folk"
 
@@ -651,6 +654,79 @@ def renaming_a_category_carries_its_articles() -> None:
     check("moving a category does not send its title back",
           len(sent) == 1 and "title" not in sent[0] and "parent" in sent[0],
           str(sent))
+
+
+def a_category_opens_an_article() -> None:
+    """A category can open an article in place of its own page.
+
+    `articleRedirect` on the category, read back after the write, since World
+    Anvil answers a write it ignored with the same 200 as one it kept. Every
+    call that would reach the site is stood in for.
+    """
+    print("\na category opens an article")
+    import requests
+    from types import SimpleNamespace
+    from api import publish
+    from wa import categories as wa_categories
+
+    check("the redirect is sent as a linked article, and cleared with null",
+          publish.redirect_payload("a1") == {"articleRedirect": {"id": "a1"}}
+          and publish.redirect_payload("") == {"articleRedirect": None})
+    check("a category read back says which article it opens",
+          wa_categories.redirect_of({"articleRedirect": {"id": "a1", "title": "Eastland",
+                                                         "slug": "x"}})
+          == {"id": "a1", "title": "Eastland"}
+          and wa_categories.redirect_of({"articleRedirect": None}) is None
+          and wa_categories.redirect_of({}) is None)
+
+    path = sorted(publish._category_by_path())[0]
+    article = next(e for e in entities.listing() if e.wa_id)
+    sent: list[dict] = []
+    recorded: list = []
+    held: dict = {"articleRedirect": None}
+    was = (requests.patch, publish.reading.get,
+           wa_categories._wire, wa_categories.remember_redirect, publish.time.sleep)
+
+    def outcome(article_id: str) -> object:
+        try:
+            return publish.set_category_redirect(path, article_id)
+        except publish.PublishError as exc:
+            return exc
+
+    try:
+        requests.patch = lambda *a, **k: (sent.append(k.get("json") or {}),
+                                          SimpleNamespace(status_code=200, ok=True))[1]
+        publish.reading.get = lambda *a, **k: SimpleNamespace(
+            ok=True, json=lambda: dict(held))
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        wa_categories.remember_redirect = lambda cid, r: recorded.append(r)
+        publish.time.sleep = lambda s: None
+
+        held["articleRedirect"] = {"id": article.wa_id, "title": article.title}
+        kept = outcome(article.wa_id)
+        held["articleRedirect"] = None
+        ignored = outcome(article.wa_id)
+        cleared = outcome("")
+        stranger = outcome("not-an-article-anyone-tracks")
+    finally:
+        (requests.patch, publish.reading.get, wa_categories._wire,
+         wa_categories.remember_redirect, publish.time.sleep) = was
+
+    check("a redirect that took is reported with the article's title",
+          isinstance(kept, dict) and kept["redirect"] == {"id": article.wa_id,
+                                                          "title": article.title}
+          and sent[0] == {"articleRedirect": {"id": article.wa_id}}, str(kept))
+    check("one World Anvil answered yes to and did not keep is refused in words",
+          isinstance(ignored, publish.PublishError) and "did not take" in str(ignored),
+          str(ignored))
+    check("and what the site holds is recorded either way",
+          recorded[:2] == [{"id": article.wa_id, "title": article.title}, None],
+          str(recorded))
+    check("clearing it sends null and reports its own page",
+          isinstance(cleared, dict) and cleared["redirect"] is None
+          and sent[2] == {"articleRedirect": None}, str(cleared))
+    check("an article the corpus does not track is refused before anything is sent",
+          isinstance(stranger, publish.PublishError) and len(sent) == 3, str(stranger))
 
 
 def a_full_check_follows_the_categories() -> None:

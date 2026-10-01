@@ -1835,6 +1835,65 @@ def rename_category(path: str, title: str = "", parent: str | None = None,
             "asked": asked, "rewritten": rewritten, "commit": done}
 
 
+def redirect_payload(article_id: str) -> dict:
+    """What sets the article a category opens, or clears it with ""."""
+    return {"articleRedirect": {"id": article_id} if article_id else None}
+
+
+def set_category_redirect(path: str, article_id: str = "") -> dict:
+    """Make a category open an article in place of its own page, or stop it.
+
+    The category keeps everything filed in it; only following it from the
+    world's navigation lands on the article. No file names a redirect, so
+    nothing local is rewritten. The write is read back, since World Anvil
+    answers a write it ignored with the same 200 as one it kept.
+    """
+    import requests
+    from wa import categories as wa_categories
+
+    known = _category_by_path()
+    if path not in known:
+        raise PublishError(f"World Anvil has no category at {path!r}")
+    article_id = article_id.strip()
+    if article_id and not any(e.wa_id == article_id for e in entities.listing()):
+        raise PublishError("that article is not one the corpus tracks")
+    cat_id = known[path]["id"]
+
+    headers, write_headers, base = wa_categories._wire()
+    try:
+        answer = requests.patch(f"{base}/category", params={"id": cat_id},
+                                json=redirect_payload(article_id),
+                                headers=write_headers, timeout=30)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "setting the category's article") from exc
+    if answer.status_code == 422:
+        raise PublishError(f"World Anvil rejected it: {answer.text[:300]}")
+    if not answer.ok:
+        raise PublishError(f"{answer.status_code} from World Anvil")
+
+    held: dict | None = None
+    for attempt in range(6):
+        time.sleep(0.5 if attempt else 0.2)
+        try:
+            back = reading.get(f"{base}/category",
+                               params={"id": cat_id, "granularity": 2},
+                               headers=headers, timeout=25)
+        except Exception:  # noqa: BLE001 - one attempt of several
+            continue
+        if not back.ok:
+            continue
+        held = wa_categories.redirect_of(back.json())
+        if (held or {}).get("id", "") == article_id:
+            break
+    wa_categories.remember_redirect(cat_id, held)
+    if (held or {}).get("id", "") != article_id:
+        raise PublishError(
+            "World Anvil answered yes, and the category still "
+            + (f"opens {held['title']}" if held else "opens its own page")
+            + ". The write did not take.")
+    return {"path": path, "id": cat_id, "redirect": held}
+
+
 def sync_categories(commit: bool = True) -> dict:
     """Read the categories again, and move the files that name one renamed there.
 
