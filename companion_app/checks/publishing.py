@@ -1511,8 +1511,9 @@ def creating_sends_the_rest() -> None:
         canon = root / "probe" / "canon.md"
         canon.parent.mkdir()
         canon.write_text("---\nentity: probe\ntype: person\nwa_template: person\n"
-                         "wa_category: People\n---\n\n# Probe\n\n## Personal History\n\n"
-                         "Text.\n", encoding="utf-8", newline="\n")
+                         "wa_category: People\n---\n\n# Probe d'Été — Working Source"
+                         "\n\n## Personal History\n\nText.\n",
+                         encoding="utf-8", newline="\n")
         (root / "cache").mkdir()
         site = SimpleNamespace(CACHE=root / "cache",
                                fetch=lambda wa_id: {"id": wa_id})
@@ -1533,11 +1534,17 @@ def creating_sends_the_rest() -> None:
             publish._push_module = lambda: site
             publish.record = recorded.append
             entities.find = lambda slug: canon
-            requests.put = lambda *a, **k: SimpleNamespace(
-                status_code=200, ok=True, json=lambda: {"id": "new-article"})
+            sent: list[dict] = []
+            requests.put = lambda *a, **k: (sent.append(k.get("json") or {}),
+                                            SimpleNamespace(
+                status_code=200, ok=True, json=lambda: {"id": "new-article"}))[1]
             publish.push = outcome({"pushed": ["category", "icon"], "failed": [],
                                     "commit": {"committed": True, "sha": "abc"}})
             made = publish.create("probe", commit=False)
+            # Publish All creates with no title, and the folder name is not one.
+            check("creating with no title given names the article from its heading",
+                  [s.get("title") for s in sent] == ["Probe d'Été"],
+                  str([s.get("title") for s in sent]))
             check("creating pushes the rest straight after",
                   pushes == [("probe", False)]
                   and made["pushed"] == ["category", "icon"], str(made))

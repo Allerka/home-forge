@@ -1427,8 +1427,11 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
         payload = wa_create.build_payload(path, WORLD)
     except SystemExit as exc:
         raise PublishError(str(exc)) from exc
-    if title:
-        payload["title"] = title
+    # The title the app shows, from the file's heading. The payload's own is
+    # the folder name title-cased, which Publish All's create sent as it was:
+    # Lac d'Argent would have gone over as "Lac Dargent" and Valcourt as
+    # "Valcourt".
+    payload["title"] = title or entities._title(text, slug)
 
     import requests
     try:
