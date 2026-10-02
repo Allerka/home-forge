@@ -121,6 +121,16 @@ def the_editor_proposes_links() -> None:
         check("a short form keeps the words the prose used",
               f"and @[Akira](person:{uid(4)}) after" in done["History"], done["History"])
 
+        # The command-line pass, which once missed a camelCase kind and wrapped
+        # each nation's link to The Bastion Wars inside a second one.
+        held = f"Norland fought in @[The Bastion Wars](militaryConflict:{uid(7)})."
+        lowered = "the bastion wars"
+        again, linked = autolink.link_field(
+            held, {lowered: ("The Bastion Wars", f"militaryConflict:{uid(7)}")},
+            {lowered: 1}, set(), set())
+        check("a run leaves an existing camelCase link alone",
+              again == held and not linked, again)
+
         moved = {**fields, "History": "Edited since. " + fields["History"]}
         try:
             autolink.apply(moved, [eastmarch])
