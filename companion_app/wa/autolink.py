@@ -36,9 +36,10 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
-from wa.mentions import LABEL_TO_KEY, MENTION  # noqa: E402
+from wa.mentions import LABEL_TO_KEY  # noqa: E402
 
-# MENTION keeps its kind group lower-case; templateType can be camelCase.
+# wa.mentions.MENTION keeps its kind group lower-case; templateType can be
+# camelCase, so everything here matches with this one.
 MENTION_FULL = re.compile(r"@\[([^\]]*)\]\(([A-Za-z]+):([0-9a-f-]{36})\)")
 
 # Author Notes does not display; Footnotes holds titles of works.
@@ -127,7 +128,9 @@ def short_forms(index) -> set[str]:
 
 
 def protected_spans(text: str) -> list[tuple[int, int]]:
-    return [(m.start(), m.end()) for m in MENTION.finditer(text)]
+    # The full pattern: a militaryConflict link went unseen under the
+    # lower-case one, and a run wrapped it in a second link of its own.
+    return [(m.start(), m.end()) for m in MENTION_FULL.finditer(text)]
 
 
 def longer_title_spans(text: str, index) -> list[tuple[int, int, str]]:
@@ -241,7 +244,7 @@ def process(entity: str, index, counts, write: bool, verbose: bool) -> int:
     used: set[str] = set()
     ambiguous: set[str] = set()
     # Already-linked targets count as used, so a re-run does not add a second.
-    for existing in MENTION.finditer(canon):
+    for existing in MENTION_FULL.finditer(canon):
         used.add(existing.group(1).lower())
 
     updated = canon
