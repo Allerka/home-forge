@@ -75,6 +75,12 @@ def run(args: list[str], cwd: pathlib.Path, what: str, *, quiet: bool = False) -
                           env={**os.environ, "PYTHONUTF8": "1"},
                           text=True, encoding="utf-8", errors="replace")
     if done.returncode == 0:
+        # A passing run can still have something to say: the suite's warnings
+        # are the author's to see, and they do not stop a deploy.
+        if quiet:
+            for line in (done.stdout or "").splitlines():
+                if line.startswith("warning: "):
+                    print(f"    {line}")
         return
     if quiet:
         lines = (done.stdout + done.stderr).splitlines()
