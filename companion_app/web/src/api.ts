@@ -222,6 +222,49 @@ export function previewField(slug: string, label: string, value: string) {
   });
 }
 
+/** An article a name in the text could link to. */
+export type LinkTarget = { title: string; kind: string; target: string };
+
+/** One place the text could take a link, found and not yet applied. */
+export type LinkProposal = {
+  id: string;
+  field: string;
+  start: number;
+  end: number;
+  /** The words as the text has them. */
+  matched: string;
+  /** The article it would link to; null when the name could mean several. */
+  target: LinkTarget | null;
+  /** Every article it could mean, when more than one could. */
+  choices: LinkTarget[];
+  before: string;
+  after: string;
+  /** A later mention of a name proposed earlier, or one already linked. */
+  repeat: boolean;
+};
+
+/** Every link the editor's text could take. Writes nothing. */
+export function findLinks(slug: string, fields: Record<string, string>, every: boolean) {
+  return json<{ proposals: LinkProposal[] }>(`/api/entities/${slug}/links`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields, every }),
+  });
+}
+
+/** The text with the accepted links in it: only the fields that changed. */
+export function applyLinks(
+  slug: string,
+  fields: Record<string, string>,
+  accepted: LinkProposal[],
+) {
+  return json<{ fields: Record<string, string> }>(`/api/entities/${slug}/links/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fields, accepted }),
+  });
+}
+
 export type PublishStatus = {
   slug: string;
   tracked: boolean;

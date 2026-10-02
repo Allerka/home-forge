@@ -268,6 +268,196 @@ def process(entity: str, index, counts, write: bool, verbose: bool) -> int:
     return total
 
 
+# ---------------------------------------------------------------------------
+# Proposing links for the editor, and applying the ones accepted
+# ---------------------------------------------------------------------------
+#
+# The command line above links and writes in one go. The editor asks first:
+# every candidate is proposed with where it sits and what it would point at,
+# the author accepts some, and those are applied to the text the editor holds,
+# saved or not. Nothing here writes a file.
+
+CONTEXT = 70          # characters of the sentence shown either side of a name
+
+_INDEX: dict = {}
+
+
+def _catalogue() -> dict[str, list[dict]]:
+    """Every article on World Anvil by lower-cased title, all that hold it."""
+    found: dict[str, list[dict]] = collections.defaultdict(list)
+    for path in sorted(CACHE.glob("*.json")):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        title = (article.get("title") or "").strip()
+        kind = article.get("templateType") or ""
+        if not title or not kind or title.lower() in SKIP_TITLES:
+            continue
+        found[title.lower()].append(
+            {"title": title, "kind": kind, "target": f"{kind}:{article['id']}"})
+    return dict(found)
+
+
+def _index() -> dict:
+    """The catalogue and its short forms, worked out again when the cache moves.
+
+    Reading two hundred articles and testing each title against every other is
+    a second's work, and the editor asks for it per article, so it is kept
+    until a file in the cache changes.
+    """
+    files = list(CACHE.glob("*.json"))
+    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0))
+    if _INDEX.get("stamp") != stamp:
+        catalogue = _catalogue()
+        first = {k: (v[0]["title"], v[0]["target"]) for k, v in catalogue.items()}
+        _INDEX.update(stamp=stamp, catalogue=catalogue, short=short_forms(first))
+    return _INDEX
+
+
+def _choices(lowered: str, index: dict, own: str) -> list[dict]:
+    """Every article a name could mean, other than the article it is in.
+
+    A short form ("Akira") could mean its own article or any longer title of
+    the same kind that holds it ("Wei Li Akira"), so those are offered too.
+    """
+    catalogue = index["catalogue"]
+
+    def other(c: dict) -> bool:
+        return not own or not c["target"].endswith(own)
+
+    out = [c for c in catalogue.get(lowered, []) if other(c)]
+    if lowered in index["short"]:
+        kinds = {c["kind"] for c in catalogue.get(lowered, [])}
+        word = re.compile(r"\b%s\b" % re.escape(lowered), re.I)
+        for title, held in catalogue.items():
+            if title != lowered and word.search(title):
+                out += [c for c in held if c["kind"] in kinds and other(c) and c not in out]
+    return out
+
+
+def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[dict]:
+    """Every link the text could take, without changing it.
+
+    `fields` maps each field's label to its text, in the order the article
+    reads. With `every` false a name is proposed once, at its first unlinked
+    mention, and not at all when the article already links it: the house rule.
+    With it true, every capitalised mention not already a link is proposed,
+    and the ones after the first are marked as repeats.
+
+    `own` is the article's own World Anvil id, so it never links to itself.
+
+    A name that could mean more than one article comes with `choices` and no
+    `target`, for the author to settle, unless one reading is the preferred one
+    (`PREFERRED`), which is proposed and can still be changed.
+    """
+    index = _index()
+    catalogue = index["catalogue"]
+    linked = {m.group(3) for text in fields.values() for m in MENTION_FULL.finditer(text)}
+    options = {lowered: _choices(lowered, index, own) for lowered in catalogue}
+    patterns = {lowered: re.compile(r"\b%s\b" % re.escape(held[0]["title"]), re.I)
+                for lowered, held in catalogue.items()}
+    seen: set[str] = set()               # names proposed once already
+    out: list[dict] = []
+
+    for label, text in fields.items():
+        if label in SKIP_FIELDS or not text.strip():
+            continue
+        taken = [(m.start(), m.end()) for m in MENTION_FULL.finditer(text)]
+        # Every title wherever it falls, so a shorter name inside a longer one
+        # is left alone: "Akira" inside "Wei Li Akira" is not a second person.
+        occurrences = [(m.start(), m.end(), lowered)
+                       for lowered, pattern in patterns.items()
+                       for m in pattern.finditer(text)]
+        found: list[dict] = []
+        # Longest first, so a longer name is never broken up by a shorter one.
+        for lowered in sorted(catalogue, key=len, reverse=True):
+            choices = options[lowered]
+            if not choices or (not every and lowered in seen):
+                continue
+            single = len(choices) == 1 and lowered not in index["short"]
+            target = choices[0] if single else next(
+                (c for c in choices if c["kind"] == PREFERRED.get(lowered)), None)
+            already = bool(target and target["target"].split(":", 1)[1] in linked)
+            if already and not every:
+                continue
+            for match in patterns[lowered].finditer(text):
+                start, end = match.span()
+                if any(s < end and start < e for s, e in taken):
+                    continue
+                if any(s <= start and end <= e and other != lowered
+                       for s, e, other in occurrences):
+                    continue
+                # "extend human knowledge" is not the Human species, and "a
+                # king and queen" is not the King title.
+                if not capitalised(match.group(0)):
+                    continue
+                found.append({
+                    "id": f"{label}:{start}",
+                    "field": label,
+                    "start": start,
+                    "end": end,
+                    "matched": match.group(0),
+                    "target": target,
+                    "choices": [] if single else choices,
+                    "before": text[max(0, start - CONTEXT):start],
+                    "after": text[end:end + CONTEXT],
+                    # A later mention of a name already proposed or linked.
+                    "repeat": lowered in seen or already,
+                })
+                taken.append((start, end))
+                seen.add(lowered)
+                if not every:
+                    break
+        out += sorted(found, key=lambda p: p["start"])
+    return out
+
+
+def mention(matched: str, target: dict) -> str:
+    """The tag for one accepted link.
+
+    The display text is the article's own title, so capitalisation follows the
+    title. Where the name written is a short form of the title chosen ("Akira"
+    for Wei Li Akira), the prose keeps what it says.
+    """
+    shown = target["title"] if target["title"].lower() == matched.lower() else matched
+    return "@[%s](%s)" % (shown, target["target"])
+
+
+def apply(fields: dict[str, str], accepted: list[dict]) -> dict[str, str]:
+    """Put the accepted links into the text. -> only the fields that changed.
+
+    Each carries the field, the span, the text it expected there and the
+    article chosen. A span whose text no longer matches means the text moved
+    since the links were found, and the whole lot is refused rather than
+    landing a link in the wrong place.
+    """
+    by_field: dict[str, list[dict]] = collections.defaultdict(list)
+    for link in accepted:
+        if link.get("field") not in fields:
+            raise ValueError(f"no field called {link.get('field')!r}")
+        target = link.get("target") or {}
+        if ":" not in str(target.get("target", "")) or not target.get("title"):
+            raise ValueError(f"{link.get('matched')!r} has no article chosen")
+        by_field[link["field"]].append(link)
+
+    out: dict[str, str] = {}
+    for label, links in by_field.items():
+        text = fields[label]
+        last = len(text)
+        for link in sorted(links, key=lambda item: item["start"], reverse=True):
+            start, end = int(link["start"]), int(link["end"])
+            if text[start:end] != link["matched"]:
+                raise ValueError(
+                    f"{label} has changed since the links were found; find them again")
+            if end > last:
+                raise ValueError(f"two links overlap in {label}")
+            text = text[:start] + mention(link["matched"], link["target"]) + text[end:]
+            last = start
+        out[label] = text
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("entities", nargs="+")

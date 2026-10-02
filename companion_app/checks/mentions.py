@@ -48,6 +48,90 @@ def autolink_rules_hold() -> None:
           ", ".join(sorted(set(bad_type))[:4]))
 
 
+def the_editor_proposes_links() -> None:
+    """Finding links across a whole article, for the author to accept.
+
+    The catalogue is stood in for, so what is checked is the rule and not
+    whatever the world holds today.
+    """
+    print("\nproposing links")
+    from wa import autolink
+
+    def uid(n: int) -> str:
+        return f"00000000-0000-0000-0000-{n:012d}"
+
+    def art(title: str, kind: str, n: int) -> dict:
+        return {"title": title, "kind": kind, "target": f"{kind}:{uid(n)}"}
+
+    stood_in = {
+        "catalogue": {
+            "norland": [art("Norland", "organization", 1), art("Norland", "person", 2)],
+            "eastmarch": [art("Eastmarch", "organization", 3)],
+            "wei li akira": [art("Wei Li Akira", "person", 4)],
+            "akira": [art("Akira", "person", 5)],
+            "human": [art("Human", "species", 6)],
+        },
+        "short": {"akira"},
+    }
+    fields = {
+        "History": "Eastmarch rose. Eastmarch fell. Wei Li Akira ruled, and Akira after. "
+                   "Norland grew, to extend human knowledge.",
+        "Author's Notes": "Eastmarch again.",
+    }
+    was = autolink._index
+    try:
+        autolink._index = lambda: stood_in
+        first = autolink.propose(fields)
+        every = autolink.propose(fields, every=True)
+        named = {p["matched"]: p for p in first}
+        check("the first mention of each name is proposed, once",
+              [p["matched"] for p in first] == ["Eastmarch", "Wei Li Akira", "Akira", "Norland"],
+              str([p["matched"] for p in first]))
+        check("a name inside a longer one, and a lower-case word, are not",
+              sum(p["matched"] == "Akira" for p in first) == 1
+              and "human" not in named, str(list(named)))
+        check("Author Notes is not linked", all(p["field"] == "History" for p in first))
+        check("a name two articles share comes with both, and no choice made",
+              named["Akira"]["target"] is None
+              and {c["title"] for c in named["Akira"]["choices"]} == {"Akira", "Wei Li Akira"})
+        check("unless one reading is the preferred one, which can still be changed",
+              named["Norland"]["target"]["kind"] == "organization"
+              and len(named["Norland"]["choices"]) == 2)
+        check("every mention, when asked, marks the ones after the first",
+              [(p["matched"], p["repeat"]) for p in every if p["matched"] == "Eastmarch"]
+              == [("Eastmarch", False), ("Eastmarch", True)], str(every)[:200])
+
+        already = {"Intro": f"See @[Eastmarch](organization:{uid(3)}).", **fields}
+        check("a name the article already links is not proposed again",
+              "Eastmarch" not in [p["matched"] for p in autolink.propose(already)])
+        check("nor does an article link to itself",
+              "Eastmarch" not in [p["matched"] for p in autolink.propose(fields, own=uid(3))])
+
+        eastmarch, akira = named["Eastmarch"], dict(named["Akira"])
+        akira["target"] = art("Wei Li Akira", "person", 4)
+        done = autolink.apply(fields, [eastmarch, akira])
+        check("accepted links go in, and only the changed field comes back",
+              list(done) == ["History"]
+              and done["History"].startswith(f"@[Eastmarch](organization:{uid(3)}) rose."),
+              str(done)[:120])
+        check("a short form keeps the words the prose used",
+              f"and @[Akira](person:{uid(4)}) after" in done["History"], done["History"])
+
+        moved = {**fields, "History": "Edited since. " + fields["History"]}
+        try:
+            autolink.apply(moved, [eastmarch])
+            check("text that moved since the links were found is refused", False)
+        except ValueError:
+            check("text that moved since the links were found is refused", True)
+        try:
+            autolink.apply(fields, [named["Akira"]])
+            check("a link with no article chosen is refused", False)
+        except ValueError:
+            check("a link with no article chosen is refused", True)
+    finally:
+        autolink._index = was
+
+
 def mention_handling_holds() -> None:
     """Generating, folding and stripping cross-links, which rewrite canon."""
     print("\nmentions")

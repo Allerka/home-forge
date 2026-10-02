@@ -869,6 +869,40 @@ The delete counts only once a read of the category finds it gone, by a 404 or
 public, or holding anything, is deleted on World Anvil itself. Nothing else
 in the tool issues a DELETE.
 
+**Links are found across the whole article from the editor.** World Anvil's
+own auto-link takes one block of text at a time. "Find links" in the editor
+hands every field's text to `autolink.propose`, saved or not, and lists what
+it finds. Accepted links go into the editor as unsaved edits through
+`autolink.apply`, so the editor's Save writes them. The unsaved-changes
+warning covers them like any other edit.
+
+The rules are the command line's:
+- The longest title wins.
+- Only capitalised names are linked.
+- Text already inside a link is left alone.
+- Author Notes and Footnotes are skipped.
+
+Three things differ from the command line:
+- **A name several articles hold is offered with a choice** instead of
+  skipped. This covers a short form of a longer title of the same kind, such
+  as "Akira" against Wei Li Akira. Where `PREFERRED` names a reading, it is
+  proposed and can be changed.
+- **An article never links to itself.**
+- **A short form linked to the longer article keeps its own words**, so
+  "Akira" stays "Akira" in the prose.
+
+There are three modes:
+- **First mention of each** is the house rule and the default. It proposes
+  nothing for an article the text already links.
+- **Every mention** proposes all of them and marks the later ones. The author
+  asked for it on 1 October 2026 "just in case", against the rule.
+- **One by one** walks every mention. Linking an article passes over its later
+  mentions, and skipping one offers the next.
+
+`apply` refuses the lot when a span no longer holds the words it was found
+with, so text edited between finding and adding cannot take a link in the
+wrong place.
+
 ## 12. Still open
 
 - **Two entities hold their prose in one field.** `order-of-dawn` and

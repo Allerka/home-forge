@@ -242,6 +242,40 @@ def save_entity(slug: str, body: SaveRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+class FindLinksRequest(BaseModel):
+    # The editor's text, saved or not, by field label in the order it reads.
+    fields: dict[str, str]
+    # Every capitalised mention, where the house rule links only the first.
+    every: bool = False
+
+
+@app.post("/api/entities/{slug}/links")
+def find_links(slug: str, body: FindLinksRequest) -> dict:
+    """Every link the article's text could take, proposed and not applied."""
+    from wa import autolink
+    try:
+        own = entities.detail(slug)["entity"]["wa_id"] or ""
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    return {"proposals": autolink.propose(body.fields, body.every, own)}
+
+
+class ApplyLinksRequest(BaseModel):
+    fields: dict[str, str]
+    accepted: list[dict]
+
+
+@app.post("/api/entities/{slug}/links/apply")
+def apply_links(slug: str, body: ApplyLinksRequest) -> dict:
+    """The text with the accepted links in it. Writes nothing: the editor
+    takes it as unsaved work, and its own Save writes it."""
+    from wa import autolink
+    try:
+        return {"fields": autolink.apply(body.fields, body.accepted)}
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.post("/api/entities/{slug}/preview")
 def preview_field(slug: str, body: PreviewRequest) -> dict:
     return {"bbcode": entities.preview(slug, body.label, body.value)}

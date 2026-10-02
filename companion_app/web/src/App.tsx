@@ -32,6 +32,7 @@ import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
 import Working from "./Working";
+import AutoLink from "./AutoLink";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -384,6 +385,8 @@ export default function App() {
   );
   const [detail, setDetail] = useState<Detail | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
+  // The links panel, open over the article it was opened on.
+  const [linking, setLinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // When the backend stopped answering, and what it was doing at the time. The
@@ -474,6 +477,7 @@ export default function App() {
     // under another's name.
     let live = true;
     setEdits({});
+    setLinking(false);
     setPanelDirty({ sidebar: false, frontmatter: false });
     setDetail(null);
     getEntity(slug)
@@ -862,6 +866,17 @@ export default function App() {
                 Only fields with text
               </label>
               <button
+                onClick={() => setLinking(!linking)}
+                title="Find names of other articles across the whole article, and link them"
+                className={`rounded border px-3 py-1.5 text-sm font-medium ${
+                  linking
+                    ? "border-sky-700 bg-sky-700 text-white"
+                    : "border-slate-300 bg-white hover:bg-slate-100"
+                }`}
+              >
+                Find links
+              </button>
+              <button
                 onClick={save}
                 disabled={busy || dirtyFields.length === 0}
                 className="rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white disabled:bg-slate-300"
@@ -871,6 +886,15 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-y-auto">
+              {linking && (
+                <AutoLink
+                  key={"links:" + detail.entity.slug}
+                  slug={detail.entity.slug}
+                  fields={detail.fields.map((f) => [f.label, edits[f.label] ?? f.value])}
+                  onApply={(changed) => setEdits((prev) => ({ ...prev, ...changed }))}
+                  onClose={() => setLinking(false)}
+                />
+              )}
               <Publish
                 slug={detail.entity.slug}
                 title={detail.entity.title}
