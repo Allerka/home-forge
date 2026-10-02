@@ -20,7 +20,12 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check, put_back  # noqa: E402
+from .report import check, put_back, stand_in  # noqa: E402
+
+# The articles these checks name, or others of the same kind once the
+# author has renamed or removed one. See `stand_in`.
+RIVERMOUTH = stand_in("rivermouth", "settlement")
+
 
 
 def the_log_says_when() -> None:
@@ -109,18 +114,27 @@ def the_http_surface_answers() -> None:
     # Work git has no copy of. A push commits the entity it sent, so an edit
     # changing nothing publishable — a row reordered, a status changed — is
     # never committed by the app and would otherwise pile up unseen.
-    probe = entities.find("elias-i")
-    before = probe.read_bytes()
-    check("a clean corpus reports nothing uncommitted",
-          "elias-i" not in entities.uncommitted())
-    try:
-        probe.write_bytes(before + b"\n")
-        check("a file git has not seen is reported against its entity",
-              "elias-i" in entities.uncommitted())
-    finally:
-        put_back(probe, before)
-    check("and it stops being reported once the file is back",
-          "elias-i" not in entities.uncommitted())
+    # On an article with no work of the author's waiting, whichever that is.
+    # Elias I was named, and anybody editing him when the suite ran would have
+    # failed it: on the server, a deploy.
+    busy = entities.uncommitted()
+    clean = next((e.slug for e in entities.listing() if e.slug not in busy), None)
+    if clean is None:
+        check("an article with nothing uncommitted is found", False,
+              "every article holds uncommitted work")
+    else:
+        probe = entities.find(clean)
+        before = probe.read_bytes()
+        check("a clean article reports nothing uncommitted",
+              clean not in entities.uncommitted(), clean)
+        try:
+            probe.write_bytes(before + b"\n")
+            check("a file git has not seen is reported against its entity",
+                  clean in entities.uncommitted(), clean)
+        finally:
+            put_back(probe, before)
+        check("and it stops being reported once the file is back",
+              clean not in entities.uncommitted(), clean)
 
     # What a bulk check is about to read, worked out locally so the page can
     # count the articles off as they arrive rather than waiting in silence.
@@ -178,7 +192,7 @@ def the_http_surface_answers() -> None:
     try:
         wa_push.fetch = lambda wa_id: (asked.__setitem__("n", asked["n"] + 1),
                                        fake)[1]
-        view = publish_module.live_view("rivermouth")
+        view = publish_module.live_view(RIVERMOUTH)
     finally:
         wa_push.fetch = was_fetch
     check("opening an article reads it once", asked["n"] == 1, f"{asked['n']} reads")

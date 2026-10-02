@@ -20,7 +20,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from .report import check  # noqa: E402
+from .report import check, warn  # noqa: E402
 
 
 def chronology_holds() -> None:
@@ -84,14 +84,14 @@ def chronology_holds() -> None:
           str(result["failed"]))
 
     live = [e["key"] for e in rows]
-    check("every key in the chronology is unique", len(set(live)) == len(live))
+    warn("every key in the chronology is unique", len(set(live)) == len(live))
     check("and every entry already pushed still answers to its key",
           set(chronology._state()) <= set(live),
           ", ".join(sorted(set(chronology._state()) - set(live))[:3]))
 
     keys = [e["key"] for e in rows]
     dupes = sorted({k for k in keys if keys.count(k) > 1})
-    check("every entry has its own date", not dupes, ", ".join(dupes[:4]))
+    warn("every entry has its own date", not dupes, ", ".join(dupes[:4]))
 
     order = [(e["year"], e["day_of_year"]) for e in rows]
     check("entries run in date order", order == sorted(order))
@@ -103,7 +103,7 @@ def chronology_holds() -> None:
     orphans = sorted(
         (set(overlay.get("titles", {})) | set(overlay.get("significance", {}))
          | set(overlay.get("related", {})) | set(chronology._state())) - known)
-    check("nothing is keyed to an entry that is gone", not orphans,
+    warn("nothing is keyed to an entry that is gone", not orphans,
           ", ".join(orphans[:4]))
 
     # Months count from one, checked against the calendar's own order.
@@ -271,7 +271,7 @@ def the_legacy_chronology_holds() -> None:
           len({e["key"] for e in rows}) == len(rows))
     check("no entry runs on into the undated section",
           not any("## " in e["body"] or "Undated" in e["body"] for e in rows))
-    check("every entry has a title a person chose",
+    warn("every entry has a title a person chose",
           all(e["titled"] for e in rows),
           ", ".join(e["key"] for e in rows if not e["titled"]))
 

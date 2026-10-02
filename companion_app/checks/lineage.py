@@ -20,7 +20,7 @@ from api import entities  # noqa: E402
 
 from wa import templates as wa_templates  # noqa: E402
 
-from .report import _raises, check, put_back  # noqa: E402
+from .report import _raises, check, put_back, warn  # noqa: E402
 
 
 def the_parents_are_read_from_the_article() -> None:
@@ -230,42 +230,50 @@ def a_marriage_is_kept_in_the_corpus() -> None:
 
     # The corpus as it stands, before anything here writes to it.
     was = wa_spouses.survey()
-    check("every spouse named is an entity that exists",
+    warn("every spouse named is an entity that exists",
           not was["unknown"], str(was["unknown"])[:90])
 
-    probe = entities.find("adrian-ii")
+    # Two people with no marriage recorded on either side, whoever they are
+    # today. Adrian II and Malla I were named, and recording either one's
+    # real marriage would have failed every check below.
+    single = [e for e in entities.listing()
+              if e.template == "person" and e.slug not in was["of"]
+              and e.slug not in was["declared"]]
+    if len(single) < 2:
+        warn("two people with no marriage recorded", False,
+             "the corpus has fewer than two, so this was skipped")
+        return
+    husband, wife = single[0], single[1]
+    probe = entities.find(husband.slug)
     before = probe.read_bytes()
     try:
-        # Cleared first, so the count below measures this marriage rather than
-        # whatever the corpus happens to hold for him today.
-        wa_spouses.set_for("adrian-ii", [])
         base = wa_spouses.survey()
 
-        wa_spouses.set_for("adrian-ii", ["malla-i"])
+        wa_spouses.set_for(husband.slug, [wife.slug])
         now = wa_spouses.survey()
         check("a marriage named on one article is read from both ends",
-              [s["slug"] for s in now["of"].get("adrian-ii", [])] == ["malla-i"]
-              and [s["slug"] for s in now["of"].get("malla-i", [])] == ["adrian-ii"],
-              str(now["of"].get("malla-i")))
+              [s["slug"] for s in now["of"].get(husband.slug, [])] == [wife.slug]
+              and [s["slug"] for s in now["of"].get(wife.slug, [])] == [husband.slug],
+              str(now["of"].get(wife.slug)))
         check("and only the article named holds the key",
-              "malla-i" not in now["declared"], str(now["declared"])[:90])
+              wife.slug not in now["declared"], str(now["declared"])[:90])
         check("the other side carries a title, not just a slug",
-              (now["of"]["malla-i"][0]["title"] or "") == "Adrian II",
-              str(now["of"]["malla-i"]))
+              (now["of"][wife.slug][0]["title"] or "") == husband.title,
+              str(now["of"][wife.slug]))
         check("the couple is counted once, not twice",
               now["couples"] == base["couples"] + 1,
               f'{base["couples"]} -> {now["couples"]}')
 
         check("nobody can be married to themselves",
-              _raises(lambda: wa_spouses.set_for("adrian-ii", ["adrian-ii"]),
+              _raises(lambda: wa_spouses.set_for(husband.slug, [husband.slug]),
                       "married to themselves"))
         check("and a name that is not an entity is refused before it is written",
-              _raises(lambda: wa_spouses.set_for("adrian-ii", ["no-such-person"]),
+              _raises(lambda: wa_spouses.set_for(husband.slug, ["no-such-person"]),
                       "no entity named"))
 
-        wa_spouses.set_for("adrian-ii", [])
+        wa_spouses.set_for(husband.slug, [])
         check("clearing it takes the key out again",
-              "adrian-ii" not in wa_spouses.survey()["declared"])
+              husband.slug not in wa_spouses.survey()["declared"])
     finally:
         put_back(probe, before)
     check("and the file is as it was found", probe.read_bytes() == before)

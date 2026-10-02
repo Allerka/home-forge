@@ -21,7 +21,12 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from .report import check, stand_in  # noqa: E402
+
+# The articles these checks name, or others of the same kind once the
+# author has renamed or removed one. See `stand_in`.
+NORLAND = stand_in("norland", "organization")
+
 
 
 def registry_is_complete() -> None:
@@ -94,7 +99,7 @@ def the_editor_prompts_are_carried() -> None:
 
     # The open-ended blocks describe themselves, since what they do is ours
     # rather than World Anvil's, so their own wording is not overwritten.
-    shown = {f["label"]: f["hint"] for f in entities.detail("norland")["fields"]}
+    shown = {f["label"]: f["hint"] for f in entities.detail(NORLAND)["fields"]}
     check("a block keeps the wording this tool gives it",
           shown["Sidebar Panel Top"].startswith(("While this is empty", "Composed from")),
           shown["Sidebar Panel Top"][:40])
