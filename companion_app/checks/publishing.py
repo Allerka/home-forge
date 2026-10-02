@@ -1350,6 +1350,15 @@ def a_date_alone_is_taken_as_read() -> None:
             publish.record = recorded.append
             # One whose file and cached copy agree, found the way a check
             # would: the same reading on both sides, and nothing to send.
+            # It needs some text in a field, for the part below that edits it
+            # on the "site". Taking the first that agreed found Ormath on the
+            # server, a new species with no prose yet, and the deploy that runs
+            # this suite was refused over it.
+            def text_field(cached: dict, template: str) -> str | None:
+                keys = {f.key for f in wa_templates.fields(template)}
+                return next((k for k, v in cached.items()
+                             if isinstance(v, str) and len(v) > 40 and k in keys), None)
+
             for entity in entities.listing():
                 if not entity.wa_id or dirty.get(entity.slug) or entity.slug in clean:
                     continue
@@ -1357,6 +1366,8 @@ def a_date_alone_is_taken_as_read() -> None:
                 if not source.is_file():
                     continue
                 cached = json.loads(source.read_text(encoding="utf-8"))
+                if text_field(cached, entity.template) is None:
+                    continue
                 shutil.copy(source, cache / source.name)
                 publish._push_module = lambda: _Site(cache, cached)
                 plan = publish.status(entity.slug)
@@ -1389,10 +1400,7 @@ def a_date_alone_is_taken_as_read() -> None:
 
             # The same, with text changed on the site under a heading. That is
             # somebody's work, and stays a conflict.
-            key = next((k for k, v in cached.items()
-                        if isinstance(v, str) and len(v) > 40
-                        and k in {f.key for f in wa_templates.fields(entity.template)}),
-                       None)
+            key = text_field(cached, entity.template)
             if key is None:
                 check("a field with text to change is found", False, entity.slug)
                 return
