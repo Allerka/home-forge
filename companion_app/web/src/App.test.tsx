@@ -21,6 +21,7 @@ function entity(title: string, extra: Record<string, unknown> = {}) {
     status: "canon",
     wa_id: "id-" + title,
     wa_state: "public",
+    icon: "",
     folder: "meridia/nations",
     category: "Locations / Nations",
     words: 100,
@@ -301,6 +302,28 @@ describe("the marks against an article", () => {
     );
     expect(screen.queryByTitle(/differs from the last recorded push/)).toBeNull();
     expect(screen.queryByTitle(/changed since the last commit/)).toBeNull();
+  });
+});
+
+describe("the icon beside each title", () => {
+  test("is drawn as World Anvil has it, at the size of the line", async () => {
+    const { fetcher } = backend({
+      entities: [entity("Norland", { icon: "ra ra-3x ra-castle-flag" })],
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const { container } = render(<App />);
+    await waitFor(() => expect(screen.getByTitle("ra ra-3x ra-castle-flag")).toBeDefined());
+    const drawn = container.querySelector("nav i, aside i, button i");
+    expect(drawn?.className).toContain("ra ra-castle-flag");
+    expect(drawn?.className).not.toContain("ra-3x");
+  });
+
+  test("and one with none shows a ring, so it stands out", async () => {
+    const { fetcher } = backend({ entities: [entity("Norland", { icon: "" })] });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() => expect(screen.getByTitle("no icon yet")).toBeDefined());
+    expect(screen.getByLabelText("no icon")).toBeDefined();
   });
 });
 

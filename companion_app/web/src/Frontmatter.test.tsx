@@ -34,6 +34,7 @@ function detail(frontmatter: Record<string, string> = {}): Detail {
       status: "canon",
       wa_id: "wa-1",
       wa_state: "public",
+      icon: "",
       folder: "meridia/nations",
       category: "Locations / Nations",
       words: 4000,

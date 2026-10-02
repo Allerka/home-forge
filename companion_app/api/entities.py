@@ -74,6 +74,9 @@ class Entity:
     # Where World Anvil files it, as a path: "People / Notable Persons". The
     # folder says what kind of thing it is; this says where a reader finds it.
     category: str
+    # Its icon on World Anvil, as the class World Anvil holds ("fa-solid
+    # fa-flag", "ra ra-monster-skull"). Empty when it has none.
+    icon: str = ""
 
 
 def _frontmatter(text: str) -> dict[str, str]:
@@ -155,6 +158,7 @@ def summarise(path: pathlib.Path) -> Entity:
         folder=path.parent.parent.relative_to(REPO).as_posix(),
         words=words,
         category=front.get("wa_category", ""),
+        icon=front.get("wa_icon", ""),
     )
 
 

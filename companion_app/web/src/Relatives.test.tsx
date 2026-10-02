@@ -32,7 +32,7 @@ function parent(over: Partial<Relative> = {}): Relative {
 function person(title: string, slug: string): Entity {
   return {
     slug, title, path: `meridia/persons/${slug}/canon.md`, template: "person",
-    status: "canon", wa_id: "id-" + slug, wa_state: "public",
+    status: "canon", wa_id: "id-" + slug, wa_state: "public", icon: "",
     folder: "meridia/persons", category: "People", words: 100,
     dirty: false, uncommitted: false,
   };

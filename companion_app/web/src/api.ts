@@ -9,6 +9,8 @@ export type Entity = {
   folder: string;
   /** The World Anvil category, as a full path. The list groups by it. */
   category: string;
+  /** Its icon on World Anvil, as the class World Anvil holds; empty for none. */
+  icon: string;
   words: number;
   /** Differs from what the manifest recorded at the last push. */
   dirty: boolean;
