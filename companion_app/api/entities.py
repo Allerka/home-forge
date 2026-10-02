@@ -304,7 +304,16 @@ def _insert_section(text: str, label: str, template: str) -> str:
                     for f in wa_templates.fields(template))
 
     marker = text.find(FOOTER_MARKER)
-    body_limit = marker if marker != -1 else len(text)
+    # A footer field goes under the rule and the Footer Fields heading, so an
+    # article without them is given them first, at the end. Without this
+    # Author's Notes landed in the body, where a reader of the file takes it
+    # for prose.
+    if is_footer and marker == -1:
+        text = text.rstrip("\n") + "\n" + FOOTER_MARKER
+        marker = text.find(FOOTER_MARKER)
+    # The body ends where the rule's own line starts, after the newline that
+    # closes the blank line above it.
+    body_limit = marker + 1 if marker != -1 else len(text)
 
     at = None
     for later in order[position + 1:]:
@@ -327,9 +336,16 @@ def _insert_section(text: str, label: str, template: str) -> str:
     elif marker != -1:
         at = max(at, marker + len(FOOTER_MARKER))
 
-    # Four newlines: one closes the heading line, one separates it from the text,
-    # and two leave the blank line before whatever heading follows.
-    return text[:at] + "## " + label + "\n\n\n\n" + text[at:]
+    # Exactly one blank line above the heading, whatever the text before it
+    # ended with. The sidebar ends its block in a single newline at the end of
+    # a file, and inserting there put the heading hard against the last row.
+    before = text[:at].rstrip("\n")
+    before += "\n\n" if before else ""
+    after = text[at:].lstrip("\n")
+    # One newline closes the heading line and one separates it from the text.
+    # Two more leave the blank line above whatever follows; at the end of the
+    # file one is enough, so it ends in a single newline as the corpus does.
+    return before + "## " + label + ("\n\n\n\n" if after else "\n\n\n") + after
 
 
 def rewrite(slug: str, values: dict[str, str]) -> dict:
@@ -499,9 +515,9 @@ def create_entity(title: str, template: str, folder: str,
                   state: str = "private", draft: bool = True) -> dict:
     """Write a new canon.md and return it in the shape the editor wants.
 
-    The file starts with frontmatter and an empty Vital Statistics block.
-    Template fields are added as they are first written, so a new Person does
-    not open as forty-seven empty boxes.
+    The file starts with frontmatter and a header and nothing else. Vital
+    Statistics and the template fields are added as they are first written, so
+    a new Person does not open as forty-seven empty boxes.
     """
     title = title.strip()
     if not title:
@@ -555,14 +571,10 @@ def create_entity(title: str, template: str, folder: str,
         f"# {title} — Working Source\n"
         "\n"
         "Authoritative source for this entity. Edits land here; the World Anvil\n"
-        "copy is regenerated from it and should not be hand-edited.\n"
-        "\n"
-        # One blank line after the heading, which is what every other entity
-        # in the corpus has. A second one was written here and then kept for
-        # the life of the file, since a sidebar write adds its rows below
-        # whatever is already there.
-        "## Vital Statistics\n"
-        "\n",
+        "copy is regenerated from it and should not be hand-edited.\n",
+        # No Vital Statistics heading. `rewrite_sidebar` opens the block when
+        # the first row is written; written here, an article that never had a
+        # row kept an empty heading for the life of the file.
         encoding="utf-8", newline="\n",
     )
     _wrote(canon)
@@ -969,8 +981,11 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
         # the end of the file where there are no field sections to sit above.
         # A seeded stub is the second case — frontmatter and a header and
         # nothing else — and it used to drop the rows and report success.
+        # Above the footer rule too, when that comes first: an article with
+        # only Author's Notes would otherwise get its sidebar under the rule.
         insert = "\n## %s\n\n%s\n" % (SIDEBAR_SECTION, block)
-        first = text.find("\n## ")
+        found = [i for i in (text.find("\n## "), text.find(FOOTER_MARKER)) if i != -1]
+        first = min(found) if found else -1
         updated = (text[:first] + insert + text[first:] if first != -1
                    else text.rstrip("\n") + "\n" + insert)
     else:
