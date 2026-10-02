@@ -19,6 +19,11 @@ for path in (str(HERE), str(REPO / "tools")):
 from api import entities  # noqa: E402
 
 FAILURES: list[str] = []
+# Things worth saying about the corpus that are the author's call, not faults.
+# Reported with the rest and at the end, and never what fails a run: a deploy
+# runs this suite, and a house style rule the prose breaks on purpose is no
+# reason to refuse the code.
+WARNINGS: list[str] = []
 
 
 def put_back(path: pathlib.Path, before: bytes, rebuild: bool | None = None) -> None:
@@ -78,3 +83,10 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print("  %-4s %s%s" % ("ok" if ok else "FAIL", name, f" — {detail}" if detail and not ok else ""))
     if not ok:
         FAILURES.append(name)
+
+
+def warn(name: str, ok: bool, detail: str = "") -> None:
+    """A check whose failing is noted and does not fail the run."""
+    print("  %-4s %s%s" % ("ok" if ok else "warn", name, f" — {detail}" if detail and not ok else ""))
+    if not ok:
+        WARNINGS.append(f"{name} — {detail}" if detail else name)

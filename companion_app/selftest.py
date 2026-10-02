@@ -26,7 +26,7 @@ for path in (str(HERE), str(REPO / "tools")):
 from checks import (aftermath, chronology, contract, converter,  # noqa: E402
                     corpus, lineage, mentions, pictures, publishing,
                     records, sidebar, surface, templates, world)
-from checks.report import FAILURES  # noqa: E402
+from checks.report import FAILURES, WARNINGS  # noqa: E402
 
 
 def main() -> int:
@@ -110,6 +110,8 @@ def main() -> int:
     aftermath.the_corpus_is_as_it_was(untouched)
     aftermath.the_sidecars_are_as_they_were(sidecars)
     aftermath.nothing_was_committed()
+    for warning in WARNINGS:
+        print("warning: %s" % warning)
     print("\n%s" % ("all checks pass" if not FAILURES
                     else "%d check(s) failed: %s" % (len(FAILURES), ", ".join(FAILURES))))
     return 1 if FAILURES else 0
