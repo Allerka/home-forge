@@ -24,7 +24,7 @@ for path in (str(HERE), str(REPO / "tools")):
         sys.path.insert(0, path)
 
 from checks import (aftermath, chronology, contract, converter,  # noqa: E402
-                    corpus, lineage, mentions, pictures, publishing,
+                    corpus, layout, lineage, mentions, pictures, publishing,
                     records, sidebar, surface, templates, world)
 from checks.report import FAILURES, WARNINGS  # noqa: E402
 
@@ -42,6 +42,7 @@ def main() -> int:
     corpus.every_entity_resolves()
     corpus.saving_is_lossless()
     corpus.entity_lifecycle_holds()
+    layout.a_new_article_is_laid_out_like_the_corpus()
     corpus.a_template_can_be_changed_before_publishing()
     corpus.a_frontmatter_save_regenerates_the_copy()
     corpus.searching_and_listing_hold()
