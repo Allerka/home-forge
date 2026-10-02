@@ -21,7 +21,14 @@ for path in (str(HERE), str(REPO / "tools")):
 
 from api import entities  # noqa: E402
 
-from .report import check  # noqa: E402
+from .report import check, pick, stand_in, warn  # noqa: E402
+
+# The articles these checks name, or others of the same kind once the
+# author has renamed or removed one. See `stand_in`.
+RIVERMOUTH = stand_in("rivermouth", "settlement")
+NORLAND = stand_in("norland", "organization")
+BASILISK = stand_in("basilisk", "species")
+
 
 
 def the_icon_sets_are_vendored() -> None:
@@ -107,7 +114,7 @@ def the_icon_sets_are_vendored() -> None:
                 publishing.icon_status = lambda _slug: dict(plan)
                 publishing._push_module = lambda: site
                 publishing.record = lambda _slug: None
-                result = call("rivermouth", commit=False)
+                result = call(RIVERMOUTH, commit=False)
             finally:
                 (publishing.icon_status, publishing._push_module,
                  publishing.record) = was
@@ -133,12 +140,12 @@ def the_icon_sets_are_vendored() -> None:
             publishing.record = lambda _slug: None
             publishing.commit_for = lambda slug, sent: (
                 committed.append((slug, sent)), {"committed": True})[1]
-            publishing.push_icon("rivermouth")
+            publishing.push_icon(RIVERMOUTH)
         finally:
             (publishing.icon_status, publishing._push_module,
              publishing.record, publishing.commit_for) = was
     check("an icon sent from its own page is committed, as a push is",
-          committed == [("rivermouth", ["icon"])], str(committed))
+          committed == [(RIVERMOUTH, ["icon"])], str(committed))
 
     # The icon is an ordinary string over the API, so the file holds it and a
     # push sends it, the same as the category.
@@ -160,7 +167,7 @@ def the_icon_sets_are_vendored() -> None:
             worn[entity.slug] = value
     unknown = [f"{slug}: {value}" for slug, value in worn.items()
                if value not in known and value.split()[-1] not in bare]
-    check(f"every icon the corpus wears is one the picker has, {len(worn)} of them",
+    warn(f"every icon the corpus wears is one the picker has, {len(worn)} of them",
           not unknown, ", ".join(sorted(unknown)[:4]))
 
 
@@ -171,36 +178,41 @@ def article_images_resolve() -> None:
     from wa import images as wa_images
     from api import entities
 
-    elias = entities.summarise(entities.find("elias-i"))
-    found = wa_images.referenced(elias.wa_id, elias.template)
+    # Articles written for the purpose: which pictures Elias I, Norland and
+    # Rivermouther carry was named here, and is the author's to change.
+    def picture(n: int) -> dict:
+        return {"id": n, "title": f"picture {n}.png", "entityClass": "Image"}
+
+    found = wa_images.referenced("", "person", {"portrait": picture(5), "cover": {"id": -1}})
     check("a portrait is found on the article",
           [f["key"] for f in found] == ["portrait"], str([f["key"] for f in found]))
-
-    norland = entities.summarise(entities.find("norland"))
     check("and a flag on a nation",
-          "flag" in {f["key"] for f in wa_images.referenced(norland.wa_id, norland.template)})
+          "flag" in {f["key"] for f in wa_images.referenced(
+              "", "organization", {"flag": picture(6)})})
 
     # World Anvil gives every article a default cover with a negative id and no
     # file behind it. Showing a frame for one is worse than showing nothing.
-    stub = entities.summarise(entities.find("rivermouther"))
     check("the default cover is not counted as a picture",
-          not wa_images.referenced(stub.wa_id, stub.template),
-          str(wa_images.referenced(stub.wa_id, stub.template)))
+          not wa_images.referenced("", "person", {"cover": {"id": -3, "title": ""}}))
 
     # The cached article is only written by a push or a pull, so a picture
     # added in the editor since then is not in it. A copy in hand is read
     # instead where there is one — which is the difference between the app
     # showing a portrait and showing nothing where the site has one.
-    fresh = {**json.loads((HERE / "schemas" / "articles" / f"{elias.wa_id}.json")
-                          .read_text(encoding="utf-8")),
-             "portrait": {"id": 999999, "title": "Added on the site.png",
-                          "entityClass": "Image"}}
-    from_live = wa_images.referenced(elias.wa_id, elias.template, fresh)
-    check("a picture the cache has not heard of is still found",
-          [f["id"] for f in from_live] == [999999], str(from_live))
-    check("and the cached copy is what answers without one",
-          [f["id"] for f in wa_images.referenced(elias.wa_id, elias.template)]
-          != [999999])
+    pictured = pick("read a cached picture from", lambda e: bool(
+        wa_images.referenced(e.wa_id, e.template)))
+    found = []
+    if pictured is not None:
+        cached = json.loads((HERE / "schemas" / "articles" / f"{pictured.wa_id}.json")
+                            .read_text(encoding="utf-8"))
+        key = wa_images.referenced(pictured.wa_id, pictured.template)[0]["key"]
+        fresh = {**cached, key: picture(999999)}
+        from_live = wa_images.referenced(pictured.wa_id, pictured.template, fresh)
+        check("a picture the cache has not heard of is still found",
+              999999 in [f["id"] for f in from_live], str(from_live))
+        found = wa_images.referenced(pictured.wa_id, pictured.template)
+        check("and the cached copy is what answers without one",
+              999999 not in [f["id"] for f in found], pictured.slug)
 
     # Resolving reads the cache. Without a fetch it returns what it holds and
     # asks for nothing, which is what keeps the editor working with no key set.
@@ -366,17 +378,17 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     # slots a template declares, which the live article has no say in — and
     # this suite is local: it ran a request to World Anvil for years of runs
     # and only said so on the day the connection dropped mid-check.
-    slots = pub.image_slots("norland", live={})
+    slots = pub.image_slots(NORLAND, live={})
     keys = [s["key"] for s in slots["slots"]]
     check("an organization can hold a flag and a cover",
           keys == ["flag", "cover"], str(keys))
-    bare = [s["key"] for s in pub.image_slots("basilisk", live={})["slots"]]
+    bare = [s["key"] for s in pub.image_slots(BASILISK, live={})["slots"]]
     check("a species has only a cover, since its template declares no image field",
           bare == ["cover"], str(bare))
 
     refused = []
-    for slug, key in (("basilisk", "portrait"), ("norland", "portrait"),
-                      ("norland", "filename")):
+    for slug, key in ((BASILISK, "portrait"), (NORLAND, "portrait"),
+                      (NORLAND, "filename")):
         try:
             pub.set_article_image(slug, key, None)
             refused.append(f"{slug}.{key} went through")

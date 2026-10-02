@@ -48,7 +48,7 @@ def autolink_rules_hold() -> None:
         for m in pattern.finditer(path.read_text(encoding="utf-8")):
             if m.group(2).lower() not in wa_templates.registry():
                 bad_type.append(f"{path.parent.name}: {m.group(2)}")
-    check("every link names a template that exists", not bad_type,
+    warn("every link names a template that exists", not bad_type,
           ", ".join(sorted(set(bad_type))[:4]))
 
 

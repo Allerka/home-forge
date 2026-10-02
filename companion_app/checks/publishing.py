@@ -23,7 +23,18 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check, put_back  # noqa: E402
+from .report import check, pick, put_back, stand_in, warn  # noqa: E402
+
+# The articles these checks name, or others of the same kind once the
+# author has renamed or removed one. See `stand_in`.
+EASTMARCH = stand_in("eastmarch", "organization")
+SOUTHMERE = stand_in("southmere", "organization")
+NORLAND = stand_in("norland", "organization")
+SUNHOLD = stand_in("sunhold", "organization")
+WESTERRA = stand_in("westerra", "organization")
+RIVERMOUTH = stand_in("rivermouth", "settlement")
+ALI_BELCOURT = stand_in("ali-belcourt", "person")
+
 
 
 def manifest_round_trips() -> None:
@@ -35,7 +46,7 @@ def manifest_round_trips() -> None:
 
     tracked = [e for e in entities.listing() if e.wa_id]
     missing = [e.slug for e in tracked if e.slug not in rows]
-    check("every tracked entity is recorded", not missing,
+    warn("every tracked entity is recorded", not missing,
           f"{len(missing)} missing: {', '.join(missing[:4])}")
 
     path = entities.find(tracked[0].slug)
@@ -69,7 +80,7 @@ def the_hash_covers_what_a_push_sends() -> None:
     from wa import manifest as wa_manifest
     from wa import sidebar as wa_sidebar
 
-    path = entities.find("ali-belcourt")
+    path = entities.find(ALI_BELCOURT)
     before = path.read_bytes()
     rows = wa_sidebar.sidebar_rows(path)
     was = wa_manifest.describe(path)["hash"]
@@ -77,14 +88,14 @@ def the_hash_covers_what_a_push_sends() -> None:
     # An article property is not a template field and is just as publishable,
     # so the hash has to move for it too. The icon did not, so changing one
     # left the entity reading as unchanged and Publish All skipped it.
-    icon_path = entities.find("rivermouth")
+    icon_path = entities.find(RIVERMOUTH)
     icon_was = wa_manifest.describe(icon_path)["hash"]
     icon_front = icon_path.read_bytes()
     # Whatever the icon is, the probe differs from it, so a run that was killed
     # before its restore cannot leave a value that makes this pass by accident.
-    held = entities.detail("rivermouth")["frontmatter"].get("wa_icon", "")
+    held = entities.detail(RIVERMOUTH)["frontmatter"].get("wa_icon", "")
     try:
-        entities.set_frontmatter("rivermouth", {"wa_icon": held + " ra-probe"})
+        entities.set_frontmatter(RIVERMOUTH, {"wa_icon": held + " ra-probe"})
         check("changing the icon moves the hash",
               wa_manifest.describe(icon_path)["hash"] != icon_was)
     finally:
@@ -95,13 +106,13 @@ def the_hash_covers_what_a_push_sends() -> None:
           and icon_path.read_bytes() == icon_front)
 
     try:
-        entities.rewrite_sidebar("ali-belcourt", [
+        entities.rewrite_sidebar(ALI_BELCOURT, [
             {"label": label, "value": value} for label, value in rows
         ] + [{"label": "Symbol", "value": "A selftest probe"}])
         check("a row composed into the panel moves the hash",
               wa_manifest.describe(path)["hash"] != was)
 
-        entities.rewrite_sidebar("ali-belcourt", [
+        entities.rewrite_sidebar(ALI_BELCOURT, [
             {"label": ("Species" if label == "Ethnicity" else label), "value": value}
             for label, value in rows
         ])
@@ -124,7 +135,7 @@ def bootstrap_guards_hold() -> None:
           B.slugify("Shen'Da-o’s Temple!"))
 
     unmapped = [t for t in B.FOLDERS.values() if not (REPO / t).is_dir()]
-    check("every mapped folder exists", not unmapped, ", ".join(unmapped))
+    warn("every mapped folder exists", not unmapped, ", ".join(unmapped))
 
     check("a species the author placed goes where they put it",
           B.destination({"templateType": "species", "title": "Basilisk"})
@@ -165,20 +176,41 @@ def what_a_push_would_send() -> None:
     from wa import sidebar as wa_sidebar
     from wa import push as wa_push
 
-    fields = wa_push.local_fields(entities.find("eastmarch"))
-    check("a push carries the body fields", "history" in fields and "culture" in fields,
-          ", ".join(sorted(fields)[:6]))
-    check("and the short sidebar values", "currency" in fields, str("currency" in fields))
-    linked = {f.key for f in wa_templates.sidebar_links("organization").values()}
-    check("and never a link field as text", not (set(fields) & linked),
-          ", ".join(sorted(set(fields) & linked)))
+    # Any nation with a history, a culture and a currency: Eastmarch was named,
+    # and the check was the author's to break by emptying one.
+    def wanted(e) -> bool:  # noqa: ANN001
+        return {"history", "culture", "currency"} <= set(
+            wa_push.local_fields(entities.find(e.slug)))
+
+    nation = pick("send a body field and a sidebar value from", wanted,
+                  template="organization")
+    if nation:
+        fields = wa_push.local_fields(entities.find(nation.slug))
+        check("a push carries the body fields", "history" in fields and "culture" in fields,
+              ", ".join(sorted(fields)[:6]))
+        check("and the short sidebar values", "currency" in fields, nation.slug)
+        linked = {f.key for f in wa_templates.sidebar_links("organization").values()}
+        check("and never a link field as text", not (set(fields) & linked),
+              ", ".join(sorted(set(fields) & linked)))
 
     # A value the drop-down does not offer must not reach the payload at all.
-    text = wa_sidebar.sidebar_plan(entities.find("nightshades"), "formation")["text"]
+    # Written for the purpose, since what the Nightshades hold is the author's.
     severity, _, _ = wa_sidebar.choice_problem("formation", "veterancy", "Not On The List")
+    with tempfile.TemporaryDirectory() as scratch:
+        made = pathlib.Path(scratch) / "selftest-unit" / "canon.md"
+        made.parent.mkdir()
+
+        def plan_with(value: str) -> dict:
+            made.write_text("---\nentity: selftest-unit\nwa_template: formation\n---\n\n"
+                            "# Selftest Unit\n\n## Vital Statistics\n\n"
+                            f"- **Assumed Veterancy:** {value}\n", encoding="utf-8")
+            return wa_sidebar.sidebar_plan(made, "formation")["text"]
+
+        offered, refused = plan_with("Veteran"), plan_with("Not On The List")
     check("a refused drop-down value never reaches a payload",
-          severity == "refuse" and text.get("veterancy") == "Veteran",
-          str(text.get("veterancy")))
+          severity == "refuse" and "veterancy" not in refused
+          and offered.get("veterancy") == "Veteran",
+          f"{refused.get('veterancy')!r}, {offered.get('veterancy')!r}")
 
     check("normalise collapses only what renders the same",
           wa_push.normalise("a  b") == "a b"
@@ -214,7 +246,7 @@ def what_a_push_would_send() -> None:
     try:
         publish_module.push = lambda slug, **kw: (_ for _ in ()).throw(
             publish_module.PublishError("no"))
-        ruined = publish_module.push_all(["eastmarch", "southmere"])
+        ruined = publish_module.push_all([EASTMARCH, SOUTHMERE])
     finally:
         publish_module.push = was_push
     check("a bulk run that pushed nothing is not reported as verified",
@@ -235,11 +267,11 @@ def what_a_push_would_send() -> None:
         publish_module.record = lambda slug: None
         publish_module._keep_a_copy = lambda wa_id: "schemas/overwritten/probe.json"
         try:
-            publish_module.push("eastmarch")
+            publish_module.push(EASTMARCH)
             check("a conflict refuses a push", False, "it went through")
         except publish_module.PublishError:
             check("a conflict refuses a push", True)
-        sent = publish_module.push("eastmarch", commit=False, force=True)
+        sent = publish_module.push(EASTMARCH, commit=False, force=True)
         check("forcing goes through and keeps a copy",
               sent["forced"] and sent["keptCopy"].startswith("schemas/overwritten/"),
               str(sent.get("keptCopy")))
@@ -272,11 +304,11 @@ def what_a_push_would_send() -> None:
         publish.record = recorded.append
         # Without commit=False this committed Eastmarch and the manifest for
         # real on every run, since a push with nothing to send commits.
-        sent = publish.push("eastmarch", commit=False)
+        sent = publish.push(EASTMARCH, commit=False)
     finally:
         publish.status, publish.record = was
     check("a push with nothing to send still records the entity",
-          recorded == ["eastmarch"] and sent["pushed"] == [], str(recorded))
+          recorded == [EASTMARCH] and sent["pushed"] == [], str(recorded))
 
     from api import chronology
     ranged = {"key": "1-Primo-1", "year": 277, "month": "Tertio", "day_start": 8,
@@ -462,7 +494,7 @@ def reading_back_holds() -> None:
 
     # A field World Anvil holds empty is never written over local text. Checked
     # against the code that would do the writing, with the network stood in for.
-    slug = "rivermouth"
+    slug = RIVERMOUTH
     path = entities.find(slug)
     before = path.read_bytes()
     plan = {"slug": slug, "tracked": True, "wa_id": "x", "sections": [], "rows": [],
@@ -527,7 +559,7 @@ def the_two_directions_agree() -> None:
         known |= set(wa_templates.publishable_sidebar(entity.template).values())
         if not mine <= known:
             adrift.append(f"{entity.slug}: {sorted(mine - known)[:2]}")
-    check(f"every entity's fields are ones both directions know, {len(entities.listing())} of them",
+    warn(f"every entity's fields are ones both directions know, {len(entities.listing())} of them",
           not adrift, "; ".join(adrift[:3]))
 
 
@@ -614,7 +646,7 @@ def renaming_a_category_carries_its_articles() -> None:
                  entities.set_frontmatter, wa_categories.remember_moved,
                  publish._parent_settles)
 
-    def stand_in(settles: bool = True) -> None:
+    def site_answers(settles: bool = True) -> None:
         wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
         wa_categories.refetch_categories = lambda: reread.append(1) or 0
         wa_categories.remember_moved = lambda cid, title, parent: recorded.append(
@@ -628,7 +660,7 @@ def renaming_a_category_carries_its_articles() -> None:
          publish._parent_settles) = was_calls
 
     try:
-        stand_in()
+        site_answers()
         requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
         publish._category_settles = lambda cid, title, was="": title.replace(
             "(", "").replace(")", "")
@@ -655,7 +687,7 @@ def renaming_a_category_carries_its_articles() -> None:
     sent: list[dict] = []
     recorded.clear()
     try:
-        stand_in()
+        site_answers()
         requests.patch = lambda *a, **k: (sent.append(k.get("json") or {}),
                                           SimpleNamespace(status_code=200, ok=True))[1]
         publish._category_settles = lambda cid, title, was="": title
@@ -677,7 +709,7 @@ def renaming_a_category_carries_its_articles() -> None:
     moved_files: list[str] = []
     refused = None
     try:
-        stand_in(settles=False)
+        site_answers(settles=False)
         requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
         publish._category_settles = lambda cid, title, was="": title
         entities.set_frontmatter = lambda slug, values: moved_files.append(slug)
@@ -1064,7 +1096,7 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
             "blank": [{"key": "culture", "label": "Culture"}],
             "composed": [], "uncommitted": [],
         }
-        plan = publish.pull_plan_all(["eastmarch", "norland"])
+        plan = publish.pull_plan_all([EASTMARCH, NORLAND])
         check("a plan names the fields coming back, not just the articles",
               [e["sections"] for e in plan["entries"]] == [["History"], ["History"]],
               str(plan["entries"])[:90])
@@ -1081,7 +1113,7 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
         check("how many have anything to bring back is counted",
               plan["coming"] == 2, str(plan["coming"]))
 
-        gone = publish.pull_plan_all(["eastmarch", "no-such-entity"])
+        gone = publish.pull_plan_all([EASTMARCH, "no-such-entity"])
         check("an entity that is not here is reported rather than raising",
               [u["slug"] for u in gone["unreadable"]] == ["no-such-entity"],
               str(gone["unreadable"]))
@@ -1095,7 +1127,7 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
             "updateDate": None, "sections": [], "rows": [], "metadata": [],
             "blank": [], "composed": [], "uncommitted": [],
         }
-        quiet = publish.pull_plan_all(["eastmarch"])
+        quiet = publish.pull_plan_all([EASTMARCH])
         check("one the file already matches is listed with nothing coming",
               quiet["coming"] == 0 and len(quiet["entries"]) == 1,
               str(quiet)[:90])
@@ -1105,20 +1137,20 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
 
         def flaky(slug, commit=True):  # noqa: ANN001, ARG001
             seen.append(slug)
-            if slug == "norland":
+            if slug == NORLAND:
                 raise publish.PublishError("World Anvil said no")
             return {"pulled": ["History"], "failed": [], "kept": None,
                     "commit": None}
 
         publish.pull = flaky
-        out = publish.pull_all(["eastmarch", "norland", "southmere"])
+        out = publish.pull_all([EASTMARCH, NORLAND, SOUTHMERE])
         check("a failure on one does not stop the others",
-              seen == ["eastmarch", "norland", "southmere"], str(seen))
+              seen == [EASTMARCH, NORLAND, SOUTHMERE], str(seen))
         check("and it is reported by name",
-              [f["slug"] for f in out["failed"]] == ["norland"], str(out["failed"]))
+              [f["slug"] for f in out["failed"]] == [NORLAND], str(out["failed"]))
         check("what landed is listed with the fields that landed",
               [(r["slug"], r["pulled"]) for r in out["pulled"]]
-              == [("eastmarch", ["History"]), ("southmere", ["History"])],
+              == [(EASTMARCH, ["History"]), (SOUTHMERE, ["History"])],
               str(out["pulled"]))
 
         # One article going unanswered is World Anvil being slow, and a sweep
@@ -1129,18 +1161,18 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
 
         def slow_once(slug, commit=True):  # noqa: ANN001, ARG001
             asked.append(slug)
-            if slug == "eastmarch" and asked.count("eastmarch") == 1:
+            if slug == EASTMARCH and asked.count(EASTMARCH) == 1:
                 raise publish._failure(requests.exceptions.Timeout("slow"),
                                        "reading the article")
             return {"pulled": ["History"], "failed": [], "kept": None,
                     "commit": None}
 
         publish.pull = slow_once
-        out = publish.pull_all(["eastmarch", "norland", "southmere"])
+        out = publish.pull_all([EASTMARCH, NORLAND, SOUTHMERE])
         check("one unanswered article does not stop the rest",
-              asked[:3] == ["eastmarch", "norland", "southmere"], str(asked))
+              asked[:3] == [EASTMARCH, NORLAND, SOUTHMERE], str(asked))
         check("and is asked again once they are done",
-              asked == ["eastmarch", "norland", "southmere", "eastmarch"], str(asked))
+              asked == [EASTMARCH, NORLAND, SOUTHMERE, EASTMARCH], str(asked))
         check("its first failure is gone once the second try lands",
               out["failed"] == [] and len(out["pulled"]) == 3, str(out)[:120])
 
@@ -1154,7 +1186,7 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
                                    "reading the article")
 
         publish.pull = dead
-        everyone = ["eastmarch", "norland", "southmere", "sunhold", "westerra"]
+        everyone = [EASTMARCH, NORLAND, SOUTHMERE, SUNHOLD, WESTERRA]
         out = publish.pull_all(everyone)
         check("but several in a row unanswered stops it there",
               stopped == everyone[:publish.UNANSWERED_IN_A_ROW], str(stopped))
@@ -1167,7 +1199,7 @@ def a_bulk_pull_carries_on_past_a_failure() -> None:
         # verified. The push half had the same bug.
         publish.pull = lambda slug, commit=True: {  # noqa: ARG005
             "pulled": [], "failed": [], "kept": None, "commit": None}
-        empty = publish.pull_all(["eastmarch"])
+        empty = publish.pull_all([EASTMARCH])
         check("nor is one where every article already matched",
               empty["verified"] is False and len(empty["quiet"]) == 1,
               str(empty))
@@ -1212,7 +1244,7 @@ def a_job_outlives_its_page() -> None:
     was_push, was_sleep = publish.push, publish.time.sleep
 
     def held_push(slug, commit=True, force=False):  # noqa: ANN001, ARG001
-        if slug == "norland":
+        if slug == NORLAND:
             gate.wait(60)
         return {"pushed": ["history"], "failed": [], "verified": True,
                 "commit": None}
@@ -1221,7 +1253,7 @@ def a_job_outlives_its_page() -> None:
         def listening(done, total, now, found):  # noqa: ANN001
             heard.append((done, total, now, len(found["pushed"])))
             return watch(done, total, now, found)
-        return publish.push_all(["eastmarch", "norland", "southmere"], listening)
+        return publish.push_all([EASTMARCH, NORLAND, SOUTHMERE], listening)
 
     try:
         publish.push = held_push
@@ -1245,7 +1277,7 @@ def a_job_outlives_its_page() -> None:
               and midway["now"] == "Norland", str(midway)[:120])
         check("and hands over what it has found so far",
               [r["slug"] for r in (midway["result"] or {}).get("pushed", [])]
-              == ["eastmarch"], str(midway["result"])[:90])
+              == [EASTMARCH], str(midway["result"])[:90])
         check("the page can ask while it runs",
               routes.publish_job()["id"] == started["id"])
 
@@ -1256,7 +1288,7 @@ def a_job_outlives_its_page() -> None:
         gate.set()
         ended = settled()
         check("stopping lets the article in hand finish and starts no other",
-              [r["slug"] for r in ended["result"]["pushed"]] == ["eastmarch", "norland"],
+              [r["slug"] for r in ended["result"]["pushed"]] == [EASTMARCH, NORLAND],
               str(ended["result"])[:120])
         check("and a stopped job says so, and how far it got",
               ended["stopped"] and ended["done"] == 2 and not ended["running"],

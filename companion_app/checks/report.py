@@ -90,3 +90,58 @@ def warn(name: str, ok: bool, detail: str = "") -> None:
     print("  %-4s %s%s" % ("ok" if ok else "warn", name, f" — {detail}" if detail and not ok else ""))
     if not ok:
         WARNINGS.append(f"{name} — {detail}" if detail else name)
+
+
+_STOOD_IN: dict[str, str] = {}
+
+
+def stand_in(slug: str, template: str) -> str:
+    """The article a check names, or another of its kind once it is gone.
+
+    Many checks stand in for World Anvil and need only some article of the
+    right template to exist: Eastmarch, Norland, Rivermouth. Those are the
+    author's to rename or remove, and a check naming one would then fail for
+    a reason that has nothing to do with the code. Each name is answered once,
+    and never with an article already handed to another name, so two names
+    never become one article.
+    """
+    if slug in _STOOD_IN:
+        return _STOOD_IN[slug]
+    rows = sorted((e for e in entities.listing() if e.wa_id and e.template == template),
+                  key=lambda e: e.slug)
+    taken = set(_STOOD_IN.values())
+    if any(e.slug == slug for e in rows) and slug not in taken:
+        chosen = slug
+    else:
+        chosen = next((e.slug for e in rows if e.slug not in taken), slug)
+    _STOOD_IN[slug] = chosen
+    return chosen
+
+
+def pick(needs: str, fits=lambda e: True, template: str = ""):  # noqa: ANN001, ANN201
+    """An article that has what a check needs, chosen from the corpus as it is.
+
+    Checks used to name an article — Southlands for a field never filled,
+    Elias I for a portrait, Eastmarch for a currency — and failed the day the
+    author filled the field, added a cover or emptied the row. The first article
+    that agreed with its cache was Ormath on the server, a species with no
+    prose yet, and a deploy was refused over it. So a check says what it needs
+    and is handed the first article that has it.
+
+    Clean ones come first, so a probe does not sit on the author's unsaved or
+    uncommitted work. None at all is the corpus not offering the case, which
+    is warned about and the check skipped, never failed: the code is no more
+    wrong for it.
+    -> the listing row, or None.
+    """
+    rows = [e for e in entities.listing()
+            if (not template or e.template == template) and e.wa_id]
+    busy = entities.uncommitted() | {s for s, d in entities.dirty().items() if d}
+    for entity in sorted(rows, key=lambda e: e.slug in busy):
+        try:
+            if fits(entity):
+                return entity
+        except (KeyError, ValueError, OSError, StopIteration):
+            continue
+    warn(f"an article to {needs}", False, "none in the corpus has it, so this was skipped")
+    return None
