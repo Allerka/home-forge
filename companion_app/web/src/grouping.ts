@@ -86,3 +86,15 @@ export function previewClass(value: string): string {
     ? cls
     : `fa-solid ${cls}`;
 }
+
+/**
+ * The class to draw an icon with at the size of a line of text. World Anvil
+ * lets an icon carry its own size (`ra-3x`, `fa-2x`), which in a list row
+ * would stand three times the height of the title beside it.
+ */
+export function rowIconClass(value: string): string {
+  return previewClass(value)
+    .split(/\s+/)
+    .filter((c) => !/^(fa|ra)-(\d+x|lg|sm|xs|2xs|xl|2xl)$/.test(c))
+    .join(" ");
+}

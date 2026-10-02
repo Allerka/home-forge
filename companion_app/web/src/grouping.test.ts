@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Entity } from "./api";
-import { group, previewClass } from "./grouping";
+import { group, previewClass, rowIconClass } from "./grouping";
 
 /** An entity with only the parts the list cares about filled in. */
 function article(title: string, category: string, folder = "meridia/persons"): Entity {
@@ -12,6 +12,7 @@ function article(title: string, category: string, folder = "meridia/persons"): E
     status: "canon",
     wa_id: "id-" + title,
     wa_state: "public",
+    icon: "",
     folder,
     category,
     words: 10,
@@ -108,6 +109,13 @@ describe("the icon preview class", () => {
 
   test("RPG Awesome is left alone, having its own prefix", () => {
     expect(previewClass("ra ra-crown")).toBe("ra ra-crown");
+  });
+
+  test("in a list row, a size World Anvil's icon carries is dropped", () => {
+    expect(rowIconClass("ra ra-3x ra-explosion")).toBe("ra ra-explosion");
+    expect(rowIconClass("fa-sharp fa-solid fa-globe-stand fa-2x"))
+      .toBe("fa-sharp fa-solid fa-globe-stand");
+    expect(rowIconClass("fa-flag")).toBe("fa-solid fa-flag");
   });
 
   test("nothing stays nothing", () => {

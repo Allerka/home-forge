@@ -14,7 +14,7 @@ import {
   saveEntity,
 } from "./api";
 import type { ArticleImage, Health, LiveView, Working as Work } from "./api";
-import { group } from "./grouping";
+import { group, rowIconClass } from "./grouping";
 import { useRoute } from "./route";
 import type { Route } from "./route";
 import { useStored } from "./prefs";
@@ -222,6 +222,21 @@ function EntityList({
                   : ""
               }`}
             >
+              {/* As World Anvil shows it beside the title, so an article still
+                  wanting one stands out: a faint ring where there is none. */}
+              <span
+                className="flex w-4 shrink-0 justify-center"
+                title={row.entity.icon || "no icon yet"}
+              >
+                {row.entity.icon ? (
+                  <i className={`${rowIconClass(row.entity.icon)} text-xs`} aria-hidden />
+                ) : (
+                  <span
+                    aria-label="no icon"
+                    className="h-2 w-2 rounded-full border border-dashed border-slate-400"
+                  />
+                )}
+              </span>
               <span className="flex-1 truncate">{row.entity.title}</span>
               {unsaved === row.entity.slug && (
                 <span
