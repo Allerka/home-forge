@@ -59,6 +59,7 @@ def main() -> int:
     publishing.bootstrap_guards_hold()
     publishing.manifest_round_trips()
     mentions.autolink_rules_hold()
+    mentions.the_editor_proposes_links()
     publishing.the_hash_covers_what_a_push_sends()
     mentions.mention_handling_holds()
     converter.converter_internals_hold()
