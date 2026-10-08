@@ -441,6 +441,8 @@ def every_write_reads_itself_back() -> None:
                         "copy, and reads the world back to confirm it",
         "link_pins": "a map pin has no local copy; each link is read back from "
                      "the pin itself before it is called linked",
+        "create_pin": "a map pin has no local copy; the new pin is read back, "
+                      "and its link goes through link_pins",
     }
 
     missing = [name for name, body in bodies.items()
@@ -925,6 +927,50 @@ def map_pins_are_linked_to_their_articles() -> None:
     check("a link World Anvil answered yes to and did not keep is said",
           not ignored["linked"] and "still links to" in ignored["failed"][0]["reason"],
           str(ignored))
+
+    # Making a pin. World Anvil refused one with "No World Id Provided" until
+    # the world was named on it as well as the map.
+    made: list[dict] = []
+    held: dict = {}
+
+    def put(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        made.append(k["json"])
+        held.clear()
+        held.update({"id": "new", "title": k["json"]["title"],
+                     "geoX": k["json"]["geoX"], "geoY": k["json"]["geoY"],
+                     "state": k["json"]["state"]})
+        return SimpleNamespace(status_code=200, raise_for_status=lambda: None,
+                               json=lambda: {"id": "new"})
+
+    linked_after: list = []
+    was = (requests.put, publish.reading.get, wa_categories._wire,
+           publish.time.sleep, publish.link_pins)
+    try:
+        requests.put = put
+        publish.reading.get = lambda *a, **k: SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: dict(held))
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        publish.time.sleep = lambda s: None
+        publish.link_pins = lambda links: (linked_after.append(links),
+                                           {"linked": links, "failed": []})[1]
+        pin = publish.create_pin("m1", 1923, 1200, "Brask Bay", "t1", "s1", private=True)
+        try:
+            publish.create_pin("m1", 10, 10, "  ", "t1")
+            untitled = None
+        except publish.PublishError as exc:
+            untitled = exc
+    finally:
+        (requests.put, publish.reading.get, wa_categories._wire,
+         publish.time.sleep, publish.link_pins) = was
+
+    check("a new pin names the world as well as its map, where it goes and its type",
+          made[:1] == [{"title": "Brask Bay", "world": {"id": publish.WORLD},
+                        "map": {"id": "m1"}, "geoX": 1923, "geoY": 1200,
+                        "markertype": {"id": "t1"}, "state": "private"}], str(made[:1]))
+    check("it is read back where it was put, then linked the way any pin is",
+          pin["placed"] and linked_after == [[{"id": "new", "article": "s1"}]], str(pin))
+    check("a pin with no title is refused before anything is sent",
+          isinstance(untitled, publish.PublishError) and len(made) == 1, str(untitled))
 
 
 def saved_copies_of_deleted_articles_are_moved_aside() -> None:

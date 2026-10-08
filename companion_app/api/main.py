@@ -735,6 +735,35 @@ def link_pins(body: PinLinksRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/maps/types")
+def pin_types(refresh: bool = False) -> dict:
+    """World Anvil's pin types, each with its picture."""
+    try:
+        return publish.pin_types(refresh)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class NewPinRequest(BaseModel):
+    map: str
+    x: int
+    y: int
+    title: str
+    type: str
+    article: str = ""
+    private: bool = False
+
+
+@app.post("/api/maps/pins/new")
+def create_pin(body: NewPinRequest) -> dict:
+    """Put a new pin on a world map, and link it to an article if one is named."""
+    try:
+        return publish.create_pin(body.map, body.x, body.y, body.title, body.type,
+                                  body.article, body.private)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/homepage")
 def homepage_settings() -> dict:
     """How the front page's list of recent articles is kept."""

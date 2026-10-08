@@ -625,12 +625,46 @@ export type MapPin = {
   problem: string;
 };
 
+/** A world map, its image, and where each of its pins sits on it. */
+export type WorldMap = {
+  id: string;
+  title: string;
+  pins: number;
+  image: string;
+  /** x counts image pixels from the left, y from the bottom. */
+  places: { id: string; title: string; x: number | null; y: number | null; picture: string }[];
+};
+
 export function mapPins() {
   return json<{
     pins: MapPin[];
-    maps: { id: string; title: string; pins: number }[];
+    maps: WorldMap[];
     articles: PinArticle[];
   }>("/api/maps/pins");
+}
+
+/** One of World Anvil's pin types, with the picture it shows on a map. */
+export type PinType = { id: string; title: string; identifier: string; tags: string;
+                        picture: string };
+
+export function pinTypes(refresh = false) {
+  return json<{ types: PinType[] }>(`/api/maps/types${refresh ? "?refresh=true" : ""}`);
+}
+
+export function createPin(pin: { map: string; x: number; y: number; title: string;
+                                 type: string; article: string; private: boolean }) {
+  return json<{
+    id: string;
+    title: string;
+    /** Whether the pin read back at the place it was put. */
+    placed: boolean;
+    state: string;
+    link: { linked: { id: string }[]; failed: { reason: string }[] } | null;
+  }>("/api/maps/pins/new", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(pin),
+  });
 }
 
 export function linkPins(links: { id: string; article: string }[]) {
