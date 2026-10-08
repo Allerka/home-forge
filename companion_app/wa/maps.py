@@ -35,6 +35,33 @@ TARGETS = ("targetLocation", "targetOrganization", "targetArticle",
 PLACES = ("Location", "Settlement", "Landmark")
 
 
+TYPES = HERE / "schemas" / "_markertypes.json"
+
+# A pin type's picture, by its `identifier`: red_city, flat_black_alchemist.
+# Found by trying addresses on 8 October 2026; the type records carry no
+# picture address of their own. The picture sizes match the records' icon
+# sizes, 35 by 60 for a classic pin and 40 by 40 for a flat one.
+PICTURE = "https://www.worldanvil.com/images/markers/{}.png"
+
+
+def picture(identifier: str) -> str:
+    return PICTURE.format(identifier) if identifier else ""
+
+
+def saved_types() -> list[dict]:
+    """The pin types as last read: {id, title, identifier, tags, picture}."""
+    try:
+        held = json.loads(TYPES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return held if isinstance(held, list) else []
+
+
+def save_types(types: list[dict]) -> None:
+    TYPES.write_text(json.dumps(types, indent=1, ensure_ascii=False) + "\n",
+                     encoding="utf-8", newline="\n")
+
+
 def field_for(entity_class: str) -> str:
     """The pin field an article of this class is linked through."""
     if entity_class in PLACES:

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { MapPin, PinArticle } from "./api";
+import type { MapPin, PinArticle, WorldMap } from "./api";
 import { linkPins, mapPins, readable } from "./api";
+import MapCanvas from "./MapCanvas";
 
 /**
  * The pins on the world's maps, and the article each one links to.
@@ -17,6 +18,7 @@ const BOX = "w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-
 export default function MapsPage({ onClose }: { onClose: () => void }) {
   const [pins, setPins] = useState<MapPin[] | null>(null);
   const [articles, setArticles] = useState<PinArticle[]>([]);
+  const [maps, setMaps] = useState<WorldMap[]>([]);
   // The article chosen for each unlinked pin, by pin id. "" is none.
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -31,6 +33,7 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
       .then((found) => {
         setPins(found.pins);
         setArticles(found.articles);
+        setMaps(found.maps);
         setChosen(Object.fromEntries(found.pins.filter((p) => !p.linked)
           .map((p) => [p.id, p.article?.id ?? ""])));
       })
@@ -102,13 +105,18 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
         {pins === null && !error && (
           <p className="text-slate-500">Reading every pin from World Anvil…</p>
         )}
-        {pins !== null && pins.length === 0 && (
-          <p className="text-slate-600">The world's maps hold no pins.</p>
+        {pins !== null && maps.length === 0 && (
+          <p className="text-slate-600">The world has no maps.</p>
         )}
 
-        {[...byMap.entries()].map(([map, rows]) => (
-          <section key={map} className="mb-6">
+        {maps.map((world) => [world.title, byMap.get(world.title) ?? [], world] as const)
+          .map(([map, rows, world]) => (
+          <section key={world.id} className="mb-6">
             <h2 className="mb-1 text-sm font-semibold">{map}</h2>
+            <MapCanvas map={world} articles={articles}
+                       onAdded={(words) => { setSaid(words); setFailures([]); load(); }} />
+            {rows.length === 0 && <p className="text-xs text-slate-500">No pins yet.</p>}
+            {rows.length > 0 && (
             <table className="w-full table-fixed border-collapse text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-slate-500">
@@ -151,6 +159,7 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
                 ))}
               </tbody>
             </table>
+            )}
           </section>
         ))}
       </div>

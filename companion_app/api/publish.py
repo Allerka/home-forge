@@ -3187,7 +3187,9 @@ def _world_maps() -> list[dict]:
             got.raise_for_status()
             markers.append(got.json())
             time.sleep(0.2)
-        maps.append({"id": stub["id"], "title": stub.get("title") or "", "markers": markers})
+        image = m.json().get("image")
+        maps.append({"id": stub["id"], "title": stub.get("title") or "", "markers": markers,
+                     "image": image.get("url") if isinstance(image, dict) else ""})
     return maps
 
 
@@ -3204,10 +3206,122 @@ def map_pins() -> dict:
     except Exception as exc:  # noqa: BLE001 - turned into words
         raise _failure(exc, "reading the world's maps") from exc
     every = wa_maps.articles()
+    # A pin's type, as read, names no picture, so it is found by the type's id.
+    shown = {t["id"]: t["picture"] for t in wa_maps.saved_types()}
+
+    def picture_of(pin: dict) -> str:
+        kind = pin.get("markertype")
+        return shown.get(kind.get("id", ""), "") if isinstance(kind, dict) else ""
+
     return {"pins": wa_maps.plan(maps, every),
-            "maps": [{"id": m["id"], "title": m["title"], "pins": len(m["markers"])}
+            "maps": [{"id": m["id"], "title": m["title"], "pins": len(m["markers"]),
+                      "image": m.get("image") or "",
+                      # Where each pin sits, so the page can draw them on the
+                      # image and a new one can be placed among them.
+                      "places": [{"id": k["id"], "title": k.get("title") or "",
+                                  "x": k.get("geoX"), "y": k.get("geoY"),
+                                  "picture": picture_of(k)}
+                                 for k in m["markers"]]}
                      for m in maps],
             "articles": every}
+
+
+def pin_types(refresh: bool = False) -> dict:
+    """World Anvil's pin types, with a picture for each.
+
+    The list World Anvil gives names each type but not the `identifier` its
+    picture is named by, so each type is read once on its own and the lot is
+    saved. About six hundred reads, done once; `refresh` reads them again.
+    """
+    from wa import categories as wa_categories
+    from wa import maps as wa_maps
+
+    held = [] if refresh else wa_maps.saved_types()
+    if held:
+        return {"types": held}
+    headers, post, base = wa_categories._wire()
+    try:
+        stubs, offset = [], 0
+        while True:
+            r = reading.listing(f"{base}/markertypes", params={"id": WORLD},
+                                json={"limit": 50, "offset": offset}, headers=post,
+                                timeout=25)
+            r.raise_for_status()
+            batch = r.json().get("entities") or []
+            stubs.extend(batch)
+            if len(batch) < 50:
+                break
+            offset += 50
+        types = []
+        for stub in stubs:
+            d = reading.get(f"{base}/markertype", params={"id": stub["id"], "granularity": 2},
+                            headers=headers, timeout=25)
+            # Some listed types answer 404 read on their own. Such a type is
+            # still offered, without a picture, rather than stopping the rest.
+            if d.status_code == 404:
+                ident = ""
+            else:
+                d.raise_for_status()
+                ident = d.json().get("identifier") or ""
+            types.append({"id": stub["id"], "title": stub.get("title") or "",
+                          "identifier": ident, "tags": stub.get("tags") or "",
+                          "picture": wa_maps.picture(ident)})
+            time.sleep(0.15)
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "reading World Anvil's pin types") from exc
+    types.sort(key=lambda t: t["title"].casefold())
+    wa_maps.save_types(types)
+    return {"types": types}
+
+
+def create_pin(map_id: str, x: int, y: int, title: str, type_id: str,
+               article_id: str = "", private: bool = False) -> dict:
+    """Put a new pin on a world map, read it back, and link it if asked.
+
+    `x` counts image pixels from the left and `y` from the bottom, the way the
+    pins already there are placed. A pin must name the world as well as its
+    map, or World Anvil refuses it with "No World Id Provided". The link goes
+    through `link_pins`, so it is read back the same way.
+    """
+    import requests
+    from wa import categories as wa_categories
+    from wa import maps as wa_maps
+
+    title = title.strip()
+    if not title:
+        raise PublishError("a pin needs a title")
+    if x < 0 or y < 0:
+        raise PublishError("a pin goes on the map, so neither coordinate is below 0")
+    headers, write_headers, base = wa_categories._wire()
+    payload = {"title": title, "world": {"id": WORLD}, "map": {"id": map_id},
+               "geoX": int(x), "geoY": int(y), "markertype": {"id": type_id},
+               "state": "private" if private else "public"}
+    try:
+        answer = requests.put(f"{base}/marker", json=payload, headers=write_headers,
+                              timeout=30)
+        if answer.status_code == 422:
+            raise PublishError(f"World Anvil refused the pin: {answer.text[:200]}")
+        answer.raise_for_status()
+        made = answer.json().get("id")
+        if not made:
+            raise PublishError("World Anvil answered without the new pin's id")
+        time.sleep(0.4)
+        back = reading.get(f"{base}/marker", params={"id": made, "granularity": 2},
+                           headers=headers, timeout=25)
+        back.raise_for_status()
+        held = back.json()
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "making the pin") from exc
+    placed = (held.get("geoX"), held.get("geoY")) == (int(x), int(y))
+    linked = None
+    if article_id:
+        linked = link_pins([{"id": made, "article": article_id}])
+    return {"id": made, "title": held.get("title") or title, "placed": placed,
+            "state": held.get("state"), "link": linked,
+            "picture": wa_maps.picture(next(
+                (t["identifier"] for t in wa_maps.saved_types() if t["id"] == type_id), ""))}
 
 
 def link_pins(links: list[dict]) -> dict:
