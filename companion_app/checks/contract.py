@@ -264,6 +264,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/entities/{}": (main.get_entity, [(s,) for s in slugs]),
         "/api/entities/{}/removal": (main.removal_risk, [(s,) for s in slugs[::12]]),
         "/api/folders": (main.list_folders, [()]),
+        "/api/homepage": (main.homepage_settings, [()]),
         "/api/categories": (main.list_categories, [()]),
         "/api/todo": (main.writing_tasks, [()]),
         "/api/changes": (main.pending_changes, [()]),

@@ -8,6 +8,8 @@ import {
   startJob, stopJob,
 } from "./api";
 import { forget, remember, stored } from "./prefs";
+import { HomepageNote } from "./HomepageList";
+import { homepageWords } from "./homepageWords";
 
 /**
  * What a check found, kept so that opening an article does not throw it away.
@@ -264,6 +266,7 @@ export default function PublishAll({
     } else if (j.kind === "create") {
       const done = j.result as CreatedAll;
       if (done.failed.length > 0) setError(done.failed[0].reason);
+      else if (done.homepage?.error) setError(homepageWords(done.homepage));
       setUncreated((was) =>
         was.filter((u) => !done.created.some((c) => c.slug === u.slug)));
       setMaking(new Set());
@@ -945,6 +948,7 @@ export default function PublishAll({
                   : "Nothing needed pushing."}
               {result.failed.length > 0 &&
                 ` ${result.failed.length} failed.`}
+              <HomepageNote result={result.homepage} />
             </p>
             {result.pushed.map((r) => (
               <p key={r.slug} className="text-slate-600">

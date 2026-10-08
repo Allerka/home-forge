@@ -708,6 +708,36 @@ def import_article(body: ImportRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/homepage")
+def homepage_settings() -> dict:
+    """How the front page's list of recent articles is kept."""
+    return publish.homepage_settings()
+
+
+class HomepageRequest(BaseModel):
+    enabled: bool | None = None
+    count: int | None = None
+    block: str | None = None
+
+
+@app.put("/api/homepage")
+def homepage_save(body: HomepageRequest) -> dict:
+    """Change how the list is kept, and rewrite it on World Anvil."""
+    try:
+        return publish.set_homepage(body.enabled, body.count, body.block)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/homepage/refresh")
+def homepage_refresh() -> dict:
+    """Rewrite the front page's list of recent articles now."""
+    try:
+        return publish.refresh_homepage(force=True)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 class CategoryDeleteRequest(BaseModel):
     path: str
 

@@ -434,6 +434,11 @@ def every_write_reads_itself_back() -> None:
                         "caller's to know",
         "save_settings": "a setting has no local copy at all, which is why it "
                          "reads the world before writing and again after",
+        "refresh_homepage": "the front page's list is built from the site's own "
+                            "article list and has no local copy; it reads the "
+                            "world back after writing",
+        "set_homepage": "empties the block the list leaves, which has no local "
+                        "copy, and reads the world back to confirm it",
     }
 
     missing = [name for name, body in bodies.items()
@@ -697,6 +702,117 @@ def an_article_made_on_the_site_comes_in() -> None:
           isinstance(again, publish.PublishError) and "already" in str(again),
           str(again))
     check("and nothing is left behind", not folder.exists() and not cache.exists())
+
+
+def the_front_page_lists_recent_articles() -> None:
+    """The front page's list of the articles most recently made or changed.
+
+    Built on made-up articles and a made-up world. The settings file is a
+    scratch one, and every call that would reach the site is stood in for.
+    """
+    print("\nthe front page lists recent articles")
+    from api import publish
+    from wa import homepage
+    from . import aftermath
+
+    # The suite stands the rewrite in with "switched off". This is the check
+    # of the rewrite itself, against stand-ins of its own.
+    after = aftermath.REAL_HOMEPAGE_AFTER or publish._homepage_after
+
+    def stub(n: int, day: int, **over) -> dict:
+        return {"id": f"0000000{n}-0000-0000-0000-000000000000",
+                "title": f"Article {n}", "entityClass": "Person",
+                "state": "public", "isDraft": False,
+                "updateDate": {"date": f"2026-10-{day:02d} 12:00:00.000000"},
+                **over}
+
+    stubs = [stub(1, 3), stub(2, 7), stub(3, 5),
+             stub(4, 9, state="private"), stub(5, 8, isDraft=True),
+             stub(6, 6, entityClass="MilitaryConflict", title="A War")]
+    chosen = homepage.recent(stubs, 3)
+    check("the newest readable ones come first, private and Draft left out",
+          [a["title"] for a in chosen] == ["Article 2", "A War", "Article 3"],
+          str([a["title"] for a in chosen]))
+    text = homepage.render(chosen)
+    check("each is a link, typed the way the corpus writes mentions",
+          "[li]@[A War](militaryConflict:00000006-0000-0000-0000-000000000000)[/li]" in text
+          and text.startswith(homepage.HEADING), text[:120])
+    check("a block this tool wrote is recognised, however it was spaced",
+          homepage.ours(text) and homepage.ours(text.replace("\n", "[br]"))
+          and homepage.ours(""))
+    check("and one written by hand is not",
+          not homepage.ours("Welcome to the world.")
+          and not homepage.ours(text + "\nA line of my own."))
+
+    world: dict = {"homepageContent1": "", "homepageContent2": "Hand written."}
+    sent: list[dict] = []
+    ignore = {"on": False}
+
+    def patch(payload: dict) -> None:
+        sent.append(dict(payload))
+        if not ignore["on"]:
+            world.update(payload)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        was = (homepage.CONFIG, publish._world_article_stubs, publish._world_live,
+               publish._world_patch)
+
+        def outcome(call, *args, **kwargs) -> object:  # noqa: ANN001
+            try:
+                return call(*args, **kwargs)
+            except publish.PublishError as exc:
+                return exc
+
+        try:
+            homepage.CONFIG = pathlib.Path(tmp) / "homepage.json"
+            publish._world_article_stubs = lambda: list(stubs)
+            publish._world_live = lambda: dict(world)
+            publish._world_patch = patch
+
+            check("it starts on, at ten, in the first block",
+                  homepage.settings() == {"enabled": True, "count": 10,
+                                          "block": "homepageContent1"})
+            first = outcome(publish.refresh_homepage)
+            check("the list is written and read back",
+                  isinstance(first, dict) and first["changed"]
+                  and homepage.ours(world["homepageContent1"])
+                  and "Article 2" in world["homepageContent1"], str(first))
+            again = outcome(publish.refresh_homepage)
+            check("nothing is sent when the list has not moved",
+                  isinstance(again, dict) and not again["changed"] and len(sent) == 1,
+                  str(sent))
+            refused = outcome(publish.set_homepage, block="homepageContent2")
+            check("a block written by hand is never written over",
+                  isinstance(refused, publish.PublishError)
+                  and world["homepageContent2"] == "Hand written.", str(refused))
+            check("and refusing it leaves the list where it was, and the setting",
+                  homepage.ours(world["homepageContent1"]) and world["homepageContent1"]
+                  and homepage.settings()["block"] == "homepageContent1",
+                  str(homepage.settings()))
+            moved = outcome(publish.set_homepage, block="homepageContent3")
+            check("moving the list empties the block it was in",
+                  isinstance(moved, dict) and moved["cleared"] == "homepageContent1"
+                  and world["homepageContent1"] == ""
+                  and homepage.ours(world["homepageContent3"]), str(moved))
+            off = outcome(publish.set_homepage, enabled=False)
+            check("switching it off takes it off the front page",
+                  isinstance(off, dict) and off.get("off")
+                  and world["homepageContent3"] == "", str(off))
+            check("and after a publish nothing is written while it is off",
+                  after().get("off") is True)
+            homepage.save_settings(enabled=True, count=2)
+            stubs.append(stub(7, 10))
+            ignore["on"] = True
+            check("a write World Anvil ignored is said, not raised, after a publish",
+                  "did not take" in (after().get("error") or ""))
+            ignore["on"] = False
+            check("a count outside what the list holds is refused",
+                  isinstance(outcome(publish.set_homepage, count=0), publish.PublishError)
+                  and isinstance(outcome(publish.set_homepage, count=homepage.MOST + 1),
+                                 publish.PublishError))
+        finally:
+            (homepage.CONFIG, publish._world_article_stubs, publish._world_live,
+             publish._world_patch) = was
 
 
 def renaming_a_category_carries_its_articles() -> None:
@@ -1465,7 +1581,7 @@ def a_job_outlives_its_page() -> None:
     heard: list[tuple[int, int, str, int]] = []
     was_push, was_sleep = publish.push, publish.time.sleep
 
-    def held_push(slug, commit=True, force=False):  # noqa: ANN001, ARG001
+    def held_push(slug, commit=True, force=False, homepage=True):  # noqa: ANN001, ARG001
         if slug == NORLAND:
             gate.wait(60)
         return {"pushed": ["history"], "failed": [], "verified": True,
@@ -1745,7 +1861,7 @@ def creating_sends_the_rest() -> None:
                requests.put)
 
         def outcome(answer):  # noqa: ANN001, ANN202
-            def push(slug, commit=True, force=False):  # noqa: ANN001, ARG001
+            def push(slug, commit=True, force=False, homepage=True):  # noqa: ANN001, ARG001
                 pushes.append((slug, commit))
                 if isinstance(answer, Exception):
                     raise answer

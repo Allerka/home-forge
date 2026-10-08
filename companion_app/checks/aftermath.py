@@ -104,6 +104,27 @@ def forbid_commits() -> None:
     publish.commit_paths = guarded
 
 
+# The real rewrite of the front page's list, kept for the one check that tests
+# it against stand-ins of its own.
+REAL_HOMEPAGE_AFTER = None
+
+
+def forbid_homepage() -> None:
+    """Stop anything the suite runs from rewriting the world's front page.
+
+    A push, a create and a state change each rewrite the front page's list of
+    recent articles once they land. The checks that drive those stand in for
+    the article's own writes, not for that one, and on the server the suite
+    runs with real credentials, so a deploy would have written the live front
+    page. This makes the whole class answer as switched off.
+    """
+    global REAL_HOMEPAGE_AFTER
+    from api import publish
+
+    REAL_HOMEPAGE_AFTER = publish._homepage_after
+    publish._homepage_after = lambda: {"off": True, "suite": True}
+
+
 def nothing_was_committed() -> None:
     check("nothing the suite ran tried to commit to the corpus", not ATTEMPTED,
           "; ".join(ATTEMPTED[:3]))

@@ -172,6 +172,11 @@ def main() -> int:
     wa_env.credentials()
     from api import main as routes
     from api import publish
+    from checks.aftermath import forbid_homepage
+
+    # Creating and pushing would otherwise rewrite the front page's list of
+    # recent articles, which is the author's and not this run's to touch.
+    forbid_homepage()
 
     shapes = Shapes()
     before = {path: path.read_bytes() for path in SIDECARS if path.is_file()}

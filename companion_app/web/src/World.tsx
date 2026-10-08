@@ -3,6 +3,7 @@ import type { WorldStatus } from "./api";
 import { pullWorld, pushWorld, readable, saveWorld, worldStatus } from "./api";
 import { useStored } from "./prefs";
 import WorldSettings from "./WorldSettings";
+import HomepageList from "./HomepageList";
 
 /** Roughly how many lines this text wraps to in the box it sits in.
  *
@@ -230,6 +231,7 @@ export default function World({ onClose }: { onClose: () => void }) {
             configuration page leads with, and because they are short. The
             prose below is the long read. */}
         <WorldSettings groups={state.settings} onSaved={setState} />
+        <HomepageList />
 
         {state.groups.map((group) => (
           <section key={group.group}>
