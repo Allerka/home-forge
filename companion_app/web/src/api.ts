@@ -34,8 +34,12 @@ export type Detail = {
   entity: Omit<Entity, "dirty" | "uncommitted">;
   fields: Field[];
   sidebar: { label: string; value: string }[];
+  /** Sidebar values World Anvil fills in from other articles. Read only. */
+  mirrored?: Mirrored[];
   frontmatter: Record<string, string>;
 };
+
+export type Mirrored = { label: string; key: string; titles: string[]; from: string };
 
 /**
  * A request that did not work out, saying which kind of not working out.
@@ -601,6 +605,50 @@ export function setCategoryRedirect(path: string, article: string) {
       body: JSON.stringify({ path, article }),
     },
   );
+}
+
+/** An article World Anvil holds that no file in the corpus does. */
+export type ImportableArticle = {
+  id: string;
+  title: string;
+  template: string;
+  /** Whether the template reference knows its template; one it does not cannot come in. */
+  known: boolean;
+  category: string;
+  state: string | null;
+  /** Characters of prose it holds on the site. */
+  prose: number;
+  url: string | null;
+  /** A corpus entity of the same title, which this may be a second copy of. */
+  sameTitle: string | null;
+  /** One of World Anvil's own onboarding articles. */
+  onboarding: boolean;
+  /** Where it would go, and its era, as suggested. */
+  folder: string;
+  era: string;
+};
+
+export function importable() {
+  return json<{
+    articles: ImportableArticle[];
+    folders: string[];
+    eras: string[];
+    templates: string[];
+  }>("/api/import");
+}
+
+/** Bring one in. The folder is made if it is new. */
+export function importArticle(id: string, folder: string, era: string) {
+  return json<{
+    slug: string;
+    failed: string[];
+    unpulled: { key: string; label: string; problem: string }[];
+    commit: { committed: boolean; sha?: string; reason?: string } | null;
+  }>("/api/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, folder, era }),
+  });
 }
 
 /** Make a category public or private, and with `inside` those below it. */

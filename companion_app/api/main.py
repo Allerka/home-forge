@@ -684,6 +684,30 @@ def category_state(body: CategoryStateRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/import")
+def importable() -> dict:
+    """Articles World Anvil holds that no file in the corpus does."""
+    try:
+        return publish.importable()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class ImportRequest(BaseModel):
+    id: str
+    folder: str
+    era: str
+
+
+@app.post("/api/import")
+def import_article(body: ImportRequest) -> dict:
+    """Bring an article made on World Anvil into the corpus, and commit it."""
+    try:
+        return publish.import_article(body.id, body.folder, body.era)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 class CategoryDeleteRequest(BaseModel):
     path: str
 

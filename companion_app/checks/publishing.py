@@ -578,9 +578,9 @@ def a_pull_brings_links_back() -> None:
     from wa import sidebar as wa_sidebar
 
     unique = [rows[0] for (cls, _), rows in wa_sidebar._index().items()
-              if cls == "Organization" and len(rows) == 1]
+              if cls == "Location" and len(rows) == 1]
     if not unique:
-        warn("a pull brings links back", False, "no organization in the index to link")
+        warn("a pull brings links back", False, "no location in the index to link")
         return
     org = unique[0]
 
@@ -588,30 +588,115 @@ def a_pull_brings_links_back() -> None:
         path = pathlib.Path(tmp) / "canon.md"
         path.write_text("---\nentity: scratch\nwa_template: ethnicity\n---\n\n"
                         "# Scratch\n\n## Feminine Names\n\nNone.\n", encoding="utf-8")
-        live = {"organizations": [{"id": org["id"], "title": org["title"]}]}
+        live = {"locations": [{"id": org["id"], "title": org["title"]}]}
         rows = publish._pull_links(path, "ethnicity", live)
         check("a link the file lacks is offered as a row",
               [(r["label"], r["value"]) for r in rows]
-              == [("Related Organizations", org["title"])], str(rows))
+              == [("Related Locations", org["title"])], str(rows))
         check("and it resolves to the same article on the way out",
               "problem" not in rows[0] if rows else False, str(rows))
 
         path.write_text(path.read_text(encoding="utf-8").replace(
             "## Feminine Names",
-            f"## Vital Statistics\n\n- **Related Organizations:** {org['title']}\n\n"
+            f"## Vital Statistics\n\n- **Related Locations:** {org['title']}\n\n"
             "## Feminine Names"), encoding="utf-8")
         wa_sidebar.forget_corpus()
         check("a row already naming the article is left alone",
               publish._pull_links(path, "ethnicity", live) == [])
 
-        stray = {"organizations": [{"id": "00000000-0000-0000-0000-000000000000",
-                                    "title": org["title"]}]}
+        stray = {"locations": [{"id": "00000000-0000-0000-0000-000000000000",
+                                "title": org["title"]}]}
         rows = publish._pull_links(path, "ethnicity", stray)
         check("a title that would find a different article is reported, not written",
               bool(rows) and "problem" in rows[0], str(rows))
         check("an empty link on the site is never written back",
-              publish._pull_links(path, "ethnicity", {"organizations": []}) == [])
+              publish._pull_links(path, "ethnicity", {"locations": []}) == [])
+        mirrored = {"organizations": [{"id": "x", "title": "Anything"}]}
+        check("a field World Anvil fills in from other articles is never pulled",
+              publish._pull_links(path, "ethnicity", mirrored) == [])
     wa_sidebar.forget_corpus()
+
+
+def an_article_made_on_the_site_comes_in() -> None:
+    """An article made on World Anvil is brought into the corpus.
+
+    Built on a made-up article, read from a stand-in for the site, written into
+    a folder made for the purpose and removed afterwards along with the
+    manifest row and the cached copy. Nothing reaches World Anvil.
+    """
+    print("\nan article made on the site comes in")
+    import json as _json
+    from types import SimpleNamespace
+    from api import publish
+    from wa import push as wa_push
+    from wa import sidebar as wa_sidebar
+
+    unique = [rows[0] for (cls, _), rows in wa_sidebar._index().items()
+              if cls == "Organization" and len(rows) == 1]
+    if not unique:
+        warn("an article made on the site comes in", False,
+             "no organization in the index to link")
+        return
+    org = unique[0]
+    wa_id = "00000000-5e1f-7e57-0000-1a4f0b7e57ed"
+    article = {
+        "id": wa_id, "title": "Selftest Import Probe", "templateType": "species",
+        "state": "private", "icon": "", "category": None,
+        "content": "Made on the site and nowhere else.",
+        "anatomy": "Four legs.",
+        "relatedOrganizations": [{"id": org["id"], "title": org["title"]}],
+        "updateDate": {"date": "2026-10-08 00:00:00.000000"},
+    }
+    folder = REPO / "starverse" / "zz-selftest-import"
+    manifest = REPO / publish.MANIFEST
+    manifest_was = manifest.read_bytes() if manifest.is_file() else None
+    cache = wa_push.CACHE / f"{wa_id}.json"
+    real = publish._push_module
+    stand = SimpleNamespace(**{name: getattr(wa_push, name) for name in dir(wa_push)
+                               if not name.startswith("__")})
+    stand.fetch = lambda _id: _json.loads(_json.dumps(article))
+
+    def outcome(*args) -> object:  # noqa: ANN002
+        try:
+            return publish.import_article(*args, commit=False)
+        except publish.PublishError as exc:
+            return exc
+
+    try:
+        publish._push_module = lambda: stand
+        bad_folder = outcome(wa_id, "elsewhere/species", "pre-fall")
+        bad_era = outcome(wa_id, "starverse/zz-selftest-import", "someday")
+        made = outcome(wa_id, "starverse/zz-selftest-import", "pre-fall")
+        canon = folder / "selftest-import-probe" / "canon.md"
+        text = canon.read_text(encoding="utf-8") if canon.is_file() else ""
+        wa_sidebar.forget()
+        again = outcome(wa_id, "starverse/zz-selftest-import", "pre-fall")
+    finally:
+        publish._push_module = real
+        shutil.rmtree(folder, ignore_errors=True)
+        cache.unlink(missing_ok=True)
+        if manifest_was is not None:
+            manifest.write_bytes(manifest_was)
+        wa_sidebar.forget()
+
+    check("a folder outside the two roots is refused",
+          isinstance(bad_folder, publish.PublishError), str(bad_folder))
+    check("an era that is not one is refused",
+          isinstance(bad_era, publish.PublishError), str(bad_era))
+    check("the article comes in, in a folder made for it",
+          isinstance(made, dict) and made.get("slug") == "selftest-import-probe"
+          and not made.get("failed"), str(made)[:200])
+    check("with its id, template and the era chosen",
+          f"wa_id: {wa_id}" in text and "wa_template: species" in text
+          and "era: pre-fall" in text, text[:200])
+    check("its prose comes in under the fields it sits in",
+          "## Anatomy & Morphology\n\nFour legs." in text, text[:300])
+    check("and its links as Vital Statistics rows",
+          f"- **Related Organizations:** {org['title']}" in text, text[:400])
+    check("one already in the corpus is refused",
+          isinstance(again, publish.PublishError) and "already" in str(again),
+          str(again))
+    check("and nothing is left behind", not folder.exists() and not cache.exists())
 
 
 def renaming_a_category_carries_its_articles() -> None:
