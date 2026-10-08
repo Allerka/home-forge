@@ -336,6 +336,8 @@ export type PublishStatus = {
   forced?: boolean;
   /** Where the overwritten article was saved, relative to the repository. */
   keptCopy?: string | null;
+  /** The front page's list, rewritten after a push that sent something. */
+  homepage?: HomepageResult | null;
 };
 
 export type Commit = {
@@ -496,6 +498,8 @@ export type Created = {
   reason?: string;
   /** Categories the file named that World Anvil lacked, made first. */
   categoriesMade?: string[];
+  /** The front page's list, rewritten once the article exists. */
+  homepage?: HomepageResult | null;
 };
 
 export function createOnWorldAnvil(slug: string, title?: string) {
@@ -605,6 +609,43 @@ export function setCategoryRedirect(path: string, article: string) {
       body: JSON.stringify({ path, article }),
     },
   );
+}
+
+/** How the front page's list of recent articles is kept. */
+export type HomepageSettings = {
+  enabled: boolean;
+  count: number;
+  /** Which of the world's four homepage blocks it is written into. */
+  block: string;
+  blocks: string[];
+  most: number;
+};
+
+/** What rewriting the list did. Carried by a push, a create, and a state
+ *  change too, where `error` says it failed without failing the publish. */
+export type HomepageResult = {
+  changed?: boolean;
+  off?: boolean;
+  articles?: string[];
+  block?: string;
+  cleared?: string | null;
+  error?: string;
+};
+
+export function homepageSettings() {
+  return json<HomepageSettings>("/api/homepage");
+}
+
+export function saveHomepage(change: { enabled?: boolean; count?: number; block?: string }) {
+  return json<HomepageResult>("/api/homepage", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+}
+
+export function refreshHomepage() {
+  return json<HomepageResult>("/api/homepage/refresh", { method: "POST" });
 }
 
 /** An article World Anvil holds that no file in the corpus does. */
@@ -1155,6 +1196,8 @@ export type StateChange = Detail & {
   changed: boolean;
   verified: boolean;
   commit: Commit | null;
+  /** The front page's list, rewritten when the article's state changed. */
+  homepage?: HomepageResult | null;
 };
 
 export function setArticleState(slug: string, state: "public" | "private") {
@@ -1462,6 +1505,8 @@ export type BulkResult = {
   failed: { slug: string; reason: string }[];
   skipped: { slug: string; reason: string; commit?: Commit | null }[];
   verified: boolean;
+  /** The front page's list, rewritten once at the end when anything went. */
+  homepage?: HomepageResult | null;
 };
 
 /** Entities that exist here and not yet on World Anvil. */
@@ -1534,6 +1579,8 @@ export type BulkPullResult = {
 export type CreatedAll = {
   created: Created[];
   failed: { slug: string; reason: string }[];
+  /** The front page's list, rewritten once at the end when anything was made. */
+  homepage?: HomepageResult | null;
 };
 
 /** Which loop a job runs: a check, reading back what moved on the site,

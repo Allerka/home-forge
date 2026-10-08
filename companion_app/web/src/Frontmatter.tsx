@@ -5,6 +5,7 @@ import {
   setArticleState,
 } from "./api";
 import IconPicker from "./IconPicker";
+import { homepageWords } from "./homepageWords";
 
 type Options = {
   categories: Category[];
@@ -197,10 +198,13 @@ export default function Frontmatter({
       onLive();
       // World Anvil answers a write it ignored with the same success as one it
       // kept, so this says what it holds now, read back.
+      // Made public it can join the front page's list; made private it leaves.
+      const front = done.homepage && !done.homepage.off
+        ? ` ${homepageWords(done.homepage)}` : "";
       setStateSaid(done.verified
         ? { text: `Now ${done.state}${done.state === "public" ? " and out of Draft" : ""}` +
             " on World Anvil" +
-            (done.commit?.committed ? ` (${done.commit.sha}).` : "."), bad: false }
+            (done.commit?.committed ? ` (${done.commit.sha}).` : ".") + front, bad: false }
         : { text: `World Anvil kept it ${done.state || "unchanged"}` +
             (done.draft ? " and a Draft" : "") +
             `; the change to ${next} did not take.`, bad: true });

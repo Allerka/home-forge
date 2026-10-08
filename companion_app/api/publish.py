@@ -966,7 +966,8 @@ def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     return payload
 
 
-def push(slug: str, commit: bool = True, force: bool = False) -> dict:
+def push(slug: str, commit: bool = True, force: bool = False,
+         homepage: bool = True) -> dict:
     """Send the differing fields. Refuses while the remote has moved.
 
     A successful push commits the entity's own files and the manifest entry
@@ -979,6 +980,9 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     a field the API had set — so the conflict is not always somebody's work.
     The live article is written to `schemas/overwritten/` first, whole, because
     what force throws away is the only copy of it.
+
+    `homepage` rewrites the front page's list of recent articles afterwards. A
+    bulk push turns it off and rewrites the list once at the end.
     """
     plan = status(slug)
     if not plan["tracked"]:
@@ -1034,10 +1038,12 @@ def push(slug: str, commit: bool = True, force: bool = False) -> dict:
     # Only a push that landed in full is committed. A field that did not land
     # leaves the file and the site disagreeing, and a commit saying otherwise
     # would be the record a person trusts later.
+    done = commit_for(slug, sorted(payload), kept) if commit and not failed else None
     return {**plan, "pushed": sorted(payload), "failed": failed,
             "verified": not failed, "forced": bool(kept), "keptCopy": kept,
-            "commit": commit_for(slug, sorted(payload), kept)
-            if commit and not failed else None}
+            "commit": done,
+            # The article just changed, so the front page's list may have too.
+            "homepage": _homepage_after() if homepage else None}
 
 
 MANIFEST = "companion_app/state/manifest.json"
@@ -1476,7 +1482,8 @@ def record(slug: str) -> None:
         wa_manifest.save(rows)
 
 
-def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
+def create(slug: str, title: str | None = None, commit: bool = True,
+           homepage: bool = True) -> dict:
     """Create the entity on World Anvil as a private draft, and send the rest.
 
     Private, because a new article appearing on a live world should be a
@@ -1566,7 +1573,7 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
     # than raises, and leaves the manifest alone so the next check reads it.
     sent, failed, reason, committed = [], [], "", None
     try:
-        rest = push(slug, commit=commit)
+        rest = push(slug, commit=commit, homepage=False)
         sent, failed = rest.get("pushed") or [], rest.get("failed") or []
         committed = rest.get("commit")
     except PublishError as exc:
@@ -1575,7 +1582,10 @@ def create(slug: str, title: str | None = None, commit: bool = True) -> dict:
             "draft": held_draft,
             "asked": {"state": payload.get("state"), "draft": payload.get("isDraft")},
             "pushed": sent, "failed": failed, "reason": reason,
-            "commit": committed, "categoriesMade": made_categories}
+            "commit": committed, "categoriesMade": made_categories,
+            # A new article, so the front page's list may have a new entry. A
+            # bulk create turns this off and rewrites the list once at the end.
+            "homepage": _homepage_after() if homepage else None}
 
 
 def _with_wa_id(text: str, article_id: str) -> str:
@@ -2547,10 +2557,14 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
         folder = path.parent.relative_to(REPO).as_posix()
         done = commit_paths(REPO, [folder], f"Make {entity.title} {state}",
                             f"World Anvil now holds the article as {state}; it was {was or 'unknown'}.")
+    changed = was != landed or was_draft != draft
     return {**entities.detail(slug), "state": landed, "was": was,
             "draft": draft, "wasDraft": was_draft,
-            "changed": was != landed or was_draft != draft,
-            "verified": verified, "commit": done}
+            "changed": changed,
+            "verified": verified, "commit": done,
+            # Made public it can go on the front page's list; made private it
+            # has to come off.
+            "homepage": _homepage_after() if changed else None}
 
 
 def _chronicle(book: str):  # noqa: ANN202 - one of two modules
@@ -3003,7 +3017,8 @@ def create_all(slugs: list[str], watch: Watch | None = None) -> dict:
         if watch and watch(at, len(slugs), titles.get(slug, slug), answer()):
             break
         try:
-            made.append(create(slug))
+            # The front page's list is rewritten once, below, not per article.
+            made.append(create(slug, homepage=False))
             tries.answered()
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
@@ -3015,6 +3030,8 @@ def create_all(slugs: list[str], watch: Watch | None = None) -> dict:
         time.sleep(module.THROTTLE)
 
     found = answer()
+    if made:
+        found["homepage"] = _homepage_after()
     if watch:
         watch(len(made) + len(failed), len(slugs), "", found)
     return found
@@ -3143,6 +3160,128 @@ def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
     return found
 
 
+def refresh_homepage(force: bool = False) -> dict:
+    """Rewrite the world's front-page list of recent articles.
+
+    World Anvil's own Recent Articles list is picked by hand in its editor and
+    the API cannot pick for it, so the list is written into one of the world's
+    homepage blocks instead. See `wa/homepage.py` for what goes in.
+
+    `force` runs it while it is switched off, which is what the World page's
+    button does. A block holding text this tool did not write is never
+    overwritten. The write is read back, since World Anvil answers a write it
+    ignored with the same 200 as one it kept.
+    """
+    from wa import homepage
+
+    held = homepage.settings()
+    if not held["enabled"] and not force:
+        return {"off": True, **held}
+    module = _push_module()
+    try:
+        chosen = homepage.recent(_world_article_stubs(), held["count"])
+        live = _world_live()
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "reading the world's articles") from exc
+    text = homepage.render(chosen)
+    was = live.get(held["block"]) or ""
+    titles = [a["title"] for a in chosen]
+    if not homepage.ours(was):
+        raise PublishError(
+            f"the homepage block it writes to ({held['block']}) holds text written "
+            "by hand, so it was left alone. Choose another block on the World page.")
+    if module.normalise(was) == module.normalise(text):
+        return {"changed": False, "articles": titles, **held}
+    try:
+        _world_patch({held["block"]: text})
+        landed = _world_live().get(held["block"]) or ""
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "writing the homepage list") from exc
+    if module.normalise(landed) != module.normalise(text):
+        raise PublishError("World Anvil answered yes, and the homepage block still "
+                           "holds what it held before. The write did not take.")
+    return {"changed": True, "articles": titles, **held}
+
+
+def set_homepage(enabled: bool | None = None, count: int | None = None,
+                 block: str | None = None) -> dict:
+    """Change how the front page's list is kept, and bring the site in line.
+
+    Moving it to another block, or switching it off, empties the block it was
+    in, so the old list does not stay on the front page beside the new one or
+    after it was turned off. Only a block holding what this tool wrote is
+    emptied. Switched on, the list is rewritten straight away.
+    """
+    from wa import homepage
+
+    before = homepage.settings()
+    wanted = {**before, **{k: v for k, v in
+                           (("enabled", enabled), ("count", count), ("block", block))
+                           if v is not None}}
+    leaving = before["enabled"] and (not wanted["enabled"]
+                                     or wanted["block"] != before["block"])
+    # Asked before anything is changed or saved, so a refusal leaves the site
+    # and the setting as they were: a hand-written target block, found only
+    # after the old block was emptied, once took the list off the front page.
+    if wanted["enabled"] and wanted["block"] != before["block"]:
+        try:
+            target = _world_live().get(wanted["block"]) or ""
+        except Exception as exc:  # noqa: BLE001
+            raise _failure(exc, "reading the world") from exc
+        if not homepage.ours(target):
+            raise PublishError(
+                f"{wanted['block']} holds text written by hand, so the list was not "
+                "moved there. Choose an empty block.")
+    try:
+        now = homepage.save_settings(enabled, count, block)
+    except ValueError as exc:
+        raise PublishError(str(exc)) from exc
+
+    cleared = None
+    if leaving:
+        try:
+            was = _world_live().get(before["block"]) or ""
+            if was.strip() and homepage.ours(was):
+                _world_patch({before["block"]: ""})
+                if (_world_live().get(before["block"]) or "").strip():
+                    raise PublishError(
+                        f"World Anvil answered yes, and {before['block']} still holds "
+                        "the old list. The write did not take.")
+                cleared = before["block"]
+        except PublishError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise _failure(exc, "emptying the block the list was in") from exc
+
+    result = refresh_homepage() if now["enabled"] else {"off": True, **now}
+    return {**result, "cleared": cleared}
+
+
+def homepage_settings() -> dict:
+    """How the front page's list is kept. Reads nothing from the site."""
+    from wa import homepage
+    return {**homepage.settings(), "blocks": list(homepage.BLOCKS),
+            "most": homepage.MOST}
+
+
+def _homepage_after() -> dict:
+    """Rewrite the homepage list after a publish. Never raises.
+
+    The publish has already landed by the time this runs, so a failure here is
+    said beside it rather than turning the publish into one.
+    """
+    try:
+        return refresh_homepage()
+    except PublishError as exc:
+        return {"error": str(exc)}
+    except Exception as exc:  # noqa: BLE001 - reported, never raised
+        return {"error": str(_failure(exc, "rewriting the homepage list"))}
+
+
 def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
     """Push the named entities one at a time, carrying on past a failure.
 
@@ -3173,7 +3312,8 @@ def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
         if again:
             _forget(failed, slug)
         try:
-            result = push(slug)
+            # The front page's list is rewritten once, below, not per article.
+            result = push(slug, homepage=False)
         except PublishError as exc:
             failed.append({"slug": slug, "reason": str(exc)})
             tries.failed(slug, exc)
@@ -3195,6 +3335,8 @@ def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
         time.sleep(module.THROTTLE)
 
     found = answer()
+    if done:
+        found["homepage"] = _homepage_after()
     if watch:
         watch(len(done) + len(failed) + len(skipped), tries.total, "", found)
     return found

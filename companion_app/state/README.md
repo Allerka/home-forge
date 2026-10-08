@@ -11,6 +11,11 @@ canon and none of it is edited by hand.
 | `chronology.json` | the original chronology import | yes, and stale |
 | `legacy-chronology-overlay.json` | the chronology editor, AD tab | yes |
 | `legacy-chronology-state.json` | pushing AD entries | no, gitignored |
+| `homepage.json` | the World page's front-page list settings | yes |
+
+`homepage.json` says whether the front page's list of recent articles is kept,
+how many articles it shows, and which of the world's four homepage blocks it is
+written into. Absent, the list is on, at ten, in the first block.
 
 `manifest.json` is one row per entity: the path, the World Anvil id, a hash of
 the publishable fields as they would be sent, and the remote `updateDate` seen

@@ -94,6 +94,15 @@ function serving(body: WorldStatus, after?: WorldStatus) {
   const sent: { url: string; method: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
+    // The front page's list has a panel of its own on this page.
+    if (url === "/api/homepage" && method === "GET") {
+      return Promise.resolve(new Response(JSON.stringify({
+        enabled: true, count: 10, block: "homepageContent1",
+        blocks: ["homepageContent1", "homepageContent2", "homepageContent3",
+                 "homepageContent4"],
+        most: 50,
+      }), { status: 200 }));
+    }
     if (method !== "GET") {
       sent.push({
         url, method,

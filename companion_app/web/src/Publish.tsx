@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Created, PublishStatus, PullStatus } from "./api";
+import { HomepageNote } from "./HomepageList";
 import {
   categoriesToMake,
   confirmCategories,
@@ -255,6 +256,7 @@ export default function Publish({
               send it.
             </span>
           )}
+          <HomepageNote result={created.homepage} />
         </p>
       )}
 
@@ -587,6 +589,7 @@ export default function Publish({
           ) : done.commit && done.commit.reason !== "nothing to commit" ? (
             <span className="text-amber-700"> Not committed: {done.commit.reason}</span>
           ) : null}
+          <HomepageNote result={done.homepage} />
         </p>
       )}
     </section>
