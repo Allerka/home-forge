@@ -94,6 +94,12 @@ MULTI_MARK = "(multi)"
 # file reads "Past Rabks".
 ABSENT = "not on the editor page, never returned by the API"
 
+# A field World Anvil fills in itself from other articles pointing at this one.
+# The API returns it and the editor does not show it, so it is read and never
+# written: Norlish's Related Organizations is Norland's Related Ethnicities
+# seen from the other end.
+MIRRORED = "not on the editor page, filled in from other articles"
+
 # Read off the editor page of a probe article, which gave the label and the key
 # and not the widget. Nothing can be offered for one until a real article of
 # that template shows what it takes.
@@ -111,7 +117,12 @@ class Field:
     @property
     def offered(self) -> bool:
         """Whether a person can be asked to fill this field."""
-        return self.note not in (ABSENT, UNKNOWN_KIND)
+        return self.note not in (ABSENT, UNKNOWN_KIND, MIRRORED)
+
+    @property
+    def mirrored(self) -> bool:
+        """Filled in by World Anvil from the other end of a relationship."""
+        return self.note == MIRRORED
 
     @property
     def holds_text(self) -> bool:

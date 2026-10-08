@@ -68,7 +68,7 @@ def resolution_rules_hold() -> None:
 
     # A title carrying a separator resolves whole rather than being split into
     # parts that name nothing. Druids/Druidism is one article.
-    whole = field("ethnicity", "Related Organizations")
+    whole = field("person", "Affiliated Organizations, Extended")
     try:
         found = wa_sidebar.resolve_many(whole, "Druids/Druidism")
         check("a slash inside a title does not split it",

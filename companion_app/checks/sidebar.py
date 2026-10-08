@@ -182,15 +182,18 @@ def sidebar_choices_offered() -> None:
               and f.label in {r["label"] for r in wa_sidebar.field_choices(t)}]
     check("a field neither the editor nor the API has is not offered", not absent,
           ", ".join(f"{t}.{label}" for t, label in absent[:4]))
-    # 82 fields the editor does not show and the API never returns. They stay in
+    # 82 fields the editor does not show and the API never returns, and 3 the
+    # API returns that World Anvil fills in from other articles. They stay in
     # the reference for the record and cannot be offered. Nothing is held back
     # for want of a widget any more: every kind was read from the editor's DOM.
     held = [f.note for t in wa_templates.registry()
             for f in wa_templates.fields(t) if not f.offered]
     check("the reference still records what it cannot offer",
-          len(held) == 82 and held.count(wa_templates.ABSENT) == 82,
-          "%d total, %d absent, %d without a kind"
+          len(held) == 85 and held.count(wa_templates.ABSENT) == 82
+          and held.count(wa_templates.MIRRORED) == 3,
+          "%d total, %d absent, %d mirrored, %d without a kind"
           % (len(held), held.count(wa_templates.ABSENT),
+             held.count(wa_templates.MIRRORED),
              held.count(wa_templates.UNKNOWN_KIND)))
 
     # Every drop-down the world can reach, with its whole option list.

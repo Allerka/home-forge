@@ -269,6 +269,26 @@ INVERSE = {
 }
 INVERSE_KEYS = frozenset(INVERSE)
 
+# Fields marked in the reference as filled in from other articles, and the
+# field on the other article that fills them. Keyed by template as well, since
+# the same key is the article's own on other templates: a ritual's Related
+# Organizations is set on the ritual.
+MIRRORED_FROM = {
+    "ethnicity.organizations": "each organization's Related Ethnicities",
+    "ethnicity.people": "each person's Ethnicity",
+    "ethnicity.persons": "each person's Other Ethnicities/Cultures",
+}
+
+
+def filled_from(field: wa_templates.Field, template: str = "") -> str:
+    """Where a field World Anvil fills in itself takes its value. "" if it does not."""
+    if field.key in INVERSE:
+        return INVERSE[field.key]
+    if field.mirrored:
+        return MIRRORED_FROM.get(f"{template.lower()}.{field.key}",
+                                 "the articles that point at this one")
+    return ""
+
 # How a row separates several articles. A value is tried whole first, so
 # "Druids/Druidism" resolves as the one article it names rather than splitting
 # into two that do not exist; only a value that answers to nothing is split.
@@ -282,11 +302,12 @@ def resolve_many(field: wa_templates.Field, value: str,
     Raises Unresolved naming the part that failed, so a row listing three
     articles and mistyping one says which.
     """
-    if field.key in INVERSE_KEYS:
+    source = filled_from(field, template)
+    if source:
         raise Unresolved(
             f"{field.label} is the other side of another field's relationship "
-            "and World Anvil refuses to write it directly. It follows from "
-            f"{INVERSE[field.key]}, so set it there")
+            "and World Anvil fills it in itself. It follows from "
+            f"{source}, so set it there")
 
     single = wa_templates.Field(field.label, field.key, field.section,
                                 field.input.replace(wa_templates.MULTI_MARK, "").strip())
@@ -652,7 +673,7 @@ def field_choices(template: str) -> list[dict]:
                "hint": wa_templates.hint(template, field.key),
                # Filled in from the other article's side and refused here, so
                # it is recognised on a row that has it and not suggested.
-               "inverse": INVERSE.get(field.key, "")}
+               "inverse": filled_from(field, template)}
         if row["inverse"]:
             row["offered"] = False
 

@@ -719,12 +719,21 @@ three groups, Major Organizations (`majorOrganizations`), then Footnotes.
 | Parent ethnicities | `parents` | search → Ethnicity (multi) |
 | Diverged ethnicities | `children` | search → Ethnicity (multi) | not on the editor page, never returned by the API |
 | Encompassed species | `species` | search → Species (multi) | not on the editor page, never returned by the API |
-| Related Organizations | `organizations` | search → Organization (multi) |
+| Related Organizations | `organizations` | search → Organization (multi) | not on the editor page, filled in from other articles |
 | Related Items | `items` | search → Item (multi) | not on the editor page, never returned by the API |
 | Related Myths | `myths` | search → Myth (multi) | not on the editor page, never returned by the API |
 | Languages spoken | `relatedlanguages` | search → Language (multi) | not on the editor page, never returned by the API |
 | Related Locations | `locations` | search → Location (multi) |
+| Members | `people` | search → Person (multi) | not on the editor page, filled in from other articles |
+| Members by another ethnicity | `persons` | search → Person (multi) | not on the editor page, filled in from other articles |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
+
+The editor shows two of these: Parent ethnicities and Related Locations. World
+Anvil fills the three marked as filled in from other articles itself, and the
+labels on Members and Members by another ethnicity are this reference's, since
+the editor gives them none: Related Organizations from each organization's
+Related Ethnicities, Members from each person's Ethnicity, and Members by
+another ethnicity from each person's Other Ethnicities/Cultures.
 
 ---
 
