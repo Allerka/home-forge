@@ -1,13 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import MapsPage from "./MapsPage";
 import type { MapPin } from "./api";
 
 /**
- * The pins on the world's maps. An unlinked pin is offered the article its
- * title names, from a list of every article, and nothing is written until
- * Link is pressed.
+ * The pins on the world's maps, listed under each map with a title and an
+ * article that can both be changed. An unlinked pin starts out offered the
+ * article its title names. Nothing is written until Save.
  */
 
 afterEach(() => {
@@ -18,6 +18,7 @@ afterEach(() => {
 const ARTICLES = [
   { id: "s1", title: "Westfall", class: "Settlement" },
   { id: "o1", title: "Norland", class: "Organization" },
+  { id: "c1", title: "Norland City", class: "Settlement" },
 ];
 
 function pin(over: Partial<MapPin>): MapPin {
@@ -26,57 +27,68 @@ function pin(over: Partial<MapPin>): MapPin {
 }
 
 function backend(pins: MapPin[]) {
-  const sent: unknown[] = [];
-  vi.stubGlobal("fetch", async (_url: string, init?: RequestInit) => {
-    if (init?.method === "POST") {
-      const body = JSON.parse(String(init.body));
-      sent.push(body);
-      return new Response(JSON.stringify({
-        linked: body.links.map((l: { id: string }) => ({ id: l.id, title: "Westfall",
-                                                          field: "targetLocation" })),
-        failed: [],
-      }));
+  const sent: { url: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (init?.method === "PATCH") {
+      sent.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ id: "x", changed: ["title"], failed: [], link: null }));
+    }
+    if (url.startsWith("/api/maps/types")) {
+      return new Response(JSON.stringify({ types: [] }));
     }
     return new Response(JSON.stringify({
-      pins, maps: [{ id: "m1", title: "World Map", pins: pins.length }],
+      pins, maps: [{ id: "m1", title: "World Map", pins: pins.length, image: "", places: [] }],
       articles: ARTICLES,
     }));
   });
   return sent;
 }
 
-test("each unlinked pin is offered the article its title names", async () => {
+const LINKED = pin({ id: "k3", title: "Norland City", article: null,
+                     linked: { field: "targetLocation", id: "c1", title: "Norland City" } });
+
+test("every pin's title and article can be changed in the list", async () => {
   backend([
     pin({}),
     pin({ id: "k2", title: "", article: null, problem: "the pin has no title to go by" }),
-    pin({ id: "k3", title: "Norland City", article: null,
-          linked: { field: "targetLocation", id: "c1", title: "Norland City" } }),
+    LINKED,
   ]);
   render(<MapsPage onClose={() => {}} />);
-  const choice = await screen.findByLabelText("article for Westfall");
-  expect((choice as HTMLSelectElement).value).toBe("s1");
-  // Every article is offered, plus leaving it unlinked.
-  expect(choice.querySelectorAll("option")).toHaveLength(ARTICLES.length + 1);
-  expect((screen.getByLabelText("article for an untitled pin") as HTMLSelectElement).value)
-    .toBe("");
+  // An unlinked pin starts with the article its title names.
+  const proposed = await screen.findByLabelText("article for Westfall");
+  expect((proposed as HTMLSelectElement).value).toBe("s1");
+  expect(screen.getByText("proposed from the pin's title")).toBeTruthy();
+  // A linked pin can be changed too, and shows what it opens.
+  expect((screen.getByLabelText("article for Norland City") as HTMLSelectElement).value)
+    .toBe("c1");
+  expect((screen.getByLabelText("title of Norland City") as HTMLInputElement).value)
+    .toBe("Norland City");
   expect(screen.getByText("the pin has no title to go by")).toBeTruthy();
-  // A linked pin says what it opens and offers nothing to change.
-  expect(screen.queryByLabelText("article for Norland City")).toBeNull();
-  expect(screen.getByRole("button", { name: "Link 1 pin" })).toBeTruthy();
+  // The proposal is a change waiting to be saved; nothing else is yet.
+  expect(screen.getByRole("button", { name: "Save 1 pin" })).toBeTruthy();
 });
 
-test("linking sends only the pins given an article, and says how it went", async () => {
-  const sent = backend([
-    pin({}),
-    pin({ id: "k2", title: "", article: null, problem: "the pin has no title to go by" }),
-  ]);
+test("saving sends each changed pin only what changed in it", async () => {
+  const sent = backend([pin({}), LINKED]);
   render(<MapsPage onClose={() => {}} />);
-  const untitled = await screen.findByLabelText("article for an untitled pin");
-  await userEvent.selectOptions(untitled, "o1");
-  const header = screen.getByRole("button", { name: "Link 2 pins" });
-  await userEvent.click(header);
-  await waitFor(() => expect(sent).toHaveLength(1));
-  expect(sent[0]).toEqual({ links: [{ id: "k1", article: "s1" }, { id: "k2", article: "o1" }] });
-  expect(await screen.findByText(/Linked 2 pins, each read back/)).toBeTruthy();
-  expect(within(document.body).getByText("World Map")).toBeTruthy();
+  const title = await screen.findByLabelText("title of Norland City");
+  await userEvent.clear(title);
+  await userEvent.type(title, "Norland");
+  await userEvent.selectOptions(screen.getByLabelText("article for Norland City"), "o1");
+  await userEvent.click(screen.getByRole("button", { name: "Save 2 pins" }));
+  await waitFor(() => expect(sent).toHaveLength(2));
+  expect(sent).toEqual([
+    { url: "/api/maps/pins/k1", body: { article: "s1" } },
+    { url: "/api/maps/pins/k3", body: { title: "Norland", article: "o1" } },
+  ]);
+  expect(await screen.findByText(/Saved 2 pins, each read back/)).toBeTruthy();
+});
+
+test("taking a link off sends it as nothing", async () => {
+  const sent = backend([LINKED]);
+  render(<MapsPage onClose={() => {}} />);
+  await userEvent.selectOptions(await screen.findByLabelText("article for Norland City"), "");
+  await userEvent.click(screen.getByRole("button", { name: "Save 1 pin" }));
+  await waitFor(() => expect(sent).toEqual([
+    { url: "/api/maps/pins/k3", body: { article: "" } }]));
 });

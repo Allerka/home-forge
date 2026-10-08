@@ -1,7 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import MapCanvas, { changes, draftOf } from "./MapCanvas";
+import MapCanvas from "./MapCanvas";
+import { changes, draftOf } from "./pinDraft";
 import type { MapPlace, WorldMap } from "./api";
 
 /**
