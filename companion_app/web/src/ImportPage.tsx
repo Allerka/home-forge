@@ -33,6 +33,9 @@ export default function ImportPage({
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // What reading the world's list found about the saved copies.
+  const [sweep, setSweep] = useState<{ retired: string[]; gone: string[]; held: string }>(
+    { retired: [], gone: [], held: "" });
   // Rows where a new folder is being named rather than one picked.
   const [naming, setNaming] = useState<Record<string, boolean>>({});
 
@@ -43,6 +46,8 @@ export default function ImportPage({
       .then((found) => {
         setArticles(found.articles);
         setFolders(found.folders);
+        setSweep({ retired: found.retired ?? [], gone: found.goneButFiled ?? [],
+                   held: found.sweepHeld ?? "" });
         setEras(found.eras);
         setChoices(Object.fromEntries(
           found.articles.map((a) => [a.id, { folder: a.folder, era: a.era }])));
@@ -108,6 +113,20 @@ export default function ImportPage({
       <div className="flex-1 overflow-y-auto px-6 py-4 text-sm">
         {error && <p className="mb-3 text-red-700">{error}</p>}
         {said && <p className="mb-3 text-emerald-800">{said}</p>}
+        {sweep.retired.length > 0 && (
+          <p className="mb-3 text-xs text-slate-600">
+            World Anvil no longer has {sweep.retired.join(", ")}, so the saved
+            copies were moved to <span className="font-mono">schemas/deleted/</span>.
+          </p>
+        )}
+        {sweep.gone.length > 0 && (
+          <p className="mb-3 text-xs text-amber-800">
+            World Anvil no longer has {sweep.gone.join(", ")}, but a file in the
+            corpus still names {sweep.gone.length === 1 ? "it" : "them"}. Delete
+            the file or create the article again; nothing was moved.
+          </p>
+        )}
+        {sweep.held && <p className="mb-3 text-xs text-amber-800">{sweep.held}.</p>}
 
         {articles === null && !error && (
           <p className="text-slate-500">Reading the world's articles from World Anvil…</p>

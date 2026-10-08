@@ -3160,6 +3160,21 @@ def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
     return found
 
 
+def _sweep(stubs: list[dict]) -> dict:
+    """Move aside saved copies of articles the world's full list no longer names.
+
+    Called wherever the complete list has just been read. See `wa/retire.py`.
+    """
+    from wa import retire
+    from wa import sidebar as wa_sidebar
+
+    found = retire.retire_unlisted({s["id"] for s in stubs if s.get("id")},
+                                   set(_claimed()))
+    if found["moved"]:
+        wa_sidebar.forget()
+    return found
+
+
 def refresh_homepage(force: bool = False) -> dict:
     """Rewrite the world's front-page list of recent articles.
 
@@ -3179,12 +3194,16 @@ def refresh_homepage(force: bool = False) -> dict:
         return {"off": True, **held}
     module = _push_module()
     try:
-        chosen = homepage.recent(_world_article_stubs(), held["count"])
+        stubs = _world_article_stubs()
+        chosen = homepage.recent(stubs, held["count"])
         live = _world_live()
     except PublishError:
         raise
     except Exception as exc:  # noqa: BLE001 - turned into words
         raise _failure(exc, "reading the world's articles") from exc
+    # The whole list is in hand, so saved copies of articles it no longer
+    # names are moved aside here, after every publish.
+    retired = _sweep(stubs)["moved"]
     text = homepage.render(chosen)
     was = live.get(held["block"]) or ""
     titles = [a["title"] for a in chosen]
@@ -3193,7 +3212,7 @@ def refresh_homepage(force: bool = False) -> dict:
             f"the homepage block it writes to ({held['block']}) holds text written "
             "by hand, so it was left alone. Choose another block on the World page.")
     if module.normalise(was) == module.normalise(text):
-        return {"changed": False, "articles": titles, **held}
+        return {"changed": False, "articles": titles, "retired": retired, **held}
     try:
         _world_patch({held["block"]: text})
         landed = _world_live().get(held["block"]) or ""
@@ -3204,7 +3223,7 @@ def refresh_homepage(force: bool = False) -> dict:
     if module.normalise(landed) != module.normalise(text):
         raise PublishError("World Anvil answered yes, and the homepage block still "
                            "holds what it held before. The write did not take.")
-    return {"changed": True, "articles": titles, **held}
+    return {"changed": True, "articles": titles, "retired": retired, **held}
 
 
 def set_homepage(enabled: bool | None = None, count: int | None = None,
@@ -3456,8 +3475,14 @@ def importable() -> dict:
     rows.sort(key=lambda r: (r["onboarding"], r["title"].casefold()))
     folders = {f["folder"] for f in entities.folder_options()["folders"]}
     folders |= {r["folder"] for r in rows if r["folder"]}
+    # The whole list is in hand, so the saved copies it no longer names are
+    # moved aside, and any article deleted on the site while a file still
+    # holds it is said.
+    swept = _sweep(stubs)
     return {"articles": rows, "folders": sorted(folders), "eras": list(ERAS),
-            "templates": sorted(wa_templates.registry())}
+            "templates": sorted(wa_templates.registry()),
+            "retired": swept["moved"], "goneButFiled": swept["claimed"],
+            "sweepHeld": swept["held"]}
 
 
 def _importable_row(article: dict, paths: dict[str, str],
