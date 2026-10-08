@@ -357,6 +357,19 @@ export default function Publish({
               {incoming.composed!.map((c) => c.label).join(", ")}.
             </p>
           )}
+          {(incoming.unpulled?.length ?? 0) > 0 && (
+            <div className="mt-1 text-[11px] text-amber-800">
+              Linked on World Anvil, but the titles would not find the same
+              articles again, so left out:
+              <ul className="ml-4 list-disc">
+                {incoming.unpulled!.map((u) => (
+                  <li key={u.key}>
+                    {u.label}: {u.problem}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
 

@@ -1226,6 +1226,12 @@ def _pull_compare(slug: str, path: pathlib.Path, wa_id: str, live: dict) -> dict
                 "live": len(there), "value": value}
         (sections if section else rows).append(item)
 
+    linked = _pull_links(path, template, live)
+    rows += [item for item in linked if "problem" not in item]
+    # Links the site holds that cannot be written as titles. Reported, so a
+    # pull that leaves them out does not read as the two agreeing.
+    unpulled = [item for item in linked if "problem" in item]
+
     front = entities._frontmatter(path.read_text(encoding="utf-8"))
     metadata = []
     for prop in wa_properties.PROPERTIES:
@@ -1253,8 +1259,69 @@ def _pull_compare(slug: str, path: pathlib.Path, wa_id: str, live: dict) -> dict
         # Differences a pull will not act on, reported so they are not silent.
         "blank": blank,
         "composed": composed,
+        "unpulled": unpulled,
         "uncommitted": entities._uncommitted(path.parent),
     }
+
+
+# How a pulled row names several articles. `resolve_many` tries a value whole
+# first and then splits on "/" before ";", so a title holding a slash of its own
+# ("Druids/Druidism") still comes back as the article it names.
+LINK_JOIN = "; "
+
+
+def _link_ids(value) -> set[str]:  # noqa: ANN001
+    """The article ids a live link field holds, one or several."""
+    held = value if isinstance(value, list) else [value]
+    return {v["id"] for v in held if isinstance(v, dict) and v.get("id")}
+
+
+def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
+    """Link fields the site holds and the file does not, as Vital Statistics rows.
+
+    A link comes back as the titles of the articles it points at, which is what
+    an author writes in the row and what a push resolves again. It is compared
+    by article id, so a row spelling a title differently but naming the same
+    article is left alone. An empty link on the site is never written back, the
+    same rule the text fields follow.
+    """
+    from wa import sidebar as wa_sidebar
+    from wa import templates as wa_templates
+
+    plan = wa_sidebar.sidebar_plan(path, template)
+    here = {}
+    for row in plan["links"]:
+        targets = row.get("targets") or ([row["target"]] if row.get("target") else [])
+        here[row["key"]] = (row["value"], {t["id"] for t in targets})
+
+    out = []
+    for label, field in wa_templates.sidebar_links(template).items():
+        if field.key in wa_sidebar.INVERSE_KEYS:
+            continue
+        there = live.get(field.key)
+        ids = _link_ids(there)
+        if not ids:
+            continue
+        written, resolved = here.get(field.key, ("", set()))
+        if resolved == ids:
+            continue
+        held = there if isinstance(there, list) else [there]
+        value = LINK_JOIN.join((v.get("title") or "").strip()
+                               for v in held if isinstance(v, dict))
+        item = {"key": field.key, "label": label, "local": len(written),
+                "live": len(value), "value": value, "link": True}
+        # Written back only when a push would find the same articles again. A
+        # title two articles share, or one naming an article the world index
+        # does not hold, would become a row that no longer says which.
+        try:
+            back = (wa_sidebar.resolve_many(field, value, template) if field.is_multi
+                    else [wa_sidebar.resolve(field, value, template)])
+            if {b["id"] for b in back} != ids:
+                item["problem"] = "the titles name different articles here than on the site"
+        except wa_sidebar.Unresolved as exc:
+            item["problem"] = str(exc)
+        out.append(item)
+    return out
 
 
 def pull(slug: str, commit: bool = True) -> dict:
@@ -1301,14 +1368,23 @@ def pull(slug: str, commit: bool = True) -> dict:
     # land in the file is reported rather than assumed.
     after = _cache(module, plan["wa_id"])
     now = module.local_fields(path)
+    from wa import sidebar as wa_sidebar
+    wa_sidebar.forget_corpus()
     failed = [item["key"] for item in plan["sections"] + plan["rows"]
-              if module.normalise(now.get(item["key"], ""))
+              if not item.get("link")
+              and module.normalise(now.get(item["key"], ""))
               != module.normalise(after.get(item["key"]) or "")]
+    # A link row is right when it resolves to the articles the site holds, and
+    # a title naming two articles, or none, fails here rather than passing as
+    # text that only resembles the link.
+    still = {item["key"] for item in _pull_links(
+        path, entities.summarise(path).template, after)}
+    failed += [item["key"] for item in plan["rows"]
+               if item.get("link") and item["key"] in still]
     front = entities._frontmatter(path.read_text(encoding="utf-8"))
     failed += [item["key"] for item in plan["metadata"]
                if (front.get(item["key"]) or "").strip() != item["value"]]
 
-    from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
     record(slug)
     pulled = sorted(item["key"] for item in coming)

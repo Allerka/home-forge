@@ -93,6 +93,7 @@ def main() -> int:
     surface.the_log_says_when()
     corpus.every_entity_not_one_of_them()
     publishing.the_two_directions_agree()
+    publishing.a_pull_brings_links_back()
     publishing.a_bulk_pull_carries_on_past_a_failure()
     publishing.a_job_outlives_its_page()
     converter.the_converter_on_invented_input()
