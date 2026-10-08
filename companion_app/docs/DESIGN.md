@@ -467,10 +467,25 @@ list, all read-only so far:
 - `POST /world/chronicles` and `GET /chronicle?id=<uuid>`. One chronicle,
   "History (Chronicle View)", public and currently holding no entries.
 
-Both existing timelines report `version: "legacy"` and carry no calendar
-reference, which is why a historical entry renders as a bare "3 /2" instead of a
-date. The chronicle is calendar-aware, labelling its year axis in CE. Whether
-entries placed on it render month names is untested, since it is empty.
+Both existing timelines reported `version: "legacy"` when first read and carried
+no calendar reference, which is why a historical entry rendered as a bare "3 /2"
+instead of a date.
+
+As read on 8 October 2026, that has changed. History (Timeline View) reports
+`version: "horae"`, `type: "master"` and the Common Era calendar, and Legacy of
+Meridia is also horae; only the Development Changelog is still legacy. A
+historical entry carries `timelines` as a list and `lane` as an object keyed by
+timeline id, so one entry can sit on several timelines, and the event editor
+offers every world timeline for it.
+
+**The chronicle cannot be filled from here.** It holds a timeline of its own,
+History of Meridia, which `POST /world/timelines` does not list and the event
+editor does not offer, so no historical entry can be placed on it. The chronicle
+itself reads back as a title and description only, at every granularity, and
+`POST /chronicle/{timelines,histories,events,maps,markers}` all answer 404.
+Chronicle events are made in the chronicle's own editor, by hand. The decision
+taken: History (Timeline View) stays the full chronology the app keeps in step,
+and the chronicle, if used, holds a hand-picked few events with map markers.
 
 This also explains the `/eras` 404: eras belong to the newer system.
 
