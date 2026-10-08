@@ -32,10 +32,14 @@ MOST = 50
 # The heading the block opens with, as a header the way the homepage's own
 # sections are headed. With the shape below it, it is how a block this tool
 # wrote is told apart from one written by hand.
-HEADING = "[h2]Recently written[/h2]"
+# [h1], because [h2] came out a size smaller than the sections beside it.
+HEADING = "[h1]Recently written[/h1]"
 
-# What the first version wrote: a bold line and a list of links. Still
-# recognised as this tool's own, so it is replaced rather than refused.
+# Headings earlier versions wrote over article blocks. Still recognised as
+# this tool's own, so a block holding one is replaced rather than refused.
+EARLIER_HEADINGS = ("[h2]Recently written[/h2]",)
+
+# What the first version wrote: a bold line and a list of links. Likewise.
 OLD_HEADING = "[b]Recently written[/b]"
 
 
@@ -107,7 +111,8 @@ def render(articles: list[dict]) -> str:
 # The whole of a block this tool wrote, however World Anvil spaced it out:
 # the heading and article blocks, or the first version's heading and links.
 _OURS = re.compile(
-    re.escape(HEADING) + r"(?:\s*\[articleblock:[0-9a-f-]+\])*"
+    "(?:" + "|".join(re.escape(h) for h in (HEADING, *EARLIER_HEADINGS)) + ")"
+    + r"(?:\s*\[articleblock:[0-9a-f-]+\])*"
     + "|" + re.escape(OLD_HEADING)
     + r"\s*\[ul\]\s*(?:\[li\]@\[[^\]\n]+\]\([A-Za-z]+:[0-9a-f-]+\)\[/li\]\s*)*\[/ul\]")
 
