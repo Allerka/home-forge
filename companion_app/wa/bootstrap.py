@@ -173,49 +173,60 @@ def build_plan() -> tuple[list[dict], list[tuple[str, str]]]:
             skipped.append((title, "no folder mapped for template " + repr(template)))
             continue
 
-        body: list[tuple[str, str]] = []
-        sidebar: list[tuple[str, str]] = []
-        footer: list[tuple[str, str]] = []
-        unknown: set[str] = set()
-        for field in wa_templates.fields(template):
-            value = art.get(field.key)
-            if not isinstance(value, str) or not value.strip():
-                continue
-            unknown |= unknown_tags(value)
-            # An open-ended block holds markup rather than a short value, so it
-            # is seeded as its own section like a body field. Left in the
-            # sidebar list it would become a Vital Statistics row holding a
-            # whole image tag or a paragraph of BBCode.
-            if field.section == "body" or field.key in wa_templates.OPEN_BLOCK_KEYS:
-                body.append((field.label, value))
-            elif field.section == "footer":
-                footer.append((field.label, value))
-            else:
-                sidebar.append((field.label, value))
-
-        prose = sum(len(v) for _, v in body)
-        slug = slugify(title)
-        if slug in taken:
-            slug = slug + "-" + template
-        if slug in taken:
-            slug = slug + "-" + art["id"][:6]
-        taken.add(slug)
-
-        plan.append({
-            "id": art["id"],
-            "title": title,
-            "template": template,
-            "folder": folder,
-            "slug": slug,
-            "body": body,
-            "sidebar": sidebar,
-            "footer": footer,
-            "prose": prose,
-            "status": "stub" if prose < STUB_THRESHOLD else "canon",
-            "unknown": sorted(unknown),
-            "state": art.get("state"),
-        })
+        plan.append(plan_item(art, folder, taken))
     return plan, skipped
+
+
+def plan_item(art: dict, folder: str, taken: set[str]) -> dict:
+    """One article as the file it seeds, in `folder`. Adds its slug to `taken`.
+
+    Shared by the batch seeder and the app's import of an article made on
+    World Anvil, so the two write the same file for the same article.
+    """
+    title = (art.get("title") or "").strip()
+    template = art.get("templateType") or "?"
+    body: list[tuple[str, str]] = []
+    sidebar: list[tuple[str, str]] = []
+    footer: list[tuple[str, str]] = []
+    unknown: set[str] = set()
+    for field in wa_templates.fields(template):
+        value = art.get(field.key)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        unknown |= unknown_tags(value)
+        # An open-ended block holds markup rather than a short value, so it
+        # is seeded as its own section like a body field. Left in the
+        # sidebar list it would become a Vital Statistics row holding a
+        # whole image tag or a paragraph of BBCode.
+        if field.section == "body" or field.key in wa_templates.OPEN_BLOCK_KEYS:
+            body.append((field.label, value))
+        elif field.section == "footer":
+            footer.append((field.label, value))
+        else:
+            sidebar.append((field.label, value))
+
+    prose = sum(len(v) for _, v in body)
+    slug = slugify(title)
+    if slug in taken:
+        slug = slug + "-" + template
+    if slug in taken:
+        slug = slug + "-" + art["id"][:6]
+    taken.add(slug)
+
+    return {
+        "id": art["id"],
+        "title": title,
+        "template": template,
+        "folder": folder,
+        "slug": slug,
+        "body": body,
+        "sidebar": sidebar,
+        "footer": footer,
+        "prose": prose,
+        "status": "stub" if prose < STUB_THRESHOLD else "canon",
+        "unknown": sorted(unknown),
+        "state": art.get("state"),
+    }
 
 
 # ---------------------------------------------------------------- writing
@@ -229,8 +240,9 @@ def render(item: dict) -> str:
         # servants are still raiding Meridia a thousand years later. A
         # particular monster species walking around Meridia does not — those
         # are post-Fall, whichever era the force behind them belongs to.
-        "era: " + ("both" if item["folder"].startswith("starverse/")
-                   and item["template"] != "species" else "post-fall"),
+        "era: " + (item.get("era") or (
+            "both" if item["folder"].startswith("starverse/")
+            and item["template"] != "species" else "post-fall")),
         "status: " + item["status"],
         "wa_id: " + item["id"],
         "wa_template: " + item["template"],

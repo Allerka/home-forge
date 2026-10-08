@@ -28,6 +28,8 @@ import Frontmatter from "./Frontmatter";
 import Images from "./Images";
 import World from "./World";
 import CategoriesPage from "./CategoriesPage";
+import ImportPage from "./ImportPage";
+import Mirrored from "./Mirrored";
 import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
@@ -55,6 +57,7 @@ function EntityList({
   onImages,
   onWorld,
   onCategories,
+  onImport,
   page,
 }: {
   entities: Entity[];
@@ -71,6 +74,7 @@ function EntityList({
   onImages: () => void;
   onWorld: () => void;
   onCategories: () => void;
+  onImport: () => void;
   /** The page open beside the list, which its button shows as current. */
   page?: string;
 }) {
@@ -114,6 +118,8 @@ function EntityList({
       title: "The world's own prose, and the files it lives in" },
     { kind: "categories", label: "Categories", go: onCategories,
       title: "The category tree: make, rename, move, and what each one opens" },
+    { kind: "import", label: "Import", go: onImport,
+      title: "Articles made on World Anvil that have no file here" },
     { kind: "images", label: "Pictures", go: onImages,
       title: "Every picture in the world, and what is using it" },
     { kind: "todo", label: "To do", go: onTodo,
@@ -456,8 +462,10 @@ export default function App() {
   const showImages = route.kind === "images";
   const showWorld = route.kind === "world";
   const showCategories = route.kind === "categories";
+  const showImport = route.kind === "import";
   const panelOpen =
-    showTodo || showChron || showBulk || showImages || showWorld || showCategories;
+    showTodo || showChron || showBulk || showImages || showWorld || showCategories
+    || showImport;
   // The last change made on the categories page, numbered so the same change
   // twice is still news. The editor behind it carries an unsaved category
   // choice through a rename with it.
@@ -688,6 +696,7 @@ export default function App() {
         onImages={() => go({ kind: "images" })}
         onWorld={() => go({ kind: "world" })}
         onCategories={() => go({ kind: "categories" })}
+        onImport={() => go({ kind: "import" })}
         page={route.kind}
       />
 
@@ -758,6 +767,13 @@ export default function App() {
         )}
 
         {showWorld && <World onClose={back} />}
+
+        {showImport && (
+          <ImportPage
+            onClose={back}
+            onImported={() => void listEntities().then((r) => setEntities(r.entities))}
+          />
+        )}
 
         {showCategories && (
           <CategoriesPage
@@ -989,6 +1005,7 @@ export default function App() {
                 }
                 registerSave={registerSidebarSave}
               />
+              <Mirrored rows={detail.mirrored ?? []} />
 
               {fields.map((f) => (
                 <FieldEditor

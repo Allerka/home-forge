@@ -1296,7 +1296,7 @@ def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
 
     out = []
     for label, field in wa_templates.sidebar_links(template).items():
-        if field.key in wa_sidebar.INVERSE_KEYS:
+        if wa_sidebar.filled_from(field, template):
             continue
         there = live.get(field.key)
         ids = _link_ids(there)
@@ -1324,7 +1324,7 @@ def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
     return out
 
 
-def pull(slug: str, commit: bool = True) -> dict:
+def pull(slug: str, commit: bool = True, keep: bool = True) -> dict:
     """Write what the live article holds into the local files.
 
     The file is copied to `schemas/pulled-over/` first, whole, and the entity is
@@ -1344,7 +1344,9 @@ def pull(slug: str, commit: bool = True) -> dict:
         record(slug)
         return {**plan, "pulled": [], "failed": [], "kept": None, "commit": None}
 
-    kept = _keep_the_file(slug) if plan["uncommitted"] else None
+    # `keep` is off for a file an import has only just written, which holds
+    # nothing the site does not.
+    kept = _keep_the_file(slug) if plan["uncommitted"] and keep else None
     if plan["sections"]:
         entities.rewrite(slug, {item["label"]: item["value"]
                                 for item in plan["sections"]})
@@ -3196,3 +3198,216 @@ def push_all(slugs: list[str], watch: Watch | None = None) -> dict:
     if watch:
         watch(len(done) + len(failed) + len(skipped), tries.total, "", found)
     return found
+
+
+# ---------------------------------------------------------------- importing
+
+# The roots an entity folder can sit in. An imported article goes into an
+# entity-type folder directly under one of these, made if it is not there yet:
+# the corpus adds a folder rather than nesting deeper.
+ROOTS = ("meridia", "starverse")
+
+# The category tree the Legacy of Meridia material is filed under on the site.
+# An article filed there belongs at the Starverse level and is pre-Fall.
+LEGACY = "Legacy of Meridia"
+
+ERAS = ("pre-fall", "post-fall", "both")
+
+
+def _claimed() -> dict[str, str]:
+    """wa_id -> the folder a canon.md already holding that article sits in."""
+    from wa import bootstrap as wa_bootstrap
+    held = dict(wa_bootstrap.ADOPTED)
+    for path in entities.canon_paths():
+        wa_id = entities.summarise(path).wa_id
+        if wa_id:
+            held[wa_id] = path.parent.relative_to(REPO).as_posix()
+    return held
+
+
+def _import_defaults(article: dict, category: str) -> dict:
+    """Where an article made on the site goes, and its era, as a suggestion.
+
+    The folder comes from the seeder's own table, so an import and a seed agree.
+    Filed under Legacy of Meridia, the same kind of folder sits under
+    starverse/ instead, and the era is pre-Fall.
+    """
+    from wa import bootstrap as wa_bootstrap
+    folder = wa_bootstrap.destination(article)
+    legacy = category == LEGACY or category.startswith(LEGACY + " / ")
+    if legacy and folder:
+        folder = "starverse/" + folder.split("/", 1)[1]
+    if legacy:
+        era = "pre-fall"
+    elif folder.startswith("starverse/") and article.get("templateType") != "species":
+        era = "both"
+    else:
+        era = "post-fall"
+    return {"folder": folder, "era": era}
+
+
+def _world_article_stubs() -> list[dict]:
+    """Every article in the world as World Anvil lists it: id, title, date."""
+    from wa import categories as wa_categories
+
+    _, post, base = wa_categories._wire()
+    stubs, offset = [], 0
+    while True:
+        r = reading.listing(f"{base}/world/articles", params={"id": wa_categories.WORLD},
+                            json={"limit": 50, "offset": offset}, headers=post, timeout=25)
+        r.raise_for_status()
+        if r.json().get("success") is False:
+            raise PublishError("listing the world's articles returned success=false")
+        batch = r.json().get("entities", [])
+        stubs.extend(batch)
+        if len(batch) < 50:
+            return stubs
+        offset += 50
+
+
+def importable() -> dict:
+    """Articles World Anvil holds that no file in the corpus does.
+
+    Read from the site rather than the cache, since the cache only learns of an
+    article when something fetches it, and an article made on the site is
+    exactly the one nothing has fetched. Each one found is fetched whole and
+    cached, which is what the import then reads.
+
+    An article whose title the corpus already has is marked: a create that
+    timed out can leave a second, empty copy on the site, and importing that
+    would put a second folder beside the first.
+    """
+    from wa import bootstrap as wa_bootstrap
+    from wa import templates as wa_templates
+
+    module = _push_module()
+    try:
+        stubs = _world_article_stubs()
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "listing the world's articles") from exc
+
+    claimed = _claimed()
+    titles: dict[str, str] = {}
+    for entity in entities.listing():
+        titles.setdefault(entity.title.strip().casefold(), entity.slug)
+    paths = {c["id"]: c["path"] for c in entities.categories()}
+
+    rows = []
+    for stub in stubs:
+        if stub["id"] in claimed:
+            continue
+        cached = module.CACHE / f"{stub['id']}.json"
+        article = (json.loads(cached.read_text(encoding="utf-8"))
+                   if cached.is_file() else None)
+        if article is None or article.get("updateDate") != stub.get("updateDate"):
+            try:
+                article = module.fetch(stub["id"])
+            except Exception as exc:  # noqa: BLE001
+                raise _failure(exc, f"reading {stub.get('title') or stub['id']}") from exc
+            cached.write_text(json.dumps(article, indent=2, ensure_ascii=False),
+                              encoding="utf-8")
+            time.sleep(0.4)
+        rows.append(_importable_row(article, paths, titles))
+
+    rows.sort(key=lambda r: (r["onboarding"], r["title"].casefold()))
+    folders = {f["folder"] for f in entities.folder_options()["folders"]}
+    folders |= {r["folder"] for r in rows if r["folder"]}
+    return {"articles": rows, "folders": sorted(folders), "eras": list(ERAS),
+            "templates": sorted(wa_templates.registry())}
+
+
+def _importable_row(article: dict, paths: dict[str, str],
+                    titles: dict[str, str]) -> dict:
+    """One article not in the corpus, as the import list shows it."""
+    from wa import bootstrap as wa_bootstrap
+    from wa import templates as wa_templates
+
+    template = (article.get("templateType") or "").lower()
+    category = article.get("category")
+    path = paths.get(category.get("id"), "") if isinstance(category, dict) else ""
+    title = (article.get("title") or "").strip()
+    known = template in wa_templates.registry()
+    return {
+        "id": article["id"],
+        "title": title,
+        "template": template,
+        "known": known,
+        "category": path,
+        "state": article.get("state"),
+        "prose": wa_bootstrap.plan_item(article, "", set())["prose"] if known else 0,
+        "url": article.get("url"),
+        # A corpus entity of the same title, which this may be a second copy of.
+        "sameTitle": titles.get(title.casefold()),
+        # World Anvil's own onboarding articles, which the seeder skips.
+        "onboarding": template in wa_bootstrap.SKIP_TEMPLATES,
+        **_import_defaults(article, path),
+    }
+
+
+def _import_folder(folder: str) -> pathlib.Path:
+    """The entity-type folder an import writes into, made if it is new."""
+    parts = folder.strip().strip("/").split("/")
+    if (len(parts) != 2 or parts[0] not in ROOTS
+            or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", parts[1])):
+        raise PublishError(
+            f"{folder!r} is not an entity-type folder. One sits directly under "
+            f"{' or '.join(ROOTS)}, named in lower case, like starverse/species")
+    target = REPO / parts[0] / parts[1]
+    target.mkdir(exist_ok=True)
+    return target
+
+
+def import_article(wa_id: str, folder: str, era: str, commit: bool = True) -> dict:
+    """Bring an article made on World Anvil into the corpus.
+
+    The file is seeded the way the seeder writes one, then the app's own pull
+    is run over it, so the category, the icon, the link fields and the footer
+    come in the same way they would for any article, and are read back the way
+    a pull checks itself. Nothing is sent to World Anvil.
+    """
+    from wa import bootstrap as wa_bootstrap
+    from wa import sidebar as wa_sidebar
+    from wa import templates as wa_templates
+
+    if era not in ERAS:
+        raise PublishError(f"an era is {', '.join(ERAS)}, not {era!r}")
+    held = _claimed().get(wa_id)
+    if held:
+        raise PublishError(f"that article is already in the corpus, at {held}")
+
+    module = _push_module()
+    try:
+        article = _cache(module, wa_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "reading the article") from exc
+    template = (article.get("templateType") or "").lower()
+    if template not in wa_templates.registry():
+        raise PublishError(f"World Anvil calls its template {template!r}, "
+                           "which the template reference does not have")
+    if not (article.get("title") or "").strip():
+        raise PublishError("the article has no title on World Anvil")
+    target = _import_folder(folder)
+
+    taken = {p.parent.name for p in entities.canon_paths()}
+    item = wa_bootstrap.plan_item(article, target.relative_to(REPO).as_posix(), taken)
+    item["era"] = era
+    canon = target / item["slug"] / "canon.md"
+    canon.parent.mkdir()
+    canon.write_text(wa_bootstrap.render(item), encoding="utf-8", newline="\n")
+    entities._wrote(canon)
+    wa_sidebar.forget()
+
+    pulled = pull(item["slug"], commit=False, keep=False)
+    record(item["slug"])
+
+    done = None
+    if commit and not pulled.get("failed"):
+        where = canon.parent.relative_to(REPO).as_posix()
+        done = commit_paths(
+            REPO, [where, MANIFEST], f"Import {item['title']}",
+            f"Brought in from World Anvil, where it was made, into {where}.")
+    return {**entities.detail(item["slug"]), "slug": item["slug"],
+            "pulled": pulled.get("pulled", []), "failed": pulled.get("failed", []),
+            "unpulled": pulled.get("unpulled", []), "commit": done}
