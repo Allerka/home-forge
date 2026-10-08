@@ -563,6 +563,55 @@ def the_two_directions_agree() -> None:
           not adrift, "; ".join(adrift[:3]))
 
 
+def a_pull_brings_links_back() -> None:
+    """A link set on the site comes back as a Vital Statistics row.
+
+    A pull once read only text, so a link set in the editor never reached the
+    file and never showed in the app: Norlish's Related Locations and Related
+    Organizations sat on the site and nowhere here. Built from a scratch file
+    and a made-up article, so nothing in the corpus is needed or touched.
+    """
+    print("\na pull brings links back")
+    from api import publish
+    from wa import sidebar as wa_sidebar
+
+    unique = [rows[0] for (cls, _), rows in wa_sidebar._index().items()
+              if cls == "Organization" and len(rows) == 1]
+    if not unique:
+        warn("a pull brings links back", False, "no organization in the index to link")
+        return
+    org = unique[0]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "canon.md"
+        path.write_text("---\nentity: scratch\nwa_template: ethnicity\n---\n\n"
+                        "# Scratch\n\n## Feminine Names\n\nNone.\n", encoding="utf-8")
+        live = {"organizations": [{"id": org["id"], "title": org["title"]}]}
+        rows = publish._pull_links(path, "ethnicity", live)
+        check("a link the file lacks is offered as a row",
+              [(r["label"], r["value"]) for r in rows]
+              == [("Related Organizations", org["title"])], str(rows))
+        check("and it resolves to the same article on the way out",
+              "problem" not in rows[0] if rows else False, str(rows))
+
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "## Feminine Names",
+            f"## Vital Statistics\n\n- **Related Organizations:** {org['title']}\n\n"
+            "## Feminine Names"), encoding="utf-8")
+        wa_sidebar.forget_corpus()
+        check("a row already naming the article is left alone",
+              publish._pull_links(path, "ethnicity", live) == [])
+
+        stray = {"organizations": [{"id": "00000000-0000-0000-0000-000000000000",
+                                    "title": org["title"]}]}
+        rows = publish._pull_links(path, "ethnicity", stray)
+        check("a title that would find a different article is reported, not written",
+              bool(rows) and "problem" in rows[0], str(rows))
+        check("an empty link on the site is never written back",
+              publish._pull_links(path, "ethnicity", {"organizations": []}) == [])
+    wa_sidebar.forget_corpus()
+
+
 def renaming_a_category_carries_its_articles() -> None:
     """A path is how frontmatter names a category, so the two move together."""
     print("\nrenaming a category")

@@ -415,6 +415,8 @@ export type PullStatus = {
   metadata?: { key: string; label: string; local: string; live: string }[];
   blank?: { key: string; label: string; kind: string; local: number }[];
   composed?: { key: string; label: string; live: number }[];
+  /** Links the site holds that cannot be written back as titles. */
+  unpulled?: { key: string; label: string; value: string; problem: string }[];
   uncommitted?: string[];
   pulled?: string[];
   failed?: string[];
