@@ -744,6 +744,9 @@ def the_front_page_lists_recent_articles() -> None:
                      "[/li]\n[/ul]")
     check("the first version's list of links is still recognised, so it is replaced",
           homepage.ours(first_version) and homepage.ours(first_version.replace("\n", "")))
+    check("and so are blocks under an earlier version's header",
+          all(homepage.ours(text.replace(homepage.HEADING, h))
+              for h in homepage.EARLIER_HEADINGS))
     check("a block this tool wrote is recognised, however it was spaced",
           homepage.ours(text) and homepage.ours(text.replace("\n", "[br]"))
           and homepage.ours(""))
