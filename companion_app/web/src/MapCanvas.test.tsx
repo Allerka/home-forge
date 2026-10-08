@@ -1,12 +1,13 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import MapCanvas from "./MapCanvas";
-import type { WorldMap } from "./api";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import MapCanvas, { changes, draftOf } from "./MapCanvas";
+import type { MapPlace, WorldMap } from "./api";
 
 /**
- * Where a click on the map puts a pin. World Anvil counts x in image pixels
- * from the left and y up from the bottom, so a click near the top of the image
- * is a large y.
+ * The map's pin panel. Leaflet draws nothing in jsdom, so what is checked here
+ * is what the panel starts from and what a save sends; the map itself was
+ * checked against the live World Map in the browser.
  */
 
 afterEach(() => {
@@ -14,34 +15,40 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const MAP: WorldMap = {
-  id: "m1", title: "World Map", pins: 1, image: "https://example.invalid/map.png",
-  places: [{ id: "k1", title: "Norland City", x: 3684, y: 3808, picture: "" }],
+const PLACE: MapPlace = {
+  id: "k1", title: "Norland City", x: 3684, y: 3808, picture: "",
+  type: "t1", description: "The capital.", state: "public",
+  link: { field: "targetLocation", id: "c1", title: "Norland City" },
 };
 
-function shown() {
-  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ types: [] })));
-  render(<MapCanvas map={MAP} articles={[]} onAdded={() => {}} />);
-  const image = screen.getByAltText("World Map") as HTMLImageElement;
-  // jsdom lays nothing out, so the image's size on screen and in pixels are set.
-  Object.defineProperty(image, "naturalWidth", { value: 5200 });
-  Object.defineProperty(image, "naturalHeight", { value: 4800 });
-  image.getBoundingClientRect = () => ({ left: 100, top: 50, width: 520, height: 480,
-    right: 620, bottom: 530, x: 100, y: 50, toJSON: () => ({}) });
-  fireEvent.load(image);
-  return image;
-}
-
-test("a pin already there is drawn where its coordinates put it", () => {
-  shown();
-  const pin = screen.getByTitle("Norland City");
-  expect(pin.style.left).toBe(`${(3684 / 5200) * 100}%`);
-  expect(pin.style.top).toBe(`${(1 - 3808 / 4800) * 100}%`);
+test("an open pin starts from what World Anvil holds", () => {
+  expect(draftOf(PLACE)).toEqual({
+    id: "k1", title: "Norland City", description: "The capital.", x: 3684, y: 3808,
+    type: "t1", article: "c1", private: false,
+  });
+  // A pin that opens another map links to no article.
+  expect(draftOf({ ...PLACE, link: { field: "targetMap", id: "m2", title: "Westfall Region" } })
+    .article).toBe("");
 });
 
-test("a click becomes image pixels from the left and up from the bottom", () => {
-  const image = shown();
-  // A tenth of the way across and a quarter of the way down the image.
-  fireEvent.click(image, { clientX: 100 + 52, clientY: 50 + 120 });
-  expect(screen.getByText(/Placed at 520 across, 3600 up/)).toBeTruthy();
+test("saving sends only what was changed", () => {
+  const was = draftOf(PLACE);
+  expect(changes(was, was)).toEqual({});
+  expect(changes(was, { ...was, title: "Norland" })).toEqual({ title: "Norland" });
+  // A move sends both coordinates, whichever of them changed.
+  expect(changes(was, { ...was, x: 3700 })).toEqual({ x: 3700, y: 3808 });
+  expect(changes(was, { ...was, article: "", private: true }))
+    .toEqual({ article: "", private: true });
+});
+
+test("a pin is only made after Add a pin is pressed", async () => {
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ types: [] })));
+  const map: WorldMap = { id: "m1", title: "World Map", pins: 1,
+                          image: "https://example.invalid/map.png", places: [PLACE] };
+  render(<MapCanvas map={map} articles={[]} onChanged={() => {}} />);
+  const add = screen.getByRole("button", { name: "Add a pin" });
+  await userEvent.click(add);
+  expect(screen.getByRole("button", { name: /Click the map to place it/ })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: /Click the map to place it/ }));
+  expect(screen.getByRole("button", { name: "Add a pin" })).toBeTruthy();
 });

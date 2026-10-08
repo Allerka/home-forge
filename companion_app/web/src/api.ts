@@ -632,8 +632,35 @@ export type WorldMap = {
   pins: number;
   image: string;
   /** x counts image pixels from the left, y from the bottom. */
-  places: { id: string; title: string; x: number | null; y: number | null; picture: string }[];
+  places: MapPlace[];
 };
+
+/** A pin as the map draws it and its panel edits it. */
+export type MapPlace = {
+  id: string;
+  title: string;
+  x: number | null;
+  y: number | null;
+  picture: string;
+  /** The pin type's id. */
+  type?: string;
+  description?: string;
+  state?: string;
+  link?: { field: string; id: string; title: string } | null;
+};
+
+export function updatePin(id: string, change: {
+  title?: string; description?: string; x?: number; y?: number; type?: string;
+  article?: string; private?: boolean;
+}) {
+  return json<{ id: string; changed: string[]; failed: string[];
+                link: { field: string; id: string; title: string } | null }>(
+    `/api/maps/pins/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(change),
+    });
+}
 
 export function mapPins() {
   return json<{
@@ -645,7 +672,10 @@ export function mapPins() {
 
 /** One of World Anvil's pin types, with the picture it shows on a map. */
 export type PinType = { id: string; title: string; identifier: string; tags: string;
-                        picture: string };
+                        picture: string;
+                        /** The picture's size on the map, and the point of it that is the place. */
+                        size?: Array<number | null>;
+                        anchor?: Array<number | null> };
 
 export function pinTypes(refresh = false) {
   return json<{ types: PinType[] }>(`/api/maps/types${refresh ? "?refresh=true" : ""}`);

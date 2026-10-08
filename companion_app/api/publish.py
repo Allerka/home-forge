@@ -3220,7 +3220,13 @@ def map_pins() -> dict:
                       # image and a new one can be placed among them.
                       "places": [{"id": k["id"], "title": k.get("title") or "",
                                   "x": k.get("geoX"), "y": k.get("geoY"),
-                                  "picture": picture_of(k)}
+                                  "picture": picture_of(k),
+                                  # What a pin's panel shows and can change.
+                                  "type": (k.get("markertype") or {}).get("id", "")
+                                  if isinstance(k.get("markertype"), dict) else "",
+                                  "description": k.get("description") or "",
+                                  "state": k.get("state") or "public",
+                                  "link": wa_maps.link_of(k)}
                                  for k in m["markers"]]}
                      for m in maps],
             "articles": every}
@@ -3237,7 +3243,8 @@ def pin_types(refresh: bool = False) -> dict:
     from wa import maps as wa_maps
 
     held = [] if refresh else wa_maps.saved_types()
-    if held:
+    # A list saved before sizes were kept is read again, once.
+    if held and all("size" in t for t in held):
         return {"types": held}
     headers, post, base = wa_categories._wire()
     try:
@@ -3259,19 +3266,105 @@ def pin_types(refresh: bool = False) -> dict:
             # Some listed types answer 404 read on their own. Such a type is
             # still offered, without a picture, rather than stopping the rest.
             if d.status_code == 404:
-                ident = ""
+                full: dict = {}
             else:
                 d.raise_for_status()
-                ident = d.json().get("identifier") or ""
+                full = d.json()
+            ident = full.get("identifier") or ""
             types.append({"id": stub["id"], "title": stub.get("title") or "",
                           "identifier": ident, "tags": stub.get("tags") or "",
-                          "picture": wa_maps.picture(ident)})
+                          "picture": wa_maps.picture(ident),
+                          # How the picture sits on the map: its size, and
+                          # which point of it is the pin's place.
+                          "size": [full.get("iconSizeWidth"), full.get("iconSizeHeight")],
+                          "anchor": [full.get("iconAnchorX"), full.get("iconAnchorY")]})
             time.sleep(0.15)
     except Exception as exc:  # noqa: BLE001 - turned into words
         raise _failure(exc, "reading World Anvil's pin types") from exc
     types.sort(key=lambda t: t["title"].casefold())
     wa_maps.save_types(types)
     return {"types": types}
+
+
+def update_pin(pin_id: str, title: str | None = None, description: str | None = None,
+               x: int | None = None, y: int | None = None, type_id: str | None = None,
+               article_id: str | None = None, private: bool | None = None) -> dict:
+    """Change an existing pin: what it says, where it sits, its type, its link.
+
+    Only what is given is sent. `article_id` "" takes the link off; an article
+    goes in the field its class takes, and the field the old link was in is
+    emptied when that differs, so the pin does not hold two. Every change is
+    read back, and one World Anvil did not keep is said by name.
+    """
+    import requests
+    from wa import categories as wa_categories
+    from wa import maps as wa_maps
+
+    headers, write_headers, base = wa_categories._wire()
+    try:
+        before = reading.get(f"{base}/marker", params={"id": pin_id, "granularity": 2},
+                             headers=headers, timeout=25)
+        before.raise_for_status()
+        was = before.json()
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "reading the pin") from exc
+
+    payload: dict = {}
+    wanted: dict = {}
+    if title is not None:
+        if not title.strip():
+            raise PublishError("a pin needs a title")
+        payload["title"] = wanted["title"] = title.strip()
+    if description is not None:
+        payload["description"] = wanted["description"] = description
+    if x is not None and y is not None:
+        if x < 0 or y < 0:
+            raise PublishError("a pin goes on the map, so neither coordinate is below 0")
+        payload["geoX"], payload["geoY"] = wanted["geoX"], wanted["geoY"] = int(x), int(y)
+    if type_id is not None:
+        payload["markertype"] = {"id": type_id}
+    if private is not None:
+        payload["state"] = wanted["state"] = "private" if private else "public"
+    old = wa_maps.link_of(was)
+    if article_id is not None:
+        if article_id:
+            article = {a["id"]: a for a in wa_maps.articles()}.get(article_id)
+            if not article:
+                raise PublishError("that article is not one the world holds")
+            field = wa_maps.field_for(article["class"])
+            payload[field] = {"id": article_id}
+            if old and old["field"] != field and old["field"] != "targetMap":
+                payload[old["field"]] = None
+        elif old and old["field"] != "targetMap":
+            payload[old["field"]] = None
+    if not payload:
+        return {"id": pin_id, "changed": [], "failed": []}
+
+    try:
+        answer = requests.patch(f"{base}/marker", params={"id": pin_id}, json=payload,
+                                headers=write_headers, timeout=30)
+        if answer.status_code == 422:
+            raise PublishError(f"World Anvil refused the change: {answer.text[:200]}")
+        answer.raise_for_status()
+        time.sleep(0.4)
+        back = reading.get(f"{base}/marker", params={"id": pin_id, "granularity": 2},
+                           headers=headers, timeout=25)
+        back.raise_for_status()
+        now = back.json()
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise _failure(exc, "changing the pin") from exc
+
+    failed = [k for k, v in wanted.items() if (now.get(k) or "") != (v or "")]
+    if type_id is not None and (now.get("markertype") or {}).get("id") != type_id:
+        failed.append("markertype")
+    link = wa_maps.link_of(now)
+    if article_id is not None:
+        if (link["id"] if link and link["field"] != "targetMap" else "") != article_id:
+            failed.append("link")
+    return {"id": pin_id, "changed": sorted(set(payload) - set(failed)),
+            "failed": failed, "link": link}
 
 
 def create_pin(map_id: str, x: int, y: int, title: str, type_id: str,

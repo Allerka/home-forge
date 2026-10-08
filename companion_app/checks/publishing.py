@@ -443,6 +443,8 @@ def every_write_reads_itself_back() -> None:
                      "the pin itself before it is called linked",
         "create_pin": "a map pin has no local copy; the new pin is read back, "
                       "and its link goes through link_pins",
+        "update_pin": "a map pin has no local copy; every change is read back "
+                      "from the pin itself",
     }
 
     missing = [name for name, body in bodies.items()
@@ -971,6 +973,53 @@ def map_pins_are_linked_to_their_articles() -> None:
           pin["placed"] and linked_after == [[{"id": "new", "article": "s1"}]], str(pin))
     check("a pin with no title is refused before anything is sent",
           isinstance(untitled, publish.PublishError) and len(made) == 1, str(untitled))
+
+    # Changing a pin: only what is given is sent, a new link empties the field
+    # the old one was in, and what World Anvil did not keep is named.
+    pin_now = {"id": "k9", "title": "Brask Bay", "geoX": 3434, "geoY": 3247,
+               "description": "", "state": "public",
+               "markertype": {"id": "t1"},
+               "targetLocation": {"id": "s1", "title": "Brask Bay"}}
+    patched: list[dict] = []
+    drop = {"keys": set()}
+
+    def patch_pin(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        patched.append(k["json"])
+        for key, value in k["json"].items():
+            if key in drop["keys"]:
+                continue
+            pin_now[key] = (None if value is None else
+                            {**value, "title": "x"} if isinstance(value, dict) else value)
+        return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
+
+    was = (requests.patch, publish.reading.get, wa_categories._wire,
+           publish.time.sleep, wa_maps.articles)
+    try:
+        requests.patch = patch_pin
+        publish.reading.get = lambda *a, **k: SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: _json.loads(_json.dumps(pin_now)))
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        publish.time.sleep = lambda s: None
+        wa_maps.articles = lambda cache=None: list(every)
+        moved = publish.update_pin("k9", x=3696, y=2902)
+        relinked = publish.update_pin("k9", title="Norland", article_id="o1")
+        drop["keys"] = {"description"}
+        dropped = publish.update_pin("k9", description="A port.")
+        nothing = publish.update_pin("k9")
+    finally:
+        (requests.patch, publish.reading.get, wa_categories._wire,
+         publish.time.sleep, wa_maps.articles) = was
+
+    check("moving a pin sends its two coordinates and nothing else",
+          patched[0] == {"geoX": 3696, "geoY": 2902} and not moved["failed"], str(patched[:1]))
+    check("a link to another kind of article empties the field the old one was in",
+          patched[1] == {"title": "Norland", "targetOrganization": {"id": "o1"},
+                         "targetLocation": None}
+          and not relinked["failed"], str(patched[1:2]))
+    check("a change World Anvil did not keep is named",
+          dropped["failed"] == ["description"], str(dropped))
+    check("and asking for no change sends nothing",
+          nothing["changed"] == [] and len(patched) == 3, str(nothing))
 
 
 def saved_copies_of_deleted_articles_are_moved_aside() -> None:
