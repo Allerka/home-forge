@@ -30,6 +30,7 @@ import Images from "./Images";
 import World from "./World";
 import CategoriesPage from "./CategoriesPage";
 import ImportPage from "./ImportPage";
+import MapsPage from "./MapsPage";
 import Mirrored from "./Mirrored";
 import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
@@ -59,6 +60,7 @@ function EntityList({
   onWorld,
   onCategories,
   onImport,
+  onMaps,
   page,
 }: {
   entities: Entity[];
@@ -76,6 +78,7 @@ function EntityList({
   onWorld: () => void;
   onCategories: () => void;
   onImport: () => void;
+  onMaps: () => void;
   /** The page open beside the list, which its button shows as current. */
   page?: string;
 }) {
@@ -119,6 +122,8 @@ function EntityList({
       title: "The world's own prose, and the files it lives in" },
     { kind: "categories", label: "Categories", go: onCategories,
       title: "The category tree: make, rename, move, and what each one opens" },
+    { kind: "maps", label: "Maps", go: onMaps,
+      title: "The pins on the world's maps, and the article each one opens" },
     { kind: "import", label: "Import", go: onImport,
       title: "Articles made on World Anvil that have no file here" },
     { kind: "images", label: "Pictures", go: onImages,
@@ -466,9 +471,10 @@ export default function App() {
   const showWorld = route.kind === "world";
   const showCategories = route.kind === "categories";
   const showImport = route.kind === "import";
+  const showMaps = route.kind === "maps";
   const panelOpen =
     showTodo || showChron || showBulk || showImages || showWorld || showCategories
-    || showImport;
+    || showImport || showMaps;
   // The last change made on the categories page, numbered so the same change
   // twice is still news. The editor behind it carries an unsaved category
   // choice through a rename with it.
@@ -700,6 +706,7 @@ export default function App() {
         onWorld={() => go({ kind: "world" })}
         onCategories={() => go({ kind: "categories" })}
         onImport={() => go({ kind: "import" })}
+        onMaps={() => go({ kind: "maps" })}
         page={route.kind}
       />
 
@@ -770,6 +777,8 @@ export default function App() {
         )}
 
         {showWorld && <World onClose={back} />}
+
+        {showMaps && <MapsPage onClose={back} />}
 
         {showImport && (
           <ImportPage

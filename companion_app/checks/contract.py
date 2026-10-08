@@ -295,6 +295,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/entities/{}/publish",
         "/api/entities/{}/pull",
         "/api/import",
+        "/api/maps/pins",
     }
 
     checked_urls = set()

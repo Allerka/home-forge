@@ -439,6 +439,8 @@ def every_write_reads_itself_back() -> None:
                             "world back after writing",
         "set_homepage": "empties the block the list leaves, which has no local "
                         "copy, and reads the world back to confirm it",
+        "link_pins": "a map pin has no local copy; each link is read back from "
+                     "the pin itself before it is called linked",
     }
 
     missing = [name for name, body in bodies.items()
@@ -833,6 +835,96 @@ def the_front_page_lists_recent_articles() -> None:
         finally:
             (homepage.CONFIG, publish._world_article_stubs, publish._world_live,
              publish._world_patch, publish._sweep) = was
+
+
+def map_pins_are_linked_to_their_articles() -> None:
+    """A pin is offered the article its title names, and linked when asked.
+
+    Built on made-up pins and articles. Every call that would reach the site is
+    stood in for.
+    """
+    print("\nmap pins are linked to their articles")
+    import json as _json
+    import requests
+    from types import SimpleNamespace
+    from api import publish
+    from wa import categories as wa_categories
+    from wa import maps as wa_maps
+
+    every = [{"id": "s1", "title": "Westfall", "class": "Settlement"},
+             {"id": "o1", "title": "Norland", "class": "Organization"},
+             {"id": "p1", "title": "Aldwin I", "class": "Person"},
+             {"id": "d1", "title": "Haverly", "class": "Person"},
+             {"id": "d2", "title": "Haverly", "class": "Person"}]
+    check("a place goes in the location field, as Norland City's pin holds it",
+          wa_maps.field_for("Settlement") == "targetLocation"
+          and wa_maps.field_for("Landmark") == "targetLocation"
+          and wa_maps.field_for("Organization") == "targetOrganization"
+          and wa_maps.field_for("Person") == "targetArticle")
+
+    maps = [{"id": "m1", "title": "World Map", "markers": [
+        {"id": "k1", "title": "westfall"},
+        {"id": "k2", "title": "Haverly"},
+        {"id": "k3", "title": "Nowhere"},
+        {"id": "k4", "title": "untitled"},
+        {"id": "k5", "title": "Norland City",
+         "targetLocation": {"id": "c1", "title": "Norland City"}},
+    ]}]
+    rows = {r["id"]: r for r in wa_maps.plan(maps, every)}
+    check("a pin's title proposes the article of that title, whatever its case",
+          (rows["k1"]["article"] or {}).get("id") == "s1", str(rows["k1"]))
+    check("two articles of the title propose neither, and say so",
+          rows["k2"]["article"] is None and "2 articles" in rows["k2"]["problem"])
+    check("a title naming nothing proposes nothing, and says so",
+          rows["k3"]["article"] is None and "no article" in rows["k3"]["problem"])
+    check("an untitled pin is listed, to be given an article by hand",
+          rows["k4"]["article"] is None and "no title" in rows["k4"]["problem"])
+    check("a linked pin says what it opens and proposes nothing",
+          rows["k5"]["linked"] == {"field": "targetLocation", "id": "c1",
+                                   "title": "Norland City"}
+          and rows["k5"]["article"] is None)
+
+    site = {"k1": {"id": "k1"}, "k2": {"id": "k2"}}
+    sent: list[tuple[str, dict]] = []
+    keep = {"on": True}
+
+    def patch(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        pin = k["params"]["id"]
+        sent.append((pin, k["json"]))
+        if keep["on"]:
+            for field, value in k["json"].items():
+                site[pin][field] = {"id": value["id"], "title": "x"}
+        return SimpleNamespace(status_code=200, raise_for_status=lambda: None)
+
+    was = (requests.patch, publish.reading.get, wa_categories._wire,
+           publish.time.sleep, wa_maps.articles)
+    try:
+        requests.patch = patch
+        publish.reading.get = lambda *a, **k: SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: _json.loads(_json.dumps(site[k["params"]["id"]])))
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        publish.time.sleep = lambda s: None
+        wa_maps.articles = lambda cache=None: list(every)
+        done = publish.link_pins([{"id": "k1", "article": "s1"},
+                                  {"id": "k2", "article": "d2"},
+                                  {"id": "k2", "article": "gone"}])
+        keep["on"] = False
+        ignored = publish.link_pins([{"id": "k1", "article": "o1"}])
+    finally:
+        (requests.patch, publish.reading.get, wa_categories._wire,
+         publish.time.sleep, wa_maps.articles) = was
+
+    check("each pin is linked through the field its article's class takes",
+          sent[:2] == [("k1", {"targetLocation": {"id": "s1"}}),
+                       ("k2", {"targetArticle": {"id": "d2"}})], str(sent[:2]))
+    check("and read back before it is called linked",
+          [l["id"] for l in done["linked"]] == ["k1", "k2"], str(done))
+    check("an article the world does not hold is refused before anything is sent",
+          len(done["failed"]) == 1 and len(sent) == 3, str(done["failed"]))
+    check("a link World Anvil answered yes to and did not keep is said",
+          not ignored["linked"] and "still links to" in ignored["failed"][0]["reason"],
+          str(ignored))
 
 
 def saved_copies_of_deleted_articles_are_moved_aside() -> None:
