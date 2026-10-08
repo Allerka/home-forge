@@ -36,6 +36,7 @@ def main() -> int:
     aftermath.forbid_commits()
     templates.registry_is_complete()
     templates.registry_is_consistent()
+    templates.link_shapes_match_the_site()
     converter.converter_round_trips()
     converter.converter_handles_the_corpus()
     converter.line_endings_are_uniform()
