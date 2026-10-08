@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import type { MapPlace, PinArticle, PinType, WorldMap } from "./api";
+import type { PinArticle, PinType, WorldMap } from "./api";
 import { createPin, pinTypes, readable, updatePin } from "./api";
+import { OTHER, pinKind } from "./pinKinds";
+import type { Draft } from "./pinDraft";
+import { changes, draftOf } from "./pinDraft";
 
 /**
  * One world map, zoomable and pannable, with its pins on it, and the panel that
@@ -22,40 +25,6 @@ const BOX = "w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-
 
 /** How much of the map's right edge the open panel covers, in pixels. */
 const PANEL = 336;
-
-/** What the panel edits: an existing pin, or one being made. */
-export type Draft = {
-  id: string | null;
-  title: string;
-  description: string;
-  x: number;
-  y: number;
-  type: string;
-  article: string;
-  private: boolean;
-};
-
-export function draftOf(place: MapPlace): Draft {
-  return {
-    id: place.id, title: place.title, description: place.description ?? "",
-    x: place.x ?? 0, y: place.y ?? 0, type: place.type ?? "",
-    article: place.link && place.link.field !== "targetMap" ? place.link.id : "",
-    private: place.state === "private",
-  };
-}
-
-/** Only what the panel changed, in the shape the backend takes. */
-export function changes(was: Draft, now: Draft) {
-  const out: { title?: string; description?: string; x?: number; y?: number;
-               type?: string; article?: string; private?: boolean } = {};
-  if (now.title !== was.title) out.title = now.title;
-  if (now.description !== was.description) out.description = now.description;
-  if (now.x !== was.x || now.y !== was.y) { out.x = now.x; out.y = now.y; }
-  if (now.type !== was.type) out.type = now.type;
-  if (now.article !== was.article) out.article = now.article;
-  if (now.private !== was.private) out.private = now.private;
-  return out;
-}
 
 function iconFor(type: PinType | undefined, chosen: boolean): L.Icon | L.DivIcon {
   const [w, h] = type?.size ?? [];
@@ -97,6 +66,24 @@ export default function MapCanvas({
 
   const byType = useMemo(
     () => new Map((types ?? []).map((t) => [t.id, t] as const)), [types]);
+
+  // The type list's two filters: what a pin shows, and its colour. Both are
+  // drop-downs of every value, kept across pins while the page is open.
+  const [kind, setKind] = useState("");
+  const [colour, setColour] = useState("");
+  const split = useMemo(
+    () => new Map((types ?? []).map((t) => [t.id, pinKind(t.title)] as const)), [types]);
+  const kinds = useMemo(
+    () => [...new Set([...split.values()].map((s) => s.kind))].sort((a, b) =>
+      a.localeCompare(b)), [split]);
+  const colours = useMemo(
+    () => [...new Set([...split.values()].map((s) => s.colour))].sort((a, b) =>
+      a === OTHER ? 1 : b === OTHER ? -1 : a.localeCompare(b)), [split]);
+  const shownTypes = (types ?? []).filter((t) => {
+    const s = split.get(t.id);
+    return (!kind || s?.kind === kind) && (!colour || s?.colour === colour);
+  });
+  const chosenType = draft ? byType.get(draft.type) : undefined;
 
   useEffect(() => {
     pinTypes().then((found) => setTypes(found.types))
@@ -300,9 +287,33 @@ export default function MapCanvas({
                 after that they are kept.
               </p>
             ) : (
+              <>
+              <div className="mb-1 grid grid-cols-2 gap-1">
+                <select value={kind} aria-label="pin type kind" className={BOX}
+                        onChange={(e) => setKind(e.target.value)}>
+                  <option value="">(every kind)</option>
+                  {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
+                </select>
+                <select value={colour} aria-label="pin type colour" className={BOX}
+                        onChange={(e) => setColour(e.target.value)}>
+                  <option value="">(every colour)</option>
+                  {colours.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </div>
+              {chosenType && (
+                <p className="mb-1 flex items-center gap-1.5 text-slate-600">
+                  {chosenType.picture && (
+                    <img src={chosenType.picture} alt="" className="h-5 w-5 object-contain" />
+                  )}
+                  chosen: {chosenType.title}
+                </p>
+              )}
+              <p className="mb-1 text-[11px] text-slate-400">
+                {shownTypes.length} of {types.length} shown
+              </p>
               <ul role="listbox" aria-label="pin type"
                   className="mb-2 grid max-h-56 grid-cols-2 gap-1 overflow-y-auto rounded border border-slate-200 p-1">
-                {types.map((t) => (
+                {shownTypes.map((t) => (
                   <li key={t.id} role="option" aria-selected={t.id === draft.type}>
                     <button
                       onClick={() => setDraft({ ...draft, type: t.id })}
@@ -318,6 +329,7 @@ export default function MapCanvas({
                   </li>
                 ))}
               </ul>
+              </>
             )}
             <label className="mb-3 flex items-center gap-1.5 text-slate-600">
               <input type="checkbox" checked={draft.private}
