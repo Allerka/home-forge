@@ -17,6 +17,7 @@ import {
 import EntryLinks from "./EntryLinks";
 import { linkSummary } from "./linkSummary";
 import LegacyChronology from "./LegacyChronology";
+import { useBoxSize } from "./boxSize";
 
 /**
  * The chronology, read out of the markdown that owns it. Dates and prose are
@@ -57,6 +58,10 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
   const [writing, setWriting] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [adding, setAdding] = useState(false);
+  // One size each for the two boxes, shared by every entry: both open fresh
+  // for each entry written.
+  const newBox = useBoxSize("chronologyNewEntry", 4);
+  const entryBox = useBoxSize("chronologyEntryText", 6);
   // The entry whose Type and links are open, and what they can be set to.
   const [linking, setLinking] = useState<string | null>(null);
   const [links, setLinks] = useState<ChronologyLinks | null>(null);
@@ -427,9 +432,9 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
           </div>
           <textarea
             aria-label="what happened"
+            {...newBox}
             value={fresh.body}
             onChange={(ev) => setFresh({ ...fresh, body: ev.target.value })}
-            rows={4}
             placeholder="What happened."
             className="w-full rounded border border-slate-300 px-2 py-1 text-sm outline-none focus:border-slate-500"
           />
@@ -551,9 +556,9 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
               <div className="ml-36 space-y-2 pl-3 pt-1">
                 <textarea
                   autoFocus
+                  {...entryBox}
                   value={text}
                   onChange={(ev) => setText(ev.target.value)}
-                  rows={6}
                   className="w-full rounded border border-slate-400 px-2 py-1 text-sm outline-none"
                 />
                 <div className="flex items-center gap-2 text-[11px]">

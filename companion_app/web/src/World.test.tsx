@@ -409,6 +409,36 @@ describe("the world's own settings", () => {
       expect(screen.getByText(/Sent Current month/)).toBeDefined());
   });
 
+  /** The settings with one long-text setting, which is the kind that is a box. */
+  const withBlurb = () => world({
+    settings: [era({
+      group: "identity", title: "What the world is called", blurb: "Names.",
+      fields: [{ key: "description", label: "Description", kind: "text",
+                 note: "", choices: [], loose: false, value: "A world.",
+                 shown: "A world.", empty: false }],
+    })],
+  });
+
+  test("a long-text setting opens at a size it was dragged to before", async () => {
+    window.localStorage.setItem("meridia.worldSetting.description", "180");
+    await ready(withBlurb());
+    expect(screen.getByLabelText("Description").style.height).toBe("180px");
+  });
+
+  test("and one let go of at a new size is remembered", async () => {
+    window.localStorage.removeItem("meridia.worldSetting.description");
+    await ready(withBlurb());
+    const box = screen.getByLabelText("Description");
+    expect(box.getAttribute("rows")).toBe("3");
+    // jsdom lays nothing out, so the height it would have measured is set here.
+    Object.defineProperty(box, "offsetHeight", { value: 240, configurable: true });
+    await userEvent.click(box);
+    await userEvent.tab();
+    await waitFor(() => expect(
+      window.localStorage.getItem("meridia.worldSetting.description")).toBe("240"));
+    expect(screen.getByLabelText("Description").style.height).toBe("240px");
+  });
+
   test("a value that moved on the site is reported, not written over", async () => {
     await ready(world(), world({
       sent: [], unchanged: [], notKept: [], verified: true,

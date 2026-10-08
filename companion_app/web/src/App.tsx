@@ -18,6 +18,7 @@ import { group, rowIconClass } from "./grouping";
 import { useRoute } from "./route";
 import type { Route } from "./route";
 import { useStored } from "./prefs";
+import { useBoxSize } from "./boxSize";
 import Publish from "./Publish";
 import Sidebar from "./Sidebar";
 import NewEntity from "./NewEntity";
@@ -303,19 +304,6 @@ function FieldEditor({
   onChange: (next: string) => void;
 }) {
   const [bbcode, setBbcode] = useState<string | null>(null);
-  // A box dragged to a size keeps it, per article and field, after leaving
-  // the article and after a reload. 0 is no size chosen: the box fits its text.
-  const [height, setHeight] = useStored(`fieldHeight.${slug}.${label}`, 0);
-  const box = useRef<HTMLTextAreaElement>(null);
-
-  // Taken when the drag ends, the way the World page's boxes take it: mouse-up
-  // and blur are both moments a resize is finished by.
-  function measure() {
-    const el = box.current;
-    if (!el) return;
-    const now = Math.round(el.offsetHeight);
-    if (now > 0 && Math.abs(now - height) > 2) setHeight(now);
-  }
 
   async function togglePreview() {
     if (bbcode !== null) {
@@ -327,6 +315,8 @@ function FieldEditor({
   }
 
   const lines = Math.min(24, Math.max(3, value.split("\n").length + 1));
+  // Kept per article and field.
+  const size = useBoxSize(`fieldHeight.${slug}.${label}`, lines);
 
   return (
     <section className="border-b border-slate-200 px-6 py-4">
@@ -347,13 +337,9 @@ function FieldEditor({
       )}
       {bbcode === null ? (
         <textarea
-          ref={box}
+          {...size}
           value={value}
-          rows={height ? undefined : lines}
-          style={height ? { height } : undefined}
           onChange={(e) => onChange(e.target.value)}
-          onMouseUp={measure}
-          onBlur={measure}
           className="w-full resize-y rounded border border-slate-300 p-2 font-mono text-[13px] leading-relaxed outline-none focus:border-slate-500"
         />
       ) : (
