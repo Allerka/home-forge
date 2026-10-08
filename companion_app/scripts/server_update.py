@@ -22,7 +22,9 @@ it was and says why. In order:
 4. The suite runs against the new commit in a throwaway worktree, with this
    copy's untracked caches copied in, so a failure leaves the live files as
    they were.
-5. The branch fast-forwards.
+5. The branch fast-forwards, after checking again that it still can: the app
+   may have committed while the suite ran, and then the answer is the same as
+   in step 1.
 6. The frontend is rebuilt when anything under web/ changed, or when dist/
    holds no index.html.
 
@@ -214,6 +216,16 @@ def main() -> int:
         print(f"Updating {head[:10]} -> {target[:10]}, {len(changed)} files.")
         install_requirements(target, changed)
         rehearse(target)
+        # Asked again: the suite takes minutes, and the app goes on committing
+        # while it runs. A settings change made on the World page during one
+        # left git refusing in its own words. Merging past it would put live a
+        # commit the suite never ran against, so this refuses, in these.
+        moved = subprocess.run(("git", "merge-base", "--is-ancestor", "HEAD", target),
+                               cwd=str(REPO))
+        if moved.returncode != 0:
+            raise Refused("the app committed here while the suite ran, so this copy "
+                          "can no longer fast-forward. The suite passed, and nothing "
+                          "was changed. Deploy again; it brings that commit back first.")
         git("merge", "--ff-only", "--quiet", DEPLOY)
         print(f"  fast-forwarded to {target[:10]}")
     except Refused as why:
