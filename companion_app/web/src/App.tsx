@@ -303,6 +303,19 @@ function FieldEditor({
   onChange: (next: string) => void;
 }) {
   const [bbcode, setBbcode] = useState<string | null>(null);
+  // A box dragged to a size keeps it, per article and field, after leaving
+  // the article and after a reload. 0 is no size chosen: the box fits its text.
+  const [height, setHeight] = useStored(`fieldHeight.${slug}.${label}`, 0);
+  const box = useRef<HTMLTextAreaElement>(null);
+
+  // Taken when the drag ends, the way the World page's boxes take it: mouse-up
+  // and blur are both moments a resize is finished by.
+  function measure() {
+    const el = box.current;
+    if (!el) return;
+    const now = Math.round(el.offsetHeight);
+    if (now > 0 && Math.abs(now - height) > 2) setHeight(now);
+  }
 
   async function togglePreview() {
     if (bbcode !== null) {
@@ -334,9 +347,13 @@ function FieldEditor({
       )}
       {bbcode === null ? (
         <textarea
+          ref={box}
           value={value}
-          rows={lines}
+          rows={height ? undefined : lines}
+          style={height ? { height } : undefined}
           onChange={(e) => onChange(e.target.value)}
+          onMouseUp={measure}
+          onBlur={measure}
           className="w-full resize-y rounded border border-slate-300 p-2 font-mono text-[13px] leading-relaxed outline-none focus:border-slate-500"
         />
       ) : (
@@ -1009,7 +1026,7 @@ export default function App() {
 
               {fields.map((f) => (
                 <FieldEditor
-                  key={f.label}
+                  key={`${detail.entity.slug}:${f.label}`}
                   slug={detail.entity.slug}
                   label={f.label}
                   value={edits[f.label] ?? f.value}
