@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { WorldSettingGroup, WorldStatus } from "./api";
 import { readable, saveSettings } from "./api";
 import { useStored } from "./prefs";
+import { useBoxSize } from "./boxSize";
 
 /**
  * The world's own settings, as World Anvil's configuration pages hold them.
@@ -35,6 +36,9 @@ function Field({
 }) {
   const box =
     "w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-slate-500";
+  // Called whatever the kind, since a hook cannot sit behind the returns
+  // below. Only a text setting's box uses it.
+  const size = useBoxSize(`worldSetting.${field.key}`, 3);
 
   if (field.kind === "read") {
     return (
@@ -77,7 +81,7 @@ function Field({
     return (
       <textarea
         id={field.key}
-        rows={3}
+        {...size}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className={`${box} font-sans leading-snug`}
