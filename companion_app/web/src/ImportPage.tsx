@@ -15,6 +15,9 @@ const BOX = "w-full rounded border border-slate-300 px-1.5 py-0.5 text-xs";
 
 type Choice = { folder: string; era: string };
 
+/** The drop-down's own value for naming a folder that does not exist yet. */
+const NEW = "(new folder)";
+
 export default function ImportPage({
   onClose,
   onImported,
@@ -30,6 +33,8 @@ export default function ImportPage({
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  // Rows where a new folder is being named rather than one picked.
+  const [naming, setNaming] = useState<Record<string, boolean>>({});
 
   function load() {
     setError(null);
@@ -157,18 +162,30 @@ export default function ImportPage({
                       )}
                     </td>
                     <td className="py-2 pr-3">
-                      <input
-                        list="import-folders"
-                        value={choice.folder}
-                        onChange={(e) => choose(a.id, { folder: e.target.value })}
-                        placeholder="meridia/…"
+                      {/* Every folder there is, as a plain list. A new one is
+                          its own choice, and only then is a name typed. */}
+                      <select
+                        value={naming[a.id] ? NEW : choice.folder}
+                        onChange={(e) => {
+                          const picked = e.target.value;
+                          setNaming((was) => ({ ...was, [a.id]: picked === NEW }));
+                          choose(a.id, { folder: picked === NEW ? "" : picked });
+                        }}
                         aria-label={`folder for ${a.title}`}
                         className={BOX}
-                      />
-                      {choice.folder && !folders.includes(choice.folder) && (
-                        <div className="mt-0.5 text-[11px] text-slate-500">
-                          a new folder
-                        </div>
+                      >
+                        <option value="">(choose a folder)</option>
+                        {folders.map((f) => <option key={f} value={f}>{f}</option>)}
+                        <option value={NEW}>a new folder…</option>
+                      </select>
+                      {naming[a.id] && (
+                        <input
+                          value={choice.folder}
+                          onChange={(e) => choose(a.id, { folder: e.target.value })}
+                          placeholder="starverse/species"
+                          aria-label={`new folder for ${a.title}`}
+                          className={`${BOX} mt-1`}
+                        />
                       )}
                     </td>
                     <td className="py-2 pr-3">
@@ -196,9 +213,6 @@ export default function ImportPage({
             </tbody>
           </table>
         )}
-        <datalist id="import-folders">
-          {folders.map((f) => <option key={f} value={f} />)}
-        </datalist>
 
         {onboarding > 0 && (
           <label className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">

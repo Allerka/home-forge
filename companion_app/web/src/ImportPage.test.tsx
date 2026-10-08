@@ -28,7 +28,7 @@ function article(over: Partial<ImportableArticle>): ImportableArticle {
 
 function backend(articles: ImportableArticle[]) {
   const sent: unknown[] = [];
-  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+  const fetcher = vi.fn(async (_url: string, init?: RequestInit) => {
     if (init?.method === "POST") {
       sent.push(JSON.parse(String(init.body)));
       return new Response(JSON.stringify({
@@ -36,7 +36,7 @@ function backend(articles: ImportableArticle[]) {
       }), { status: 200 });
     }
     return new Response(JSON.stringify({
-      articles, folders: ["meridia/persons", "meridia/species"],
+      articles, folders: ["starverse/species", "meridia/persons", "meridia/species"],
       eras: ["pre-fall", "post-fall", "both"], templates: ["species"],
     }), { status: 200 });
   });
@@ -55,11 +55,9 @@ test("lists what the site has and the corpus does not, with where each would go"
   render(<ImportPage onClose={() => {}} onImported={() => {}} />);
 
   await screen.findByText("Android");
-  expect((screen.getByLabelText("folder for Android") as HTMLInputElement).value)
+  expect((screen.getByLabelText("folder for Android") as HTMLSelectElement).value)
     .toBe("starverse/species");
   expect((screen.getByLabelText("era for Android") as HTMLSelectElement).value).toBe("pre-fall");
-  // A folder the corpus does not have yet is said to be new.
-  expect(screen.getByText("a new folder")).toBeTruthy();
   expect(screen.getByText(/already has sophie-brennock/)).toBeTruthy();
   // World Anvil's own onboarding articles stay out of the way.
   expect(screen.queryByText("Welcome")).toBeNull();
@@ -79,4 +77,21 @@ test("brings one in with the folder and era chosen", async () => {
   expect(sent).toEqual([{ id: "a1", folder: "starverse/species", era: "both" }]);
   expect(screen.getByText(/Brought Android into starverse\/species\/android/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Bring in" })).toBeNull();
+});
+
+test("a new folder is its own choice, and only then is a name typed", async () => {
+  const { fetcher, sent } = backend([article({})]);
+  vi.stubGlobal("fetch", fetcher);
+  render(<ImportPage onClose={() => {}} onImported={() => {}} />);
+
+  const row = (await screen.findByText("Android")).closest("tr")!;
+  expect(within(row).queryByLabelText("new folder for Android")).toBeNull();
+  await userEvent.selectOptions(within(row).getByLabelText("folder for Android"), "a new folder…");
+  const name = within(row).getByLabelText("new folder for Android");
+  expect(within(row).getByRole("button", { name: "Bring in" })).toHaveProperty("disabled", true);
+  await userEvent.type(name, "starverse/androids");
+  await userEvent.click(within(row).getByRole("button", { name: "Bring in" }));
+
+  await waitFor(() => expect(sent).toEqual(
+    [{ id: "a1", folder: "starverse/androids", era: "pre-fall" }]));
 });
