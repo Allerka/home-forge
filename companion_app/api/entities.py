@@ -223,9 +223,42 @@ def detail_at(path: pathlib.Path) -> dict:
         "entity": dataclasses.asdict(entity),
         "fields": [dataclasses.asdict(f) for f in fields],
         "sidebar": sidebar,
+        "mirrored": mirrored(entity.wa_id, entity.template),
         "frontmatter": {k: v for k, v in _frontmatter(text).items()
                         if k in FRONTMATTER_KEYS},
     }
+
+
+def mirrored(wa_id: str | None, template: str) -> list[dict]:
+    """Sidebar values World Anvil fills in from other articles, as last read.
+
+    Read and never written: the editor does not show these fields, and the
+    value belongs to the article at the other end. Shown so they are not
+    invisible here when they are visible on the site. Taken from the cached
+    article, so they are as current as the last check, push or pull.
+    """
+    import json
+    from wa import sidebar as wa_sidebar
+
+    if not wa_id:
+        return []
+    cached = APP / "schemas" / "articles" / f"{wa_id}.json"
+    try:
+        article = json.loads(cached.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for field in wa_templates.fields(template, "sidebar"):
+        source = wa_sidebar.filled_from(field, template)
+        held = article.get(field.key)
+        if not source or not held:
+            continue
+        held = held if isinstance(held, list) else [held]
+        titles = [h.get("title") or "" for h in held if isinstance(h, dict)]
+        if titles:
+            out.append({"label": field.label, "key": field.key,
+                        "titles": titles, "from": source})
+    return out
 
 
 def _block_hint(spec, value: str, template: str, path: pathlib.Path) -> str:
