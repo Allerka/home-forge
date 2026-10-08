@@ -611,6 +611,39 @@ export function setCategoryRedirect(path: string, article: string) {
   );
 }
 
+/** An article a pin can link to. */
+export type PinArticle = { id: string; title: string; class: string };
+
+/** One pin on a world map, what it links to, and what its title proposes. */
+export type MapPin = {
+  map: string;
+  mapId: string;
+  id: string;
+  title: string;
+  linked: { field: string; id: string; title: string } | null;
+  article: PinArticle | null;
+  problem: string;
+};
+
+export function mapPins() {
+  return json<{
+    pins: MapPin[];
+    maps: { id: string; title: string; pins: number }[];
+    articles: PinArticle[];
+  }>("/api/maps/pins");
+}
+
+export function linkPins(links: { id: string; article: string }[]) {
+  return json<{
+    linked: { id: string; title: string; field: string }[];
+    failed: { id: string; title?: string; reason: string }[];
+  }>("/api/maps/pins", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ links }),
+  });
+}
+
 /** How the front page's list of recent articles is kept. */
 export type HomepageSettings = {
   enabled: boolean;

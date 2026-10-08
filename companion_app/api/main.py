@@ -708,6 +708,33 @@ def import_article(body: ImportRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/maps/pins")
+def map_pins() -> dict:
+    """Every pin on the world's maps, what it links to, and what it could."""
+    try:
+        return publish.map_pins()
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class PinLink(BaseModel):
+    id: str
+    article: str
+
+
+class PinLinksRequest(BaseModel):
+    links: list[PinLink]
+
+
+@app.post("/api/maps/pins")
+def link_pins(body: PinLinksRequest) -> dict:
+    """Link pins to the articles chosen for them, and read each back."""
+    try:
+        return publish.link_pins([link.model_dump() for link in body.links])
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/homepage")
 def homepage_settings() -> dict:
     """How the front page's list of recent articles is kept."""

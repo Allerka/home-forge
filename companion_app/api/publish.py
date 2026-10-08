@@ -3160,6 +3160,107 @@ def pull_all(slugs: list[str], watch: Watch | None = None) -> dict:
     return found
 
 
+def _world_maps() -> list[dict]:
+    """Every world map with its pins, each pin read whole. Reads only."""
+    from wa import categories as wa_categories
+
+    headers, post, base = wa_categories._wire()
+    found, offset = [], 0
+    while True:
+        r = reading.listing(f"{base}/world/maps", params={"id": WORLD},
+                            json={"limit": 50, "offset": offset}, headers=post, timeout=25)
+        r.raise_for_status()
+        batch = r.json().get("entities") or []
+        found.extend(batch)
+        if len(batch) < 50:
+            break
+        offset += 50
+    maps = []
+    for stub in found:
+        m = reading.get(f"{base}/map", params={"id": stub["id"], "granularity": 2},
+                        headers=headers, timeout=25)
+        m.raise_for_status()
+        markers = []
+        for pin in m.json().get("markers") or []:
+            got = reading.get(f"{base}/marker", params={"id": pin["id"], "granularity": 2},
+                              headers=headers, timeout=25)
+            got.raise_for_status()
+            markers.append(got.json())
+            time.sleep(0.2)
+        maps.append({"id": stub["id"], "title": stub.get("title") or "", "markers": markers})
+    return maps
+
+
+def map_pins() -> dict:
+    """Every pin on the world's maps, what it links to, and what it could.
+
+    Reads only. The articles come from the saved copies, so one made on the
+    site since the last read appears once it has been read.
+    """
+    from wa import maps as wa_maps
+
+    try:
+        maps = _world_maps()
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "reading the world's maps") from exc
+    every = wa_maps.articles()
+    return {"pins": wa_maps.plan(maps, every),
+            "maps": [{"id": m["id"], "title": m["title"], "pins": len(m["markers"])}
+                     for m in maps],
+            "articles": every}
+
+
+def link_pins(links: list[dict]) -> dict:
+    """Link each pin to the article chosen for it, and read it back.
+
+    `links` is [{"id": pin id, "article": article id}]. The field follows the
+    article's class (see `wa/maps.py`). Each write is read back, since World
+    Anvil answers a write it ignored with the same 200 as one it kept, and a
+    pin it did not keep is reported. One pin failing does not stop the rest.
+    """
+    import requests
+    from wa import maps as wa_maps
+    from wa import categories as wa_categories
+
+    by_id = {a["id"]: a for a in wa_maps.articles()}
+    headers, write_headers, base = wa_categories._wire()
+    linked, failed = [], []
+    for item in links:
+        pin, art_id = str(item.get("id") or ""), str(item.get("article") or "")
+        article = by_id.get(art_id)
+        if not pin or not article:
+            failed.append({"id": pin, "reason": "no such article in the world"})
+            continue
+        field = wa_maps.field_for(article["class"])
+        try:
+            answer = requests.patch(f"{base}/marker", params={"id": pin},
+                                    json={field: {"id": article["id"]}},
+                                    headers=write_headers, timeout=30)
+            if answer.status_code == 422:
+                failed.append({"id": pin, "title": article["title"],
+                               "reason": f"World Anvil refused it: {answer.text[:200]}"})
+                continue
+            answer.raise_for_status()
+            time.sleep(0.3)
+            back = reading.get(f"{base}/marker", params={"id": pin, "granularity": 2},
+                               headers=headers, timeout=25)
+            back.raise_for_status()
+            now = wa_maps.link_of(back.json())
+        except Exception as exc:  # noqa: BLE001 - one pin, said, and the rest go on
+            failed.append({"id": pin, "title": article["title"],
+                           "reason": str(_failure(exc, "linking the pin"))})
+            continue
+        if now and now["id"] == article["id"]:
+            linked.append({"id": pin, "title": article["title"], "field": field})
+        else:
+            failed.append({"id": pin, "title": article["title"],
+                           "reason": f"World Anvil answered yes, and the pin still "
+                                     f"links to {now['title'] if now else 'nothing'}. "
+                                     f"It may not take a {article['class']} in {field}."})
+        time.sleep(0.5)
+    return {"linked": linked, "failed": failed}
+
+
 def _sweep(stubs: list[dict]) -> dict:
     """Move aside saved copies of articles the world's full list no longer names.
 
