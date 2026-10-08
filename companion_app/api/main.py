@@ -764,6 +764,27 @@ def create_pin(body: NewPinRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class PinChange(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    x: int | None = None
+    y: int | None = None
+    type: str | None = None
+    # "" takes the link off; absent leaves it as it is.
+    article: str | None = None
+    private: bool | None = None
+
+
+@app.patch("/api/maps/pins/{pin_id}")
+def update_pin(pin_id: str, body: PinChange) -> dict:
+    """Change an existing pin, and read each change back."""
+    try:
+        return publish.update_pin(pin_id, body.title, body.description, body.x, body.y,
+                                  body.type, body.article, body.private)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/homepage")
 def homepage_settings() -> dict:
     """How the front page's list of recent articles is kept."""

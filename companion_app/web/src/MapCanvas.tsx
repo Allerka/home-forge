@@ -1,74 +1,224 @@
-import { useEffect, useState } from "react";
-import type { PinArticle, PinType, WorldMap } from "./api";
-import { createPin, pinTypes, readable } from "./api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import type { MapPlace, PinArticle, PinType, WorldMap } from "./api";
+import { createPin, pinTypes, readable, updatePin } from "./api";
 
 /**
- * One world map's image with its pins drawn on it, and a pin added by clicking.
+ * One world map, zoomable and pannable, with its pins on it, and the panel that
+ * opens a pin or makes one.
  *
- * World Anvil places a pin by image pixels, `x` from the left and `y` up from
- * the bottom. The pins already there are drawn the same way, so if they land
- * where they belong on the image, a click lands where it is meant to as well.
+ * Built on Leaflet, the library World Anvil's own maps use. World Anvil places
+ * a pin by image pixels, `x` from the left and `y` up from the bottom, which is
+ * exactly Leaflet's plain-image coordinate system with the image laid from
+ * (0, 0) to (height, width). So a pin's place goes in as it is stored.
+ *
+ * Clicking a pin opens it. Dragging the open pin moves it. A new pin is made
+ * only after "Add a pin" is pressed, by clicking empty map. Nothing reaches
+ * World Anvil until Save, and every change is read back.
  */
 
 const BOX = "w-full rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs";
 
-type Spot = { x: number; y: number };
+/** How much of the map's right edge the open panel covers, in pixels. */
+const PANEL = 336;
+
+/** What the panel edits: an existing pin, or one being made. */
+export type Draft = {
+  id: string | null;
+  title: string;
+  description: string;
+  x: number;
+  y: number;
+  type: string;
+  article: string;
+  private: boolean;
+};
+
+export function draftOf(place: MapPlace): Draft {
+  return {
+    id: place.id, title: place.title, description: place.description ?? "",
+    x: place.x ?? 0, y: place.y ?? 0, type: place.type ?? "",
+    article: place.link && place.link.field !== "targetMap" ? place.link.id : "",
+    private: place.state === "private",
+  };
+}
+
+/** Only what the panel changed, in the shape the backend takes. */
+export function changes(was: Draft, now: Draft) {
+  const out: { title?: string; description?: string; x?: number; y?: number;
+               type?: string; article?: string; private?: boolean } = {};
+  if (now.title !== was.title) out.title = now.title;
+  if (now.description !== was.description) out.description = now.description;
+  if (now.x !== was.x || now.y !== was.y) { out.x = now.x; out.y = now.y; }
+  if (now.type !== was.type) out.type = now.type;
+  if (now.article !== was.article) out.article = now.article;
+  if (now.private !== was.private) out.private = now.private;
+  return out;
+}
+
+function iconFor(type: PinType | undefined, chosen: boolean): L.Icon | L.DivIcon {
+  const [w, h] = type?.size ?? [];
+  const [ax, ay] = type?.anchor ?? [];
+  if (type?.picture && w && h) {
+    return L.icon({
+      iconUrl: type.picture, iconSize: [w, h], iconAnchor: [ax ?? w / 2, ay ?? h],
+      className: chosen ? "outline outline-2 outline-sky-500 rounded" : "",
+    });
+  }
+  return L.divIcon({
+    className: "",
+    html: `<span style="display:block;width:12px;height:12px;border-radius:9999px;` +
+      `border:2px solid white;background:${chosen ? "#0284c7" : "#1e293b"}"></span>`,
+    iconSize: [12, 12], iconAnchor: [6, 6],
+  });
+}
 
 export default function MapCanvas({
   map,
   articles,
-  onAdded,
+  onChanged,
 }: {
   map: WorldMap;
   articles: PinArticle[];
-  onAdded: (said: string) => void;
+  onChanged: (said: string) => void;
 }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const view = useRef<L.Map | null>(null);
+  const layer = useRef<L.LayerGroup | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const [spot, setSpot] = useState<Spot | null>(null);
-  const [title, setTitle] = useState("");
-  const [article, setArticle] = useState("");
-  const [type, setType] = useState("");
-  const [hidden, setHidden] = useState(false);
   const [types, setTypes] = useState<PinType[] | null>(null);
+  const [adding, setAdding] = useState(false);
+  // The pin open in the panel: as it was, and as it is being changed.
+  const [was, setWas] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The types are read when a pin is first being placed: the first read of
-  // them takes minutes, and a page that only links pins never needs them.
+  const byType = useMemo(
+    () => new Map((types ?? []).map((t) => [t.id, t] as const)), [types]);
+
   useEffect(() => {
-    if (!spot || types !== null) return;
-    pinTypes()
-      .then((found) => {
-        setTypes(found.types);
-        setType((was) => was || found.types.find((t) => t.title === "City, Red")?.id
-          || found.types[0]?.id || "");
-      })
+    pinTypes().then((found) => setTypes(found.types))
       .catch((e) => setError(readable(e)));
-  }, [spot, types]);
+  }, []);
 
-  function place(e: React.MouseEvent<HTMLImageElement>) {
-    if (!size) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(((e.clientX - box.left) / box.width) * size.w);
-    const y = Math.round((1 - (e.clientY - box.top) / box.height) * size.h);
-    setSpot({ x: Math.max(0, Math.min(size.w, x)), y: Math.max(0, Math.min(size.h, y)) });
-    setError(null);
-  }
+  // The image's own size, which is the map's coordinate space.
+  useEffect(() => {
+    if (!map.image) return;
+    const probe = new Image();
+    probe.onload = () => setSize({ w: probe.naturalWidth, h: probe.naturalHeight });
+    probe.src = map.image;
+  }, [map.image]);
 
-  async function add() {
-    if (!spot) return;
+  // The map itself, made once the image's size is known.
+  useEffect(() => {
+    if (!holder.current || !size || view.current) return;
+    const bounds = L.latLngBounds([0, 0], [size.h, size.w]);
+    const m = L.map(holder.current, {
+      crs: L.CRS.Simple, minZoom: -5, maxZoom: 2, zoomSnap: 0.25,
+      attributionControl: false,
+    });
+    L.imageOverlay(map.image, bounds).addTo(m);
+    m.fitBounds(bounds);
+    layer.current = L.layerGroup().addTo(m);
+    view.current = m;
+    return () => {
+      m.remove();
+      view.current = null;
+      layer.current = null;
+    };
+  }, [size, map.image]);
+
+  // A click on empty map makes a pin, but only while adding one. A click on a
+  // pin never reaches here: Leaflet keeps it to the pin.
+  useEffect(() => {
+    const m = view.current;
+    if (!m) return;
+    const place = (e: L.LeafletMouseEvent) => {
+      if (!adding || !size) return;
+      const x = Math.max(0, Math.min(size.w, Math.round(e.latlng.lng)));
+      const y = Math.max(0, Math.min(size.h, Math.round(e.latlng.lat)));
+      const fresh: Draft = { id: null, title: "", description: "", x, y,
+                             type: draft?.type || types?.find((t) => t.title === "City, Red")?.id || "",
+                             article: "", private: false };
+      setWas(fresh);
+      setDraft(fresh);
+      setAdding(false);
+      setError(null);
+    };
+    m.on("click", place);
+    return () => { m.off("click", place); };
+  }, [adding, size, types, draft?.type]);
+
+  // The pins, drawn again whenever they, their types or the open pin change.
+  useEffect(() => {
+    const group = layer.current;
+    if (!group) return;
+    group.clearLayers();
+    for (const p of map.places) {
+      if (p.x === null || p.y === null) continue;
+      const open = draft?.id === p.id;
+      const at: [number, number] = open && draft ? [draft.y, draft.x] : [p.y, p.x];
+      const pin = L.marker(at, {
+        icon: iconFor(byType.get(open && draft ? draft.type : p.type ?? ""), open),
+        title: p.title || "untitled", draggable: open, keyboard: true,
+      });
+      pin.on("click", () => {
+        const d = draftOf(p);
+        setWas(d);
+        setDraft(d);
+        setAdding(false);
+        setError(null);
+        // Brought to the middle of the part of the map the panel leaves
+        // uncovered, since the panel lies over the map's right edge.
+        const m = view.current;
+        if (m) {
+          const width = m.getSize().x;
+          const clear = Math.max(80, width - PANEL);
+          const now = m.latLngToContainerPoint(pin.getLatLng());
+          m.panBy(now.subtract(L.point(clear / 2, now.y)));
+        }
+      });
+      pin.on("dragend", () => {
+        const ll = pin.getLatLng();
+        setDraft((now) => now && { ...now, x: Math.round(ll.lng), y: Math.round(ll.lat) });
+      });
+      group.addLayer(pin);
+    }
+    if (draft && draft.id === null) {
+      const pin = L.marker([draft.y, draft.x], {
+        icon: iconFor(byType.get(draft.type), true), draggable: true, title: "the new pin",
+      });
+      pin.on("dragend", () => {
+        const ll = pin.getLatLng();
+        setDraft((now) => now && { ...now, x: Math.round(ll.lng), y: Math.round(ll.lat) });
+      });
+      group.addLayer(pin);
+    }
+  }, [map.places, byType, draft, size]);
+
+  async function save() {
+    if (!draft || !was) return;
     setBusy(true);
     setError(null);
     try {
-      const made = await createPin({ map: map.id, x: spot.x, y: spot.y, title,
-                                     type, article, private: hidden });
-      const failed = made.link?.failed[0]?.reason;
-      onAdded(`Added ${made.title} to ${map.title}` +
-        (made.placed ? "" : ", but it read back somewhere other than where it was put") +
-        (failed ? `. It was not linked: ${failed}` : made.link ? ", linked." : "."));
-      setSpot(null);
-      setTitle("");
-      setArticle("");
+      if (draft.id === null) {
+        const made = await createPin({ map: map.id, x: draft.x, y: draft.y, title: draft.title,
+                                       type: draft.type, article: draft.article,
+                                       private: draft.private });
+        const failed = made.link?.failed[0]?.reason;
+        onChanged(`Added ${made.title} to ${map.title}` +
+          (made.placed ? "" : ", but it read back somewhere other than where it was put") +
+          (failed ? `. It was not linked: ${failed}` : made.link ? ", linked." : "."));
+      } else {
+        const done = await updatePin(draft.id, changes(was, draft));
+        onChanged(done.failed.length
+          ? `Saved ${draft.title}, but World Anvil did not keep: ${done.failed.join(", ")}.`
+          : `Saved ${draft.title}.`);
+      }
+      setWas(null);
+      setDraft(null);
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -80,90 +230,85 @@ export default function MapCanvas({
     return <p className="text-xs text-slate-500">This map has no image to place pins on.</p>;
   }
 
-  const at = (x: number | null, y: number | null) => size && x !== null && y !== null
-    ? { left: `${(x / size.w) * 100}%`, top: `${(1 - y / size.h) * 100}%` } : null;
+  const unchanged = draft && was && draft.id !== null
+    && Object.keys(changes(was, draft)).length === 0;
 
   return (
     <div className="mb-3">
-      <div className="relative inline-block w-full">
-        <img
-          src={map.image}
-          alt={map.title}
-          onLoad={(e) => setSize({ w: e.currentTarget.naturalWidth,
-                                   h: e.currentTarget.naturalHeight })}
-          onClick={place}
-          className="block w-full cursor-crosshair rounded border border-slate-300"
-        />
-        {map.places.map((p) => {
-          const where = at(p.x, p.y);
-          return where && (
-            <span key={p.id} title={p.title || "untitled"}
-                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-full"
-                  style={where}>
-              {p.picture
-                ? <img src={p.picture} alt="" className="h-6 w-auto" />
-                : <span className="block h-2.5 w-2.5 translate-y-1/2 rounded-full border border-white bg-slate-800" />}
-            </span>
-          );
-        })}
-        {spot && at(spot.x, spot.y) && (
-          <span className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-red-600 shadow"
-                style={at(spot.x, spot.y)!} aria-label="the new pin" />
-        )}
+      <div className="mb-1 flex items-center gap-3 text-[11px] text-slate-500">
+        <button
+          onClick={() => { setAdding(!adding); setDraft(null); setWas(null); }}
+          className={`rounded px-2 py-1 text-xs font-medium ${adding
+            ? "bg-sky-700 text-white" : "border border-slate-300 text-slate-700 hover:bg-slate-100"}`}
+        >
+          {adding ? "Click the map to place it…" : "Add a pin"}
+        </button>
+        <span>
+          Wheel or the buttons to zoom, drag to move about. Click a pin to open it;
+          drag an open pin to move it.
+        </span>
       </div>
-      <p className="mt-1 text-[11px] text-slate-500">
-        Click the map to place a new pin.
-        {spot && ` Placed at ${spot.x} across, ${spot.y} up.`}
-      </p>
-
-      {spot && (
-        <div className="mt-2 max-w-3xl rounded-md border border-slate-300 bg-white p-3 text-xs shadow-sm">
-          <div className="grid grid-cols-2 gap-3">
-            <label>
+      {/* The panel lies over the map's right edge rather than beside it: a
+          map squeezed narrower is one Leaflet has to be told to redraw. */}
+      <div className="relative">
+        <div ref={holder} aria-label={`${map.title}, a map`}
+             className={`h-[32rem] w-full rounded border border-slate-300 bg-slate-100 ${
+               adding ? "cursor-crosshair" : ""}`} />
+        {draft && (
+          <aside className="absolute bottom-2 right-2 top-2 z-[1000] w-80 overflow-y-auto rounded-md border border-slate-300 bg-white p-3 text-xs shadow-lg"
+                 aria-label="the open pin">
+            <h3 className="mb-2 text-sm font-semibold">
+              {draft.id === null ? "A new pin" : draft.title || "untitled"}
+            </h3>
+            <label className="mb-2 block">
               <span className="mb-0.5 block text-slate-500">title</span>
-              <input value={title} onChange={(e) => setTitle(e.target.value)}
-                     aria-label="new pin title" className={BOX} />
+              <input value={draft.title} aria-label="pin title" className={BOX}
+                     onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
             </label>
-            <label>
+            <label className="mb-2 block">
               <span className="mb-0.5 block text-slate-500">opens</span>
-              <select value={article} aria-label="new pin article"
+              <select value={draft.article} aria-label="pin article" className={BOX}
                       onChange={(e) => {
                         const next = e.target.value;
-                        setArticle(next);
-                        // The title follows the article until it is typed over.
                         const named = articles.find((a) => a.id === next)?.title;
-                        if (named && (!title || articles.some((a) => a.title === title))) {
-                          setTitle(named);
-                        }
-                      }}
-                      className={BOX}>
-                <option value="">(nothing yet)</option>
+                        // The title follows the article until it is typed over.
+                        const follows = !draft.title || articles.some((a) => a.title === draft.title);
+                        setDraft({ ...draft, article: next,
+                                   title: named && follows ? named : draft.title });
+                      }}>
+                <option value="">(nothing)</option>
                 {articles.map((a) => (
                   <option key={a.id} value={a.id}>{a.title} · {a.class}</option>
                 ))}
               </select>
             </label>
-          </div>
-
-          <div className="mt-3">
+            <label className="mb-2 block">
+              <span className="mb-0.5 block text-slate-500">description</span>
+              <textarea value={draft.description} rows={3} aria-label="pin description"
+                        className={BOX}
+                        onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
+            </label>
+            <p className="mb-2 text-slate-500">
+              at {draft.x} across, {draft.y} up{draft.id !== null && " · drag the pin to move it"}
+            </p>
             <span className="mb-1 block text-slate-500">
-              pin type{types && ` · ${types.length} of them`}
+              type{types && ` · ${types.length} of them`}
             </span>
             {types === null ? (
-              <p className="text-slate-500">
-                Reading World Anvil's pin types. The first time takes a few minutes;
+              <p className="mb-2 text-slate-500">
+                Reading World Anvil's pin types. The first time takes several minutes;
                 after that they are kept.
               </p>
             ) : (
               <ul role="listbox" aria-label="pin type"
-                  className="grid max-h-64 grid-cols-3 gap-1 overflow-y-auto rounded border border-slate-200 p-1">
+                  className="mb-2 grid max-h-56 grid-cols-2 gap-1 overflow-y-auto rounded border border-slate-200 p-1">
                 {types.map((t) => (
-                  <li key={t.id} role="option" aria-selected={t.id === type}>
+                  <li key={t.id} role="option" aria-selected={t.id === draft.type}>
                     <button
-                      onClick={() => setType(t.id)}
+                      onClick={() => setDraft({ ...draft, type: t.id })}
                       title={t.tags || t.title}
                       className={`flex w-full items-center gap-2 rounded px-1.5 py-1 text-left ${
-                        t.id === type ? "bg-sky-100 ring-1 ring-sky-400" : "hover:bg-slate-50"}`}
+                        t.id === draft.type ? "bg-sky-100 ring-1 ring-sky-400" : "hover:bg-slate-50"}`}
                     >
                       {t.picture
                         ? <img src={t.picture} alt="" loading="lazy" className="h-7 w-7 shrink-0 object-contain" />
@@ -174,28 +319,29 @@ export default function MapCanvas({
                 ))}
               </ul>
             )}
-          </div>
-
-          <label className="mt-3 flex items-center gap-1.5 text-slate-600">
-            <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-            private, so readers do not see it
-          </label>
-
-          {error && <p className="mt-2 text-red-700">{error}</p>}
-          <div className="mt-3 flex items-center gap-2">
-            <button
-              onClick={() => void add()}
-              disabled={busy || !title.trim() || !type}
-              className="rounded bg-slate-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
-            >
-              {busy ? "Adding…" : "Add the pin"}
-            </button>
-            <button onClick={() => setSpot(null)} className="text-slate-500 underline">
-              cancel
-            </button>
-          </div>
-        </div>
-      )}
+            <label className="mb-3 flex items-center gap-1.5 text-slate-600">
+              <input type="checkbox" checked={draft.private}
+                     onChange={(e) => setDraft({ ...draft, private: e.target.checked })} />
+              private, so readers do not see it
+            </label>
+            {error && <p className="mb-2 text-red-700">{error}</p>}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => void save()}
+                disabled={busy || !draft.title.trim() || !draft.type || Boolean(unchanged)}
+                className="rounded bg-slate-800 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {busy ? "Saving…" : draft.id === null ? "Add the pin" : "Save"}
+              </button>
+              <button onClick={() => { setDraft(null); setWas(null); }}
+                      className="text-slate-500 underline">
+                {draft.id === null ? "cancel" : "close"}
+              </button>
+            </div>
+          </aside>
+        )}
+      </div>
+      {error && !draft && <p className="mt-1 text-xs text-red-700">{error}</p>}
     </div>
   );
 }

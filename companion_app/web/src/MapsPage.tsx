@@ -114,7 +114,7 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
           <section key={world.id} className="mb-6">
             <h2 className="mb-1 text-sm font-semibold">{map}</h2>
             <MapCanvas map={world} articles={articles}
-                       onAdded={(words) => { setSaid(words); setFailures([]); load(); }} />
+                       onChanged={(words) => { setSaid(words); setFailures([]); load(); }} />
             {rows.length === 0 && <p className="text-xs text-slate-500">No pins yet.</p>}
             {rows.length > 0 && (
             <table className="w-full table-fixed border-collapse text-xs">
