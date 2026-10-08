@@ -278,7 +278,7 @@ Full Width Footer, Author's Notes, Type (`block`, search → Block).
 | Height | `height` | input |
 | Weight | `weight` | input |
 | Famous Quotes & Catchphrases | `quotes` | textarea |
-| Owned Vehicles | `vehicles` | search → Vehicle | not on the editor page, never returned by the API |
+| Owned Vehicles | `vehicles` | search → Vehicle (multi) | not on the editor page, never returned by the API |
 | Religious Belief/Deity | `deity` | input |
 | Affiliated Organization, Primary | `organization` | search → Organization |
 | Affiliated Organizations, Extended | `relatedorganizations` | search → Organization (multi) |
@@ -458,7 +458,7 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Type | `type` | search → LocationType |
 | Population | `population` | input |
 | Inhabitants Demonym | `demonym` | input |
-| Related Ethnicities | `ethnicities` | search → Ethnicity |
+| Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
 | Parent Location | `parent` | search → Location |
 | Included Locations | `children` | search → Location (multi) | not on the editor page, never returned by the API |
 | Ruler / Owner | `person` | search → Person |

@@ -21,7 +21,7 @@ for path in (str(HERE), str(REPO / "tools")):
 from wa import templates as wa_templates  # noqa: E402
 from api import entities  # noqa: E402
 
-from .report import check, stand_in  # noqa: E402
+from .report import check, stand_in, warn  # noqa: E402
 
 # The articles these checks name, or others of the same kind once the
 # author has renamed or removed one. See `stand_in`.
@@ -75,6 +75,35 @@ def registry_is_consistent() -> None:
     panelled = [t for t in wa_templates.registry() if wa_templates.panel_field(t)]
     check("most templates have the open-ended panel", len(panelled) >= 20,
           f"{len(panelled)} of {len(wa_templates.registry())}")
+
+
+def link_shapes_match_the_site() -> None:
+    """A link field takes the shape the site gives it back.
+
+    The reference says whether a link field holds one article or several, and a
+    push sends `{"id": ...}` or a list of them on its word. Settlement's Related
+    Ethnicities was written down as one, the site holds a list there, and
+    World Anvil refused Norland City's push with a 422 about converting "3" to
+    a uuid. The cached articles are the evidence, so this warns.
+    """
+    print("\nlink field shapes")
+    wrong = set()
+    for path in (HERE / "schemas" / "articles").glob("*.json"):
+        try:
+            article = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        template = (article.get("templateType") or "").lower()
+        if template not in wa_templates.registry():
+            continue
+        for f in wa_templates.fields(template):
+            value = article.get(f.key)
+            if not f.link_class or value in (None, [], {}):
+                continue
+            if isinstance(value, list) != f.is_multi:
+                wrong.add(f"{template}.{f.key}")
+    warn("every link field is declared one or several as the site holds it",
+         not wrong, ", ".join(sorted(wrong)))
 
 
 def the_editor_prompts_are_carried() -> None:
