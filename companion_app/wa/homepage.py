@@ -29,9 +29,14 @@ BLOCKS = ("homepageContent1", "homepageContent2", "homepageContent3",
 DEFAULTS = {"enabled": True, "count": 10, "block": BLOCKS[0]}
 MOST = 50
 
-# The line the block opens with. It is also how a block this tool wrote is
-# told apart from one written by hand.
-HEADING = "[b]Recently written[/b]"
+# The heading the block opens with, as a header the way the homepage's own
+# sections are headed. With the shape below it, it is how a block this tool
+# wrote is told apart from one written by hand.
+HEADING = "[h2]Recently written[/h2]"
+
+# What the first version wrote: a bold line and a list of links. Still
+# recognised as this tool's own, so it is replaced rather than refused.
+OLD_HEADING = "[b]Recently written[/b]"
 
 
 def settings() -> dict:
@@ -86,28 +91,24 @@ def recent(stubs: list[dict], count: int) -> list[dict]:
     return sorted(shown, key=_when, reverse=True)[:count]
 
 
-def mention_type(entity_class: str) -> str:
-    """The type a mention names: the class with its first letter lowered.
-
-    MilitaryConflict is militaryConflict, the way every mention in the corpus
-    writes it.
-    """
-    return entity_class[:1].lower() + entity_class[1:]
-
-
 def render(articles: list[dict]) -> str:
-    """The block's BBCode: the heading, then a list of links."""
+    """The block's BBCode: the heading, then an article block for each.
+
+    An article block is World Anvil's own card for an article: its cover
+    picture, title, type, date and excerpt, linking to it. It is the same card
+    the homepage's own sections use, which a list of links did not match.
+    """
     if not articles:
         return ""
-    items = "\n".join(
-        f"[li]@[{a['title'].strip()}]({mention_type(a['entityClass'])}:{a['id']})[/li]"
-        for a in articles)
-    return f"{HEADING}\n[ul]\n{items}\n[/ul]"
+    cards = "\n".join(f"[articleblock:{a['id']}]" for a in articles)
+    return f"{HEADING}\n{cards}"
 
 
-# The whole of a block this tool wrote, however World Anvil spaced it out.
+# The whole of a block this tool wrote, however World Anvil spaced it out:
+# the heading and article blocks, or the first version's heading and links.
 _OURS = re.compile(
-    re.escape(HEADING)
+    re.escape(HEADING) + r"(?:\s*\[articleblock:[0-9a-f-]+\])*"
+    + "|" + re.escape(OLD_HEADING)
     + r"\s*\[ul\]\s*(?:\[li\]@\[[^\]\n]+\]\([A-Za-z]+:[0-9a-f-]+\)\[/li\]\s*)*\[/ul\]")
 
 

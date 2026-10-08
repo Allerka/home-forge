@@ -734,9 +734,16 @@ def the_front_page_lists_recent_articles() -> None:
           [a["title"] for a in chosen] == ["Article 2", "A War", "Article 3"],
           str([a["title"] for a in chosen]))
     text = homepage.render(chosen)
-    check("each is a link, typed the way the corpus writes mentions",
-          "[li]@[A War](militaryConflict:00000006-0000-0000-0000-000000000000)[/li]" in text
-          and text.startswith(homepage.HEADING), text[:120])
+    check("each is an article block under a header, newest first",
+          text == homepage.HEADING + "\n"
+          "[articleblock:00000002-0000-0000-0000-000000000000]\n"
+          "[articleblock:00000006-0000-0000-0000-000000000000]\n"
+          "[articleblock:00000003-0000-0000-0000-000000000000]", text[:200])
+    first_version = ("[b]Recently written[/b]\n[ul]\n"
+                     "[li]@[A War](militaryConflict:00000006-0000-0000-0000-000000000000)"
+                     "[/li]\n[/ul]")
+    check("the first version's list of links is still recognised, so it is replaced",
+          homepage.ours(first_version) and homepage.ours(first_version.replace("\n", "")))
     check("a block this tool wrote is recognised, however it was spaced",
           homepage.ours(text) and homepage.ours(text.replace("\n", "[br]"))
           and homepage.ours(""))
@@ -776,7 +783,8 @@ def the_front_page_lists_recent_articles() -> None:
             check("the list is written and read back",
                   isinstance(first, dict) and first["changed"]
                   and homepage.ours(world["homepageContent1"])
-                  and "Article 2" in world["homepageContent1"], str(first))
+                  and "[articleblock:00000002-0000-0000-0000-000000000000]"
+                  in world["homepageContent1"], str(first))
             again = outcome(publish.refresh_homepage)
             check("nothing is sent when the list has not moved",
                   isinstance(again, dict) and not again["changed"] and len(sent) == 1,
