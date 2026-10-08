@@ -765,7 +765,8 @@ def the_front_page_lists_recent_articles() -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         was = (homepage.CONFIG, publish._world_article_stubs, publish._world_live,
-               publish._world_patch)
+               publish._world_patch, publish._sweep)
+        swept: list[int] = []
 
         def outcome(call, *args, **kwargs) -> object:  # noqa: ANN001
             try:
@@ -778,6 +779,11 @@ def the_front_page_lists_recent_articles() -> None:
             publish._world_article_stubs = lambda: list(stubs)
             publish._world_live = lambda: dict(world)
             publish._world_patch = patch
+            # The made-up list names none of the real saved copies, so the sweep
+            # is stood in for; `saved_copies_of_deleted_articles_are_moved_aside`
+            # checks it in a scratch folder.
+            publish._sweep = lambda listed: (swept.append(len(listed)),
+                                             {"moved": [], "claimed": [], "held": ""})[1]
 
             check("it starts on, at ten, in the first block",
                   homepage.settings() == {"enabled": True, "count": 10,
@@ -821,9 +827,57 @@ def the_front_page_lists_recent_articles() -> None:
                   isinstance(outcome(publish.set_homepage, count=0), publish.PublishError)
                   and isinstance(outcome(publish.set_homepage, count=homepage.MOST + 1),
                                  publish.PublishError))
+            check("each rewrite sweeps against the whole list it read",
+                  bool(swept) and all(n == len(stubs) or n == len(stubs) - 1
+                                      for n in swept), str(swept))
         finally:
             (homepage.CONFIG, publish._world_article_stubs, publish._world_live,
-             publish._world_patch) = was
+             publish._world_patch, publish._sweep) = was
+
+
+def saved_copies_of_deleted_articles_are_moved_aside() -> None:
+    """A saved copy of an article World Anvil no longer lists is moved aside.
+
+    Built in a scratch folder: nothing in the real cache is read or moved.
+    """
+    print("\nsaved copies of deleted articles are moved aside")
+    import json as _json
+    from wa import retire
+
+    with tempfile.TemporaryDirectory() as tmp:
+        cache, deleted = pathlib.Path(tmp) / "articles", pathlib.Path(tmp) / "deleted"
+        cache.mkdir()
+
+        def save(art_id: str, title: str) -> None:
+            (cache / f"{art_id}.json").write_text(
+                _json.dumps({"id": art_id, "title": title}), encoding="utf-8")
+
+        for n in range(1, 6):
+            save(f"a{n}", f"Article {n}")
+        save("old", "Sophie Brennock")
+        save("filed", "Filed But Gone")
+
+        found = retire.retire_unlisted({"a1", "a2", "a3", "a4", "a5"}, {"filed"},
+                                       cache, deleted)
+        check("a copy the site no longer lists is moved, not deleted",
+              found["moved"] == ["Sophie Brennock"] and not (cache / "old.json").exists()
+              and len(list(deleted.glob("old-*.json"))) == 1, str(found))
+        check("one a corpus file claims stays, and is said",
+              found["claimed"] == ["Filed But Gone"] and (cache / "filed.json").exists(),
+              str(found))
+        check("the ones the site lists are left alone",
+              all((cache / f"a{n}.json").exists() for n in range(1, 6)))
+
+        for n in range(retire.MOST_AT_ONCE + 1):
+            save(f"x{n}", f"Extra {n}")
+        short = retire.retire_unlisted({"a1"}, set(), cache, deleted)
+        check("a list that leaves out more than a handful moves nothing",
+              not short["moved"] and short["held"]
+              and (cache / "x0.json").exists() and (cache / "a2.json").exists(),
+              str(short)[:120])
+        empty = retire.retire_unlisted(set(), set(), cache, deleted)
+        check("and an empty list moves nothing",
+              not empty["moved"] and (cache / "a1.json").exists())
 
 
 def renaming_a_category_carries_its_articles() -> None:

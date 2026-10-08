@@ -13,7 +13,8 @@ A pull, and a deploy that goes through, also copy the server's gitignored
 records here: the schema caches and the chronology state, which git never
 carries (server_caches.py says which). The server's copies are the live
 ones, so they replace this copy's. Only files this copy's git also ignores are
-written, and none is deleted.
+written, and none is deleted. A saved article the server no longer holds is
+moved to schemas/deleted/ here as well, unless a corpus file claims it.
 
 The app runs from the server's working copy and commits there on every publish
 and pull. That makes a deploy a sync in both directions: the server's commits
@@ -317,6 +318,40 @@ def keep_caches(cfg: dict[str, str]) -> None:
     skipped = len(members) - len(kept)
     print(f"  kept {len(kept)} here"
           + (f"; {skipped} skipped, since git tracks them here" if skipped else ""))
+    retire_what_the_server_dropped(kept)
+
+
+ARTICLES = "companion_app/schemas/articles/"
+
+
+def retire_what_the_server_dropped(kept: list[tarfile.TarInfo]) -> None:
+    """Move aside this copy's saved articles the server no longer holds.
+
+    Copying the server's records here only ever added files. A saved article
+    the server had moved aside, because World Anvil no longer has it, stayed
+    here, and the six deleted on 19 September 2026 lived on that way. Moved to
+    schemas/deleted/, never deleted, and never one a corpus file here claims.
+    """
+    sys.path.insert(0, str(HERE))
+    from wa import retire
+
+    sent = {pathlib.PurePosixPath(m.name).stem for m in kept
+            if m.name.startswith(ARTICLES) and m.name.endswith(".json")}
+    if not sent:
+        # Nothing to measure against, so nothing is moved.
+        return
+    claimed = set()
+    for canon in REPO.glob("*/*/*/canon.md"):
+        for line in canon.read_text(encoding="utf-8").split("\n"):
+            if line.startswith("wa_id:"):
+                claimed.add(line.split(":", 1)[1].strip())
+                break
+    found = retire.retire_unlisted(sent, claimed)
+    if found["moved"]:
+        print(f"  moved aside {len(found['moved'])} saved article(s) the server no "
+              f"longer holds: {', '.join(found['moved'])}")
+    if found["held"]:
+        print(f"  {found['held']}")
 
 
 def restart(cfg: dict[str, str]) -> None:

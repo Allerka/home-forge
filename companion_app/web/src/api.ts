@@ -630,6 +630,8 @@ export type HomepageResult = {
   block?: string;
   cleared?: string | null;
   error?: string;
+  /** Saved copies of articles the site no longer has, moved aside on the way. */
+  retired?: string[];
 };
 
 export function homepageSettings() {
@@ -675,6 +677,12 @@ export function importable() {
     folders: string[];
     eras: string[];
     templates: string[];
+    /** Saved copies of articles the site no longer has, moved aside. */
+    retired?: string[];
+    /** Articles the site no longer has that a corpus file still holds. */
+    goneButFiled?: string[];
+    /** Why nothing was moved aside, when the site's list looked short. */
+    sweepHeld?: string;
   }>("/api/import");
 }
 
