@@ -4,6 +4,7 @@ import type { Category, CategoryPlan, Entity } from "./api";
 import {
   categoryPlan, createCategory, deleteCategory, listCategories, listEntities, pushCategory,
   readable, refreshCategories, renameCategory, saveFrontmatter, setCategoryRedirect,
+  setCategoryState,
 } from "./api";
 import { useStored } from "./prefs";
 
@@ -23,7 +24,7 @@ const ALTERED =
   ". World Anvil no longer allows parentheses in a category title, here or " +
   "in its own editor.";
 
-type Action = "rename" | "move" | "opens" | "inside";
+type Action = "rename" | "move" | "opens" | "inside" | "visibility";
 type Sort = "name" | "size";
 
 /** What a category change did, for the editor kept behind this page. `from`
@@ -106,6 +107,8 @@ export default function CategoriesPage({
   const [title, setTitle] = useState("");
   const [parent, setParent] = useState("");
   const [opens, setOpens] = useState("");
+  const [visibility, setVisibility] = useState<"public" | "private">("public");
+  const [alsoInside, setAlsoInside] = useState(true);
   const [plan, setPlan] = useState<CategoryPlan | null>(null);
   // What is being done on World Anvil, said while it happens: a move took
   // half a minute once and the page showed nothing, so it read as failed.
@@ -166,6 +169,11 @@ export default function CategoriesPage({
       const held = categories?.find((c) => c.path === path)?.redirect;
       const leaf = path.split(" / ").pop();
       setOpens(held?.id ?? tracked.find((e) => e.title === leaf)?.wa_id ?? "");
+    }
+    if (action === "visibility") {
+      const held = categories?.find((c) => c.path === path)?.state;
+      setVisibility(held === "public" ? "private" : "public");
+      setAlsoInside(true);
     }
     // A new category inside a folded one would be made out of sight.
     if (action === "inside" && folded.has(path)) fold(path);
@@ -282,6 +290,20 @@ export default function CategoriesPage({
         said: result.redirect
           ? `${result.path} now opens ${result.redirect.title}.`
           : `${result.path} opens its own page again.`,
+        change: { from: "", to: "" },
+      };
+    });
+
+  const publish = (path: string) =>
+    act(`Making ${path} ${visibility} on World Anvil…`, async () => {
+      const done = await setCategoryState(path, visibility, alsoInside);
+      const n = done.changed.length;
+      return {
+        said: n === 0
+          ? `${path} was already ${visibility}.`
+          : n === 1
+            ? `${done.changed[0]} is now ${visibility}.`
+            : `${n} categories are now ${visibility}: ${done.changed.join(", ")}.`,
         change: { from: "", to: "" },
       };
     });
@@ -454,6 +476,43 @@ export default function CategoriesPage({
           </label>
         )}
 
+        {action === "visibility" && (() => {
+          const below = (categories ?? []).filter((c) => under(path, c.path) && c.path !== path);
+          const differ = below.filter((c) => c.state !== visibility).length;
+          return (
+            <div className="mb-2">
+              <label className="mb-2 block">
+                <span className="mb-0.5 block text-slate-500">
+                  on World Anvil{" "}
+                  <span className="text-slate-400">
+                    · a public article in a private category is missing from the
+                    table of contents for a reader who is not signed in
+                  </span>
+                </span>
+                <select
+                  value={visibility}
+                  onChange={(e) => setVisibility(e.target.value as "public" | "private")}
+                  className={BOX}
+                >
+                  <option value="public">public</option>
+                  <option value="private">private</option>
+                </select>
+              </label>
+              {below.length > 0 && (
+                <label className="flex items-center gap-1.5 text-slate-600">
+                  <input
+                    type="checkbox"
+                    checked={alsoInside}
+                    onChange={(e) => setAlsoInside(e.target.checked)}
+                  />
+                  and the {below.length} categor{below.length === 1 ? "y" : "ies"} inside it
+                  {differ > 0 && ` (${differ} not ${visibility} yet)`}
+                </label>
+              )}
+            </div>
+          );
+        })()}
+
         {plan && (
           <div className="mb-2 rounded border border-slate-200 bg-slate-50 p-2">
             {plan.moves ? (
@@ -485,6 +544,11 @@ export default function CategoriesPage({
           {action === "inside" && (
             <button onClick={() => void make(path)} disabled={busy || !title.trim()} className={GO}>
               {busy ? "Making…" : "Make it"}
+            </button>
+          )}
+          {action === "visibility" && (
+            <button onClick={() => void publish(path)} disabled={busy} className={GO}>
+              {busy ? "Setting…" : `Make it ${visibility}`}
             </button>
           )}
           {action === "opens" && (
@@ -606,14 +670,27 @@ export default function CategoriesPage({
               opens {cat.redirect.title}
             </span>
           )}
-          {cat.state === "private" && (
-            <span
-              title="Private on World Anvil: not published"
-              className="shrink-0 rounded-full border border-slate-300 px-1.5 text-[11px] text-slate-500"
-            >
-              unpublished
-            </span>
-          )}
+          {cat.state === "private" && (() => {
+            // Public articles a signed-out reader cannot reach from the
+            // contents, which is what a private category costs.
+            const hidden = own.filter((e) => e.wa_state === "public").length;
+            return (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  start(cat.path, "visibility");
+                }}
+                title={"Private on World Anvil: not published" + (hidden
+                  ? `. ${hidden} public article${hidden === 1 ? " is" : "s are"} filed here, and ` +
+                    "missing from the contents for a reader who is not signed in"
+                  : "")}
+                className={`shrink-0 rounded-full border px-1.5 text-[11px] ${hidden
+                  ? "border-amber-400 text-amber-800" : "border-slate-300 text-slate-500"}`}
+              >
+                unpublished{hidden > 0 && ` · hides ${hidden}`}
+              </button>
+            );
+          })()}
           <span
             className={`ml-auto flex shrink-0 gap-0.5 text-[11px] ${
               active ? "" : "opacity-0 focus-within:opacity-100 group-hover:opacity-100"}`}
@@ -622,6 +699,9 @@ export default function CategoriesPage({
             <button onClick={() => start(cat.path, "move")} className={ACTION}>move</button>
             <button onClick={() => start(cat.path, "opens")} className={ACTION}>
               open an article
+            </button>
+            <button onClick={() => start(cat.path, "visibility")} className={ACTION}>
+              {cat.state === "public" ? "make private" : "make public"}
             </button>
             <button onClick={() => start(cat.path, "inside")} className={ACTION}>
               new inside

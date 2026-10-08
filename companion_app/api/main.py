@@ -668,6 +668,22 @@ def category_redirect(body: CategoryRedirectRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+class CategoryStateRequest(BaseModel):
+    path: str
+    state: str
+    # Every category filed below it as well.
+    inside: bool = False
+
+
+@app.put("/api/categories/state")
+def category_state(body: CategoryStateRequest) -> dict:
+    """Make a category public or private, and optionally those inside it."""
+    try:
+        return publish.set_category_state(body.path, body.state, body.inside)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 class CategoryDeleteRequest(BaseModel):
     path: str
 
