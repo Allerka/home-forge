@@ -147,6 +147,18 @@ def remember_redirect(cat_id: str, redirect: dict | None) -> None:
                       encoding="utf-8")
 
 
+def remember_state(cat_id: str, state: str) -> None:
+    """Record a category made public or private, without re-reading them all."""
+    if not NESTED.is_file():
+        return
+    nested = json.loads(NESTED.read_text(encoding="utf-8"))
+    if cat_id not in nested:
+        return
+    nested[cat_id]["state"] = state
+    NESTED.write_text(json.dumps(nested, indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+
+
 def refetch_categories() -> int:
     """Re-read the categories alone. -> how many the world has.
 

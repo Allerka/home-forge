@@ -1999,6 +1999,84 @@ def set_category_redirect(path: str, article_id: str = "") -> dict:
     return {"path": path, "id": cat_id, "redirect": held}
 
 
+def set_category_state(path: str, state: str, inside: bool = False) -> dict:
+    """Make a category public or private on World Anvil, and with `inside`
+    every category filed below it.
+
+    A public article in a private category is left out of the world's table of
+    contents for a reader who is not signed in, so publishing an article was
+    not enough for it to be found: on 8 October 2026 36 of the world's 46
+    categories were private, Royal Family among them with 72 public articles.
+
+    `state` is a plain string on the category, as it is on an article. A
+    category carries no Draft flag of its own (`isDraft` reads null), so
+    nothing else has to move with it. Each write is read back, since World
+    Anvil answers a write it ignored with the same 200 as one it kept, and
+    the categories already holding the state are not written at all.
+    """
+    import requests
+    from wa import categories as wa_categories
+
+    if state not in STATES:
+        raise PublishError(f"a category is public or private, not {state!r}")
+    known = _category_by_path()
+    if path not in known:
+        raise PublishError(f"World Anvil has no category at {path!r}")
+    paths = [path] + (sorted(p for p in known if _under(path, p) and p != path)
+                      if inside else [])
+    held_now = {c["path"]: c.get("state") for c in entities.categories()}
+
+    headers, write_headers, base = wa_categories._wire()
+    changed, already, failed = [], [], []
+    for at in paths:
+        cat_id = known[at]["id"]
+        if held_now.get(at) == state:
+            already.append(at)
+            continue
+        try:
+            answer = requests.patch(f"{base}/category", params={"id": cat_id},
+                                    json={"state": state},
+                                    headers=write_headers, timeout=30)
+        except Exception as exc:  # noqa: BLE001 - turned into words
+            if changed:
+                # Said with what already went, so a half-done branch is known.
+                raise PublishError(
+                    f"{_failure(exc, f'making {at} {state}')} "
+                    f"Already {state}: {', '.join(changed)}.") from exc
+            raise _failure(exc, f"making {at} {state}") from exc
+        if answer.status_code == 422:
+            raise PublishError(f"World Anvil rejected it for {at}: {answer.text[:300]}")
+        if not answer.ok:
+            raise PublishError(f"{answer.status_code} from World Anvil for {at}")
+
+        landed = None
+        for attempt in range(6):
+            time.sleep(0.5 if attempt else 0.2)
+            try:
+                back = reading.get(f"{base}/category",
+                                   params={"id": cat_id, "granularity": 2},
+                                   headers=headers, timeout=25)
+            except Exception:  # noqa: BLE001 - one attempt of several
+                continue
+            if not back.ok:
+                continue
+            landed = back.json().get("state")
+            if landed == state:
+                break
+        if landed:
+            wa_categories.remember_state(cat_id, landed)
+        (changed if landed == state else failed).append(at)
+        time.sleep(0.5)
+
+    if failed:
+        raise PublishError(
+            f"World Anvil answered yes, and {', '.join(failed)} "
+            f"{'is' if len(failed) == 1 else 'are'} still not {state}. "
+            "The write did not take."
+            + (f" Made {state}: {', '.join(changed)}." if changed else ""))
+    return {"path": path, "state": state, "changed": changed, "already": already}
+
+
 def _deletable(detail: dict, path: str) -> str | None:
     """Why a category, as World Anvil holds it, may not be deleted here. None if it may.
 

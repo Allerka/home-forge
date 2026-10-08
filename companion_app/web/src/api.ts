@@ -603,6 +603,18 @@ export function setCategoryRedirect(path: string, article: string) {
   );
 }
 
+/** Make a category public or private, and with `inside` those below it. */
+export function setCategoryState(path: string, state: "public" | "private", inside: boolean) {
+  return json<{ path: string; state: string; changed: string[]; already: string[] }>(
+    "/api/categories/state",
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, state, inside }),
+    },
+  );
+}
+
 /** What renaming or moving a category would do, and what it did. */
 export type CategoryPlan = {
   path: string;

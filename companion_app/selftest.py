@@ -80,6 +80,7 @@ def main() -> int:
     surface.a_failed_call_is_said_in_words()
     publishing.renaming_a_category_carries_its_articles()
     publishing.a_category_opens_an_article()
+    publishing.a_category_can_be_made_public_or_private()
     publishing.an_unpublished_empty_category_can_be_deleted()
     publishing.a_full_check_follows_the_categories()
     publishing.a_rename_on_the_site_is_followed()

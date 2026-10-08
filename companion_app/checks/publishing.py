@@ -414,10 +414,12 @@ def every_write_reads_itself_back() -> None:
     sends = re.compile(r"module\.patch\(|requests\.(put|patch|delete)\(|\.patch_history\("
                        r"|_world_patch[,)(]")
     # `remember_category` records the one category a write made or moved,
-    # `remember_redirect` the article one opens and `forget_category` one
-    # deleted, where `refetch_categories` re-reads them all.
+    # `remember_redirect` the article one opens, `remember_state` whether it
+    # is public, and `forget_category` one deleted, where
+    # `refetch_categories` re-reads them all.
     refreshes = re.compile(r"_cache\(|refetch_categories\(|remember_category\("
-                           r"|remember_redirect\(|remember_moved\(|forget_category\("
+                           r"|remember_redirect\(|remember_state\(|remember_moved\("
+                           r"|forget_category\("
                            r"|chronology\.remember\(|wa_images\.catalogue_save\(")
 
     # Writes with nothing local to refresh, each for a stated reason.
@@ -843,6 +845,92 @@ def a_category_opens_an_article() -> None:
           and sent[2] == {"articleRedirect": None}, str(cleared))
     check("an article the corpus does not track is refused before anything is sent",
           isinstance(stranger, publish.PublishError) and len(sent) == 3, str(stranger))
+
+
+def a_category_can_be_made_public_or_private() -> None:
+    """A category is made public or private, alone or with everything inside.
+
+    Built on made-up categories, and every call that would reach the site is
+    stood in for. The write is read back, and a category already holding the
+    state is not written at all.
+    """
+    print("\na category can be made public or private")
+    import requests
+    from types import SimpleNamespace
+    from api import publish
+    from wa import categories as wa_categories
+
+    made_up = {
+        "Top": {"id": "c-top", "path": "Top", "state": "private"},
+        "Top / Shut": {"id": "c-shut", "path": "Top / Shut", "state": "private"},
+        "Top / Open": {"id": "c-open", "path": "Top / Open", "state": "public"},
+        "Topping": {"id": "c-beside", "path": "Topping", "state": "private"},
+    }
+    site = {row["id"]: row["state"] for row in made_up.values()}
+    sent: list[tuple[str, dict]] = []
+    ignore = {"on": False}
+    was = (requests.patch, publish.reading.get, wa_categories._wire,
+           wa_categories.remember_state, publish.time.sleep,
+           publish._category_by_path, entities.categories)
+
+    def patch(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        cid = k["params"]["id"]
+        sent.append((cid, k.get("json") or {}))
+        if not ignore["on"]:
+            site[cid] = k["json"]["state"]
+        return SimpleNamespace(status_code=200, ok=True)
+
+    def outcome(path: str, state: str, inside: bool) -> object:
+        try:
+            return publish.set_category_state(path, state, inside)
+        except publish.PublishError as exc:
+            return exc
+
+    try:
+        requests.patch = patch
+        publish.reading.get = lambda *a, **k: SimpleNamespace(
+            ok=True, json=lambda: {"state": site[k["params"]["id"]]})
+        wa_categories._wire = lambda: ({}, {}, "https://example.invalid")
+        wa_categories.remember_state = lambda cid, s: None
+        publish.time.sleep = lambda s: None
+        publish._category_by_path = lambda: made_up
+        entities.categories = lambda: [{**row, "state": site[row["id"]]}
+                                       for row in made_up.values()]
+
+        alone = outcome("Top", "public", False)
+        alone_sent = list(sent)
+        site["c-top"] = "private"
+        sent.clear()
+        branch = outcome("Top", "public", True)
+        branch_sent = list(sent)
+        site["c-shut"] = "private"
+        ignore["on"] = True
+        ignored = outcome("Top / Shut", "public", False)
+        ignore["on"] = False
+        nonsense = outcome("Top", "hidden", False)
+        nowhere = outcome("No Such Category", "public", False)
+    finally:
+        (requests.patch, publish.reading.get, wa_categories._wire,
+         wa_categories.remember_state, publish.time.sleep,
+         publish._category_by_path, entities.categories) = was
+
+    check("a category alone sends its state and nothing else",
+          isinstance(alone, dict) and alone_sent == [("c-top", {"state": "public"})],
+          str(alone_sent))
+    check("with what is inside, every category below goes too",
+          isinstance(branch, dict) and branch["changed"] == ["Top", "Top / Shut"],
+          str(branch))
+    check("one already public is not written, and one beside it is not touched",
+          [cid for cid, _ in branch_sent] == ["c-top", "c-shut"]
+          and isinstance(branch, dict) and branch["already"] == ["Top / Open"],
+          str(branch_sent))
+    check("a write World Anvil answered yes to and did not keep is refused in words",
+          isinstance(ignored, publish.PublishError) and "did not take" in str(ignored),
+          str(ignored))
+    check("a state other than public or private is refused",
+          isinstance(nonsense, publish.PublishError), str(nonsense))
+    check("a category the world does not have is refused",
+          isinstance(nowhere, publish.PublishError), str(nowhere))
 
 
 def an_unpublished_empty_category_can_be_deleted() -> None:
