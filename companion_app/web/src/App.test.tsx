@@ -33,7 +33,8 @@ function entity(title: string, extra: Record<string, unknown> = {}) {
 
 /** A backend that answers, until it is told to stop. */
 function backend(
-  options: { stale?: boolean; offline?: boolean; entities?: unknown[] } = {},
+  options: { stale?: boolean; offline?: boolean; entities?: unknown[];
+             fields?: unknown[]; aside?: string[] } = {},
 ) {
   const state = {
     up: true, stale: options.stale ?? false, working: [] as unknown[],
@@ -64,7 +65,9 @@ function backend(
       const { dirty: _dirty, uncommitted: _held, ...rest } = entity("Norland");
       return ok({
         entity: rest,
-        fields: [{ label: "History", key: "history", section: "Body", value: "" }],
+        fields: options.fields ??
+          [{ label: "History", key: "history", section: "Body", value: "" }],
+        aside: options.aside,
         sidebar: [],
         frontmatter: { entity: "norland", era: "post-fall", status: "canon" },
       });
@@ -458,5 +461,38 @@ describe("the Save button saves everything it counts", () => {
     const fetcher = await nationsTyped();
     await userEvent.keyboard("{Control>}s{/Control}");
     await waitFor(() => expect(frontmatterSaves(fetcher)).toHaveLength(1));
+  });
+});
+
+describe("fields this kind of article sets aside", () => {
+  const field = (label: string, value = "") =>
+    ({ label, key: label.toLowerCase(), section: "body", value, hint: "" });
+
+  async function opened() {
+    // Every empty field is wanted on screen, so only the setting aside hides one.
+    window.localStorage.setItem("meridia.onlyFilled", "false");
+    const { fetcher } = backend({
+      fields: [field("History"), field("Worship"), field("Mythology", "The first light.")],
+      aside: ["Worship", "Mythology"],
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: /Norland/ }));
+    await screen.findByRole("heading", { name: "History" });
+  }
+
+  afterEach(() => window.localStorage.clear());
+
+  test("stay out of the list while empty, and show once they hold text", async () => {
+    await opened();
+    expect(screen.queryByRole("heading", { name: "Worship" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Mythology" })).toBeDefined();
+  });
+
+  test("come back when every field is asked for, and it is remembered", async () => {
+    await opened();
+    await userEvent.click(screen.getByLabelText("Every field"));
+    expect(screen.getByRole("heading", { name: "Worship" })).toBeDefined();
+    expect(window.localStorage.getItem("meridia.everyField")).toBe("true");
   });
 });

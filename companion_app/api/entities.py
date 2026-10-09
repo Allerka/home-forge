@@ -23,6 +23,7 @@ from wa import manifest as wa_manifest  # noqa: E402
 from api import records  # noqa: E402
 from wa import properties as wa_properties  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
+from wa import fieldsets as wa_fieldsets  # noqa: E402
 
 # Fed to the sidebar rather than a template field, so it is edited as key/value
 # pairs instead of a prose box.
@@ -224,6 +225,9 @@ def detail_at(path: pathlib.Path) -> dict:
         "fields": [dataclasses.asdict(f) for f in fields],
         "sidebar": sidebar,
         "mirrored": mirrored(entity.wa_id, entity.template),
+        # Fields this kind of article leaves empty on purpose. The editor keeps
+        # them out of the way until they hold text or are asked for.
+        "aside": wa_fieldsets.aside(entity.folder, entity.template),
         "frontmatter": {k: v for k, v in _frontmatter(text).items()
                         if k in FRONTMATTER_KEYS},
     }

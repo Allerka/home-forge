@@ -229,3 +229,34 @@ describe("a field's prompt", () => {
     expect(screen.getByText(PROMPT)).toBeDefined();
   });
 });
+
+describe("labels this kind of article sets aside", () => {
+  const offeredOn = (select: HTMLElement) =>
+    [...select.querySelectorAll("option")].map((o) => o.textContent);
+
+  test("are not offered for a row", async () => {
+    serving();
+    render(<Sidebar slug="earth" template="location" aside={["Included Organizations"]}
+      rows={[{ label: "Owning Organization", value: "" }]} onSaved={() => {}} />);
+    await waitFor(() => expect(screen.getByDisplayValue("Owning Organization")).toBeDefined());
+    const names = offeredOn(screen.getByDisplayValue("Owning Organization"));
+    expect(names).toContain("Owning Organization");
+    expect(names).not.toContain("Included Organizations");
+  });
+
+  test("but a row that already holds one keeps it", async () => {
+    await mountedAside();
+    const names = offeredOn(screen.getAllByRole("combobox")[0]);
+    expect(names).toContain("Included Organizations");
+  });
+
+  async function mountedAside() {
+    serving();
+    render(<Sidebar slug="earth" template="location" aside={["Included Organizations"]}
+      rows={[{ label: "Included Organizations", value: "Star League" }]}
+      onSaved={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Add to Included Organizations" }))
+        .toBeDefined());
+  }
+});
