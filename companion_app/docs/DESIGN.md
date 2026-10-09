@@ -1066,6 +1066,22 @@ Nothing was captured for the thirteen templates with no article: the probes
 were deleted, and a prompt needs an editor page. Writing the first article of
 one of those types is what would settle it, the same as the fields were.
 
+### Fields set aside
+
+The editor on World Anvil can hide fields an author does not use. That setting
+is not in the API. Read on 9 October 2026, the world at granularity 2 and 3
+holds nothing about fields (its one near match, `activateVisibilityToggle`, is
+a single world-wide boolean naming no field, and `jsonMetadata` holds only
+dashboard widgets),
+and a Character article at 1, 2 and 3 holds only its `display*` switches. So
+it is set on the site by hand.
+
+The app keeps its own list in `wa/fieldsets.py`, by kind of article: the
+entity-type folder, so a person in either era is the same kind. A field there
+stays out of the editor's list, out of the sidebar's label drop-down and off
+the to-do page's count of gaps, until it holds text. The editor's **Every
+field** switch brings the whole template back. Publishing is unaffected.
+
 ### Icons
 
 An article's icon is a class name World Anvil stores as a plain string —

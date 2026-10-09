@@ -38,9 +38,14 @@ def _uncompiled(path: pathlib.Path) -> bool:
 
 
 def _empty_fields(path: pathlib.Path) -> list[str]:
-    """Template fields carrying nothing, for an article that has some text."""
-    return [f["label"] for f in entities.detail_at(path)["fields"]
-            if not f["value"].strip()]
+    """Template fields carrying nothing, for an article that has some text.
+
+    A field its kind of article sets aside is empty on purpose, so it is no gap.
+    """
+    detail = entities.detail_at(path)
+    aside = set(detail["aside"])
+    return [f["label"] for f in detail["fields"]
+            if not f["value"].strip() and f["label"] not in aside]
 
 
 def notes() -> list[dict]:

@@ -171,6 +171,7 @@ function MultiPicker({
 export default function Sidebar({
   slug,
   template,
+  aside = [],
   rows,
   onSaved,
   onDirty,
@@ -178,6 +179,9 @@ export default function Sidebar({
 }: {
   slug: string;
   template: string;
+  /** Labels this kind of article leaves empty on purpose: not offered for a
+   *  new row, though a row that already has one keeps it. */
+  aside?: string[];
   rows: Row[];
   onSaved: (detail: Detail) => void;
   onDirty?: (dirty: boolean) => void;
@@ -333,6 +337,7 @@ export default function Sidebar({
                   .filter(
                     (l) =>
                       l.offered &&
+                      (l.label === row.label || !aside.includes(l.label)) &&
                       // A field one row already holds is gone from the others. A
                       // second row on one field publishes nothing extra; it
                       // overwrites, and which row wins is not worth finding out.

@@ -55,6 +55,7 @@ def main() -> int:
     sidebar.sidebar_choices_offered()
     sidebar.several_articles_in_one_row()
     templates.the_editor_prompts_are_carried()
+    templates.fields_set_aside_name_fields()
     pictures.article_images_resolve()
     pictures.the_world_default_cover_is_not_an_articles_own()
     pictures.the_icon_sets_are_vendored()

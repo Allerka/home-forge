@@ -36,6 +36,9 @@ export type Detail = {
   sidebar: { label: string; value: string }[];
   /** Sidebar values World Anvil fills in from other articles. Read only. */
   mirrored?: Mirrored[];
+  /** Fields and sidebar labels this kind of article leaves empty on purpose:
+   *  out of the way until they hold text or every field is asked for. */
+  aside?: string[];
   frontmatter: Record<string, string>;
 };
 

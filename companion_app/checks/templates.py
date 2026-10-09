@@ -134,3 +134,33 @@ def the_editor_prompts_are_carried() -> None:
           shown["Sidebar Panel Top"][:40])
     check("and a template field takes World Anvil's",
           shown["Culture"].startswith("An organization's culture"), shown["Culture"][:40])
+
+
+def fields_set_aside_name_fields() -> None:
+    """The fields each kind of article sets aside are fields its template has."""
+    print("\nfields set aside")
+    from wa import fieldsets
+
+    stray = [f"{kind}: {label}" for kind, (template, _, labels) in fieldsets.ASIDE.items()
+             for label in labels
+             if label not in {f.label for f in wa_templates.fields(template)}]
+    check("every label set aside names a field of its template", not stray,
+          ", ".join(stray[:4]))
+    check("both eras share a kind",
+          fieldsets.aside("meridia/persons", "person")
+          == fieldsets.aside("starverse/persons", "person") != [])
+    check("a folder not named sets nothing aside",
+          fieldsets.aside("meridia/cities", "settlement") == [])
+    check("nor does an article of another template",
+          fieldsets.aside("meridia/persons", "organization") == [])
+    # The editor reads the list from the article's view.
+    check("an article's view carries its kind's list",
+          "Worship" in entities.detail(NORLAND)["aside"]
+          if entities.find(NORLAND).parent.parent.name == "nations"
+          else isinstance(entities.detail(NORLAND)["aside"], list))
+    # And the to-do page does not count them as gaps to fill.
+    from api import todo
+    path = entities.find(NORLAND)
+    aside = set(entities.detail(NORLAND)["aside"])
+    check("a field set aside is no gap on the to-do page",
+          not aside & set(todo._empty_fields(path)))

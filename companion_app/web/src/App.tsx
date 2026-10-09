@@ -431,6 +431,8 @@ export default function App() {
   const [offlineMode, setOfflineMode] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [onlyFilled, setOnlyFilled] = useStored("onlyFilled", true);
+  // Brings back the fields this kind of article sets aside.
+  const [everyField, setEveryField] = useStored("everyField", false);
   const [creating, setCreating] = useState(false);
   // The Vital Statistics rows and the frontmatter keep their own drafts, so
   // each says when it holds unsaved work. Without it, leaving an article took
@@ -679,16 +681,20 @@ export default function App() {
     }
   }
 
+  const aside = new Set(everyField ? [] : detail?.aside ?? []);
   const fields = detail
     ? detail.fields.filter(
         (f) =>
-          !onlyFilled ||
           f.value.trim() ||
           edits[f.label] ||
-          // The sidebar's open-ended blocks stay visible even when empty.
-          // They are few, they lead the article, and a field nobody can see
-          // is a field nobody can fill.
-          f.section === "sidebar",
+          // A field this kind of article leaves empty on purpose stays out of
+          // the way, whichever other switch is set.
+          (!aside.has(f.label) &&
+            (!onlyFilled ||
+              // The sidebar's open-ended blocks stay visible even when empty.
+              // They are few, they lead the article, and a field nobody can see
+              // is a field nobody can fill.
+              f.section === "sidebar")),
       )
     : [];
 
@@ -908,6 +914,19 @@ export default function App() {
                 />
                 Only fields with text
               </label>
+              {(detail.aside ?? []).length > 0 && (
+                <label
+                  className="flex items-center gap-1.5 text-xs text-slate-600"
+                  title={`This kind of article leaves ${detail.aside?.length} fields empty on purpose, such as ${detail.aside?.slice(0, 3).join(", ")}. They are kept out of the lists until they hold text; this brings them back.`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={everyField}
+                    onChange={(e) => setEveryField(e.target.checked)}
+                  />
+                  Every field
+                </label>
+              )}
               <button
                 onClick={() => setLinking(!linking)}
                 title="Find names of other articles across the whole article, and link them"
@@ -1010,6 +1029,7 @@ export default function App() {
                 key={"sidebar:" + detail.entity.slug}
                 slug={detail.entity.slug}
                 template={detail.entity.template}
+                aside={everyField ? [] : detail.aside ?? []}
                 rows={detail.sidebar}
                 onSaved={absorb}
                 onDirty={(d) =>
