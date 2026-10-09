@@ -108,6 +108,7 @@ export default function MapCanvas({
     });
     L.imageOverlay(map.image, bounds).addTo(m);
     m.fitBounds(bounds);
+    imageBounds.current = bounds;
     layer.current = L.layerGroup().addTo(m);
     view.current = m;
     // Fitted again the first time its box has a size: made while the box
@@ -137,6 +138,28 @@ export default function MapCanvas({
       layer.current = null;
     };
   }, [size, map.image]);
+
+  // Full screen: the map fills the window. Esc leaves it, and the map is told
+  // its box changed size, since a window resize is not what changed it.
+  const [full, setFull] = useState(false);
+  const imageBounds = useRef<L.LatLngBounds | null>(null);
+  useEffect(() => {
+    // Fitted to the new box as well, or the image stays the size it was with
+    // more grey around it, which is not what filling the window is for.
+    const frame = requestAnimationFrame(() => {
+      const m = view.current;
+      if (!m) return;
+      m.invalidateSize();
+      if (imageBounds.current) m.fitBounds(imageBounds.current);
+    });
+    if (!full) return () => cancelAnimationFrame(frame);
+    const leave = (e: KeyboardEvent) => { if (e.key === "Escape") setFull(false); };
+    window.addEventListener("keydown", leave);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", leave);
+    };
+  }, [full]);
 
   // The crosshair while a pin is being placed, beside Leaflet's own classes.
   useEffect(() => {
@@ -247,8 +270,15 @@ export default function MapCanvas({
     && Object.keys(changes(was, draft)).length === 0;
 
   return (
-    <div className="mb-3">
+    // Full screen, the whole window; otherwise in its place on the page. Only
+    // this and the wrapper below change size: the map's own box never does.
+    <div className={full
+      ? "fixed inset-0 z-[2000] flex flex-col bg-white p-3"
+      : "mb-3"}
+         role={full ? "dialog" : undefined}
+         aria-label={full ? `${map.title}, full screen` : undefined}>
       <div className="mb-1 flex items-center gap-3 text-[11px] text-slate-500">
+        {full && <span className="text-sm font-semibold text-slate-800">{map.title}</span>}
         <button
           onClick={() => { setAdding(!adding); setDraft(null); setWas(null); }}
           className={`rounded px-2 py-1 text-xs font-medium ${adding
@@ -256,20 +286,28 @@ export default function MapCanvas({
         >
           {adding ? "Click the map to place it…" : "Add a pin"}
         </button>
-        <span>
+        <span className="flex-1">
           Wheel or the buttons to zoom, drag to move about. Click a pin to open it;
           drag an open pin to move it.
         </span>
+        <button
+          onClick={() => setFull(!full)}
+          title={full ? "Back to the page (Esc)" : "Fill the window with this map"}
+          className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+        >
+          {full ? "Exit full screen" : "Full screen"}
+        </button>
       </div>
       {/* The panel lies over the map's right edge rather than beside it: a
           map squeezed narrower is one Leaflet has to be told to redraw. */}
-      <div className="relative">
+      <div className={full ? "relative min-h-0 flex-1" : "relative h-[32rem]"}>
         {/* Its class never changes after the first render: Leaflet adds its
             own classes to this element, and a className React rewrote took
             them away, which made the whole map disappear. The crosshair while
-            placing a pin is added beside them instead, in an effect. */}
+            placing a pin is added beside them instead, in an effect, and its
+            size comes from the wrapper above. */}
         <div ref={holder} aria-label={`${map.title}, a map`}
-             className="h-[32rem] w-full rounded border border-slate-300 bg-slate-100" />
+             className="h-full w-full rounded border border-slate-300 bg-slate-100" />
         {draft && (
           <aside className="absolute bottom-2 right-2 top-2 z-[1000] w-80 overflow-y-auto rounded-md border border-slate-300 bg-white p-3 text-xs shadow-lg"
                  aria-label="the open pin">
