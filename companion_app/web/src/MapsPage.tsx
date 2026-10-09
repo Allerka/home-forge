@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import type { MapPin, PinArticle, WorldMap } from "./api";
 import { mapPins, readable, updatePin } from "./api";
 import MapCanvas from "./MapCanvas";
+import { offered } from "./pinArticles";
+import { useStored } from "./prefs";
 
 /**
  * The pins on the world's maps, and the article each one links to.
@@ -41,6 +43,8 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [failures, setFailures] = useState<{ title?: string; reason: string }[]>([]);
+  // Places only unless widened; remembered, since it is how the page is set up.
+  const [every, setEvery] = useStored("mapPinsEveryArticle", false);
 
   function load() {
     setPins(null);
@@ -105,6 +109,11 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
           the pins on the world's maps, and the article each one opens · chronicle
           maps are out of the API's reach
         </p>
+        <label className="flex items-center gap-1.5 text-xs text-slate-600"
+               title="A pin is offered places to open: locations, settlements and landmarks. This offers every article, for a pin on a nation or anything else.">
+          <input type="checkbox" checked={every} onChange={(e) => setEvery(e.target.checked)} />
+          Every article
+        </label>
         <button
           onClick={() => void save()}
           disabled={busy || edited.length === 0}
@@ -146,7 +155,7 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
           .map(([map, list, world]) => (
           <section key={world.id} className="mb-6">
             <h2 className="mb-1 text-sm font-semibold">{map}</h2>
-            <MapCanvas map={world} articles={articles}
+            <MapCanvas map={world} articles={articles} every={every}
                        onChanged={(words) => { setSaid(words); setFailures([]); load(); }} />
             {list.length === 0 && <p className="text-xs text-slate-500">No pins yet.</p>}
             {list.length > 0 && (
@@ -189,7 +198,7 @@ export default function MapsPage({ onClose }: { onClose: () => void }) {
                               className={BOX}
                             >
                               <option value="">(nothing)</option>
-                              {articles.map((a) => (
+                              {offered(articles, every, row.article).map((a) => (
                                 <option key={a.id} value={a.id}>{a.title} · {a.class}</option>
                               ))}
                             </select>
