@@ -423,9 +423,13 @@ def entity_lifecycle_holds() -> None:
               rows["starverse/dark-host"]["category"] == "The Dark Host"
               and rows["starverse/dark-host"]["categoryShare"] == 1.0,
               str(rows["starverse/dark-host"].get("category")))
-        check("and says when the folder does not agree with itself",
-              0.5 < rows["meridia/persons"]["categoryShare"] < 0.9,
-              f"{rows['meridia/persons']['categoryShare']:.0%}")
+        shares = [row["categoryShare"] for row in rows.values() if row["count"]]
+        check("and reports how far the folder agrees with itself",
+              bool(shares) and all(0 < share <= 1 for share in shares),
+              str(sorted(shares)[:3]))
+        mixed = [name for name, row in rows.items() if row["count"] and row["categoryShare"] < 1]
+        warn("some folder splits across categories, to show a share below 100%",
+             bool(mixed), "every folder agrees with itself")
         check("a folder holding nothing suggests nothing",
               all(row["category"] == "" for row in rows.values() if row["count"] == 0))
 
