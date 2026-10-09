@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* A map pin being placed. Two classes, so it outranks Leaflet's own
+   `.leaflet-grab` hand on the same element. */
+.leaflet-container.placing-pin {
+  cursor: crosshair;
+}
