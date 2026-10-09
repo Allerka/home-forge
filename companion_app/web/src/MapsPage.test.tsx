@@ -13,6 +13,8 @@ import type { MapPin } from "./api";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  // The Every article switch is remembered, so one test's choice is cleared.
+  window.localStorage.clear();
 });
 
 const ARTICLES = [
@@ -72,6 +74,8 @@ test("saving sends each changed pin only what changed in it", async () => {
   const sent = backend([pin({}), LINKED]);
   render(<MapsPage onClose={() => {}} />);
   const title = await screen.findByLabelText("title of Norland City");
+  // Norland is an Organization, so the list has to be widened to offer it.
+  await userEvent.click(screen.getByLabelText("Every article"));
   await userEvent.clear(title);
   await userEvent.type(title, "Norland");
   await userEvent.selectOptions(screen.getByLabelText("article for Norland City"), "o1");
@@ -91,4 +95,17 @@ test("taking a link off sends it as nothing", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Save 1 pin" }));
   await waitFor(() => expect(sent).toEqual([
     { url: "/api/maps/pins/k3", body: { article: "" } }]));
+});
+
+test("a pin is offered places unless every article is asked for", async () => {
+  backend([pin({}), LINKED]);
+  render(<MapsPage onClose={() => {}} />);
+  const choice = await screen.findByLabelText("article for Norland City");
+  const names = () => [...choice.querySelectorAll("option")].map((o) => o.textContent);
+  // Westfall and Norland City are settlements; Norland, an Organization, is not offered.
+  expect(names()).toEqual(["(nothing)", "Westfall · Settlement", "Norland City · Settlement"]);
+  await userEvent.click(screen.getByLabelText("Every article"));
+  expect(names()).toContain("Norland · Organization");
+  // And the choice is remembered for next time.
+  expect(window.localStorage.getItem("meridia.mapPinsEveryArticle")).toBe("true");
 });

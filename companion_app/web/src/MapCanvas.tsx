@@ -4,6 +4,7 @@ import "leaflet/dist/leaflet.css";
 import type { PinArticle, PinType, WorldMap } from "./api";
 import { createPin, pinTypes, readable, updatePin } from "./api";
 import { OTHER, pinKind } from "./pinKinds";
+import { offered } from "./pinArticles";
 import type { Draft } from "./pinDraft";
 import { changes, draftOf } from "./pinDraft";
 
@@ -46,10 +47,13 @@ function iconFor(type: PinType | undefined, chosen: boolean): L.Icon | L.DivIcon
 export default function MapCanvas({
   map,
   articles,
+  every = false,
   onChanged,
 }: {
   map: WorldMap;
   articles: PinArticle[];
+  /** Offer every article to open, where places alone are offered otherwise. */
+  every?: boolean;
   onChanged: (said: string) => void;
 }) {
   const holder = useRef<HTMLDivElement>(null);
@@ -331,7 +335,7 @@ export default function MapCanvas({
                                    title: named && follows ? named : draft.title });
                       }}>
                 <option value="">(nothing)</option>
-                {articles.map((a) => (
+                {offered(articles, every, draft.article).map((a) => (
                   <option key={a.id} value={a.id}>{a.title} · {a.class}</option>
                 ))}
               </select>
