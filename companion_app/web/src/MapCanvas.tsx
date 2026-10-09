@@ -110,12 +110,38 @@ export default function MapCanvas({
     m.fitBounds(bounds);
     layer.current = L.layerGroup().addTo(m);
     view.current = m;
+    // Fitted again the first time its box has a size: made while the box
+    // still measured nothing, as it does in a page not yet laid out or a tab
+    // not yet shown, the map fitted the image at its smallest zoom, a stamp
+    // in the corner of the box. After that a resize only re-measures, so a
+    // zoom the reader chose is kept.
+    let fitted = false;
+    const resized = () => {
+      m.invalidateSize();
+      const now = m.getSize();
+      if (!fitted && now.x > 50 && now.y > 50) {
+        m.fitBounds(bounds);
+        fitted = true;
+      }
+    };
+    const frame = requestAnimationFrame(resized);
+    window.addEventListener("resize", resized);
+    const watcher = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+    watcher?.observe(holder.current);
     return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resized);
+      watcher?.disconnect();
       m.remove();
       view.current = null;
       layer.current = null;
     };
   }, [size, map.image]);
+
+  // The crosshair while a pin is being placed, beside Leaflet's own classes.
+  useEffect(() => {
+    view.current?.getContainer().classList.toggle("placing-pin", adding);
+  }, [adding, size]);
 
   // A click on empty map makes a pin, but only while adding one. A click on a
   // pin never reaches here: Leaflet keeps it to the pin.
@@ -238,9 +264,12 @@ export default function MapCanvas({
       {/* The panel lies over the map's right edge rather than beside it: a
           map squeezed narrower is one Leaflet has to be told to redraw. */}
       <div className="relative">
+        {/* Its class never changes after the first render: Leaflet adds its
+            own classes to this element, and a className React rewrote took
+            them away, which made the whole map disappear. The crosshair while
+            placing a pin is added beside them instead, in an effect. */}
         <div ref={holder} aria-label={`${map.title}, a map`}
-             className={`h-[32rem] w-full rounded border border-slate-300 bg-slate-100 ${
-               adding ? "cursor-crosshair" : ""}`} />
+             className="h-[32rem] w-full rounded border border-slate-300 bg-slate-100" />
         {draft && (
           <aside className="absolute bottom-2 right-2 top-2 z-[1000] w-80 overflow-y-auto rounded-md border border-slate-300 bg-white p-3 text-xs shadow-lg"
                  aria-label="the open pin">
