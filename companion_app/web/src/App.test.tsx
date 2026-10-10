@@ -34,8 +34,9 @@ function entity(title: string, extra: Record<string, unknown> = {}) {
 /** A backend that answers, until it is told to stop. */
 function backend(
   options: { stale?: boolean; offline?: boolean; entities?: unknown[];
-             fields?: unknown[]; aside?: string[] } = {},
+             fields?: unknown[]; aside?: string[]; template?: string } = {},
 ) {
+  const norland = entity("Norland", options.template ? { template: options.template } : {});
   const state = {
     up: true, stale: options.stale ?? false, working: [] as unknown[],
   };
@@ -52,7 +53,7 @@ function backend(
     }
     if (url === "/api/entities") {
       return ok({
-        entities: options.entities ?? [entity("Norland")],
+        entities: options.entities ?? [norland],
         folders: ["meridia/nations"],
         templates: ["organization"],
       });
@@ -62,7 +63,7 @@ function backend(
     // A save answers with the whole article, the way the backend does.
     if (url === "/api/entities/norland" || url === "/api/entities/norland/frontmatter" ||
         url === "/api/entities/norland/sidebar") {
-      const { dirty: _dirty, uncommitted: _held, ...rest } = entity("Norland");
+      const { dirty: _dirty, uncommitted: _held, ...rest } = norland;
       return ok({
         entity: rest,
         fields: options.fields ??
@@ -258,6 +259,29 @@ describe("what React is told about the article view", () => {
     }
     const keys = complaints.filter((c) => /same key/i.test(String(c[0])));
     expect(keys.map((c) => String(c[0]).slice(0, 80))).toEqual([]);
+  });
+});
+
+describe("parents and spouses", () => {
+  async function open(template: string) {
+    const { fetcher } = backend({ template });
+    vi.stubGlobal("fetch", fetcher);
+    render(<App />);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Norland/ })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /Norland/ }));
+    await waitFor(() => expect(screen.getByText(/Frontmatter/i)).toBeDefined());
+  }
+
+  test("are offered on a person", async () => {
+    await open("person");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /add a parent or a spouse/ })).toBeDefined());
+  });
+
+  test("are not offered on anything else", async () => {
+    await open("organization");
+    expect(screen.queryByRole("button", { name: /add a parent or a spouse/ })).toBeNull();
   });
 });
 

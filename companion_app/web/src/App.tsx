@@ -1013,17 +1013,20 @@ export default function App() {
 
               {/* Each of these remounts when the article changes, so each
                   needs a key of its own: siblings sharing one is how React
-                  loses track of which is which. */}
-              <Relatives
-                key={"kin:" + detail.entity.slug}
-                slug={detail.entity.slug}
-                relatives={live?.relatives ?? []}
-                people={people}
-                onOpen={selectEntity}
-                onChanged={(next) =>
-                  setLive((was) => (was ? { ...was, relatives: next } : was))
-                }
-              />
+                  loses track of which is which. Parents and spouses belong
+                  to the Character template alone. */}
+              {detail.entity.template === "person" && (
+                <Relatives
+                  key={"kin:" + detail.entity.slug}
+                  slug={detail.entity.slug}
+                  relatives={live?.relatives ?? []}
+                  people={people}
+                  onOpen={selectEntity}
+                  onChanged={(next) =>
+                    setLive((was) => (was ? { ...was, relatives: next } : was))
+                  }
+                />
+              )}
 
               <Sidebar
                 key={"sidebar:" + detail.entity.slug}
