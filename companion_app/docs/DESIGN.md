@@ -936,16 +936,12 @@ wrong place.
   Splitting them across the Organization fields is the author's work. The
   duplicate folders the bootstrap made from the site, `the-order-of-dawn` and
   `shenda-o`, were merged into these and are gone.
-- **Creating has only been run for one template.** `wa_create` made the Bastion
-  Wars article and nothing has needed it since, so the call itself is exercised
-  once. The `templateType` it sends is no longer the risk: every article on the
-  site reports the value it was made with, and that agrees with `create_type()`
-  for all thirteen templates in use, with no mismatches. The twelve that
-  disagree with nothing — condition, document, generic, item, law, material,
-  myth, plot, profession, report, spell, technology — have no article on
-  the site and no entity in the corpus, so their value is unverified and
-  unneeded until one is written.
-- **Prose was confirmed on 12 October 2026** from Sample Story, made in the
+- **Every template's create value and fields are confirmed.** The thirteen
+  that had no article were settled by probe on 18 September (see "The thirteen
+  templates with no article, settled by probe" below), Technology, Material and
+  Prose among them. What the probes could not give is the editor's prompts,
+  since those need a page with the article still on it.
+- **Prose was confirmed again on 12 October 2026** from Sample Story, made in the
   site's editor and read at granularity 2. It reports `templateType` "prose",
   which `create_type()` gives, and holds its story in `prose`, with Commentary
   in `sidenotes`. The editor has no Article Content and no sidebar, so the
@@ -953,12 +949,6 @@ wrong place.
   returns their keys empty. Stories land in `starverse/stories`, except the
   titles `MERIDIA_STORIES` in `wa/bootstrap.py` names, which go to
   `meridia/stories`.
-- **Eight drop-down lists are uncaptured**, for the same reason and the same
-  templates: condition, document, material and profession have no article in
-  this world and therefore no editor page to read a list from. Writing the first
-  article of one of those templates settles both questions at once — the create
-  value it reports back, and the editor page its lists can be read from. An
-  uncaptured list warns rather than blocks in the meantime.
 - **`GET /eras?id=<world>` returns 404.** The era listing is shaped differently
   from the other collection endpoints and the correct call is not known.
 - **One row still names nothing.** Rivermouth's Ruler / Owner holds "The Council
