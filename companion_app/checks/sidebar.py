@@ -124,8 +124,9 @@ def sidebar_choices_offered() -> None:
           wa_templates.panel_key("person") == "sidepanelcontent"
           and all(r["key"] == "sidepanelcontent"
                   for r in wa_sidebar.field_choices("person") if r["composed"]))
-    check("every template knows all four open blocks",
-          all(len(wa_templates.open_blocks(t)) == 4 for t in wa_templates.registry()))
+    check("every template with a sidebar knows all four open blocks",
+          all(len(wa_templates.open_blocks(t)) == (0 if t in wa_templates.BARE else 4)
+              for t in wa_templates.registry()))
     check("a composed label is not one the template has a field for",
           "Population" not in {r["label"] for r in wa_sidebar.field_choices("settlement")
                                if r["composed"]})

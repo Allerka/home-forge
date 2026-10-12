@@ -52,6 +52,13 @@ BODY_FIRST = ("Article Content", "content")
 BODY_LAST = ("Footnotes", "footnotes")
 FOOTNOTES_IN_FOOTER = {"formation"}
 
+# Templates whose editor has neither Article Content nor a sidebar. Prose's
+# body is Prose, Commentary and Footnotes alone. The API still returns
+# `content` and the four sidebar block keys on a Prose article (Sample Story,
+# 12 October 2026), empty, so the keys exist; the editor offers no place to
+# fill them and a story page shows nothing there.
+BARE = {"prose"}
+
 # The footer is the same on every template. Type links to a Block article.
 FOOTER = (
     ("Full Width Footer", "fullfooter"),
@@ -232,13 +239,14 @@ def _complete(template: str, fields: list[Field]) -> list[Field]:
     fields = fields + [f for f in MISSING_FROM_CAPTURE.get(template, [])
                        if f.key not in keys]
     keys = {f.key for f in fields}
-    fields = fields + [Field(label, key, "sidebar", "textarea")
-                       for label, key in ALL_OPEN_BLOCKS if key not in keys]
+    if template not in BARE:
+        fields = fields + [Field(label, key, "sidebar", "textarea")
+                           for label, key in ALL_OPEN_BLOCKS if key not in keys]
     keys = {f.key for f in fields}
     body = [f for f in fields if f.section == "body"]
     rest = [f for f in fields if f.section != "body"]
 
-    if BODY_FIRST[1] not in keys:
+    if BODY_FIRST[1] not in keys and template not in BARE:
         body.insert(0, Field(*BODY_FIRST, "body"))
     if BODY_LAST[1] not in keys:
         target = "footer" if template in FOOTNOTES_IN_FOOTER else "body"

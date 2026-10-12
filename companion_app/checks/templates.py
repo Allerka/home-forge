@@ -33,8 +33,16 @@ def registry_is_complete() -> None:
     print("\ntemplate registry")
     reg = wa_templates.registry()
     check("every template parsed", len(reg) == 26, f"{len(reg)} templates")
-    missing_content = [n for n in reg if "content" not in {f.key for f in reg[n]}]
-    check("every template has Article Content", not missing_content, str(missing_content))
+    missing_content = [n for n in reg if n not in wa_templates.BARE
+                       and "content" not in {f.key for f in reg[n]}]
+    check("every template but Prose has Article Content", not missing_content,
+          str(missing_content))
+    bare = {f.key for f in reg["prose"]}
+    check("Prose has its story and no sidebar or Article Content",
+          {"prose", "sidenotes", "footnotes"} <= bare and "content" not in bare
+          and not any(f.section == "sidebar" for f in reg["prose"]),
+          str(sorted(bare)))
+    check("Prose creates as prose", wa_templates.create_type("prose") == "prose")
     missing_footnotes = [n for n in reg if "footnotes" not in {f.key for f in reg[n]}]
     check("every template has Footnotes", not missing_footnotes, str(missing_footnotes))
     check("MilitaryConflict create value is camelCase",

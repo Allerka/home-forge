@@ -143,6 +143,11 @@ def bootstrap_guards_hold() -> None:
     check("a faith goes to religions, not organizations",
           B.destination({"templateType": "organization", "title": "Upliftism"})
           == "meridia/religions")
+    check("a story goes to the Starverse unless it is set on Meridia",
+          (B.destination({"templateType": "prose", "title": "Ghosts of the Galaxy"}),
+           B.destination({"templateType": "prose",
+                          "title": "The Horror Beneath the Waves, Part 2"}))
+          == ("starverse/stories", "meridia/stories"))
 
     plan, skipped = B.build_plan()
     reasons = dict(skipped)
