@@ -43,10 +43,14 @@ def autolink_rules_hold() -> None:
     warn(f"one link per target per article, {linked} links", not offenders,
          "; ".join(offenders[:4]))
 
+    # A mention names the template as World Anvil does, which for Generic is
+    # "article" (the value `create_type` gives), not the registry's name.
+    known = set(wa_templates.registry()) | {
+        wa_templates.create_type(t).lower() for t in wa_templates.registry()}
     bad_type = []
     for path in entities.canon_paths():
         for m in pattern.finditer(path.read_text(encoding="utf-8")):
-            if m.group(2).lower() not in wa_templates.registry():
+            if m.group(2).lower() not in known:
                 bad_type.append(f"{path.parent.name}: {m.group(2)}")
     warn("every link names a template that exists", not bad_type,
           ", ".join(sorted(set(bad_type))[:4]))
