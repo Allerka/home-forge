@@ -2550,6 +2550,7 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
     if written != text:
         entities.save_text(path, written)
         entities._wrote(path)
+        entities.rebuild(path.parent)
 
     verified = landed == state and not (state == "public" and draft)
     done = None
@@ -2897,6 +2898,9 @@ def sync_states(commit: bool = True) -> dict:
             continue
         entities.save_text(path, _with_state(text, state, draft))
         entities._wrote(path)
+        # The published copy carries the frontmatter too, and a copy left
+        # behind fails the suite that every deploy runs.
+        entities.rebuild(path.parent)
         updated.append({"slug": entity.slug, "title": entity.title,
                         "was": was, "state": state, "draft": draft})
 
