@@ -1545,11 +1545,15 @@ def a_full_check_follows_the_categories() -> None:
 
     # The file takes what the site lists, and a file that already agrees is
     # left alone. One article stands in, its state turned over and put back.
-    entity = pick("an article on World Anvil", lambda e: bool(e.wa_id))
+    entity = pick("an article on World Anvil with a published copy",
+                  lambda e: bool(e.wa_id) and (entities.find(e.slug).parent
+                                               / "wa-article.bbcode").is_file())
     if entity is None:
         return
     path = entities.find(entity.slug)
     text = path.read_text(encoding="utf-8")
+    copy = path.parent / "wa-article.bbcode"
+    copied = copy.read_bytes()
     front = entities._frontmatter(text)
     flipped = "private" if front.get("wa_state") == "public" else "public"
     listed = publish._world_article_stubs
@@ -1562,12 +1566,17 @@ def a_full_check_follows_the_categories() -> None:
               [u["slug"] for u in moved["updated"]] == [entity.slug]
               and now.get("wa_state") == flipped and now.get("wa_draft") == "true",
               str(moved["updated"]))
+        # The copy carries the frontmatter too. Left stale, it failed the
+        # suite on the next deploy after 181 files were synced on 12 October.
+        check("and its published copy follows",
+              f"wa_state: {flipped}" in copy.read_text(encoding="utf-8"))
         again = publish.sync_states(commit=False)
         check("and a file that already agrees is left alone", again["updated"] == [],
               str(again["updated"]))
     finally:
         publish._world_article_stubs = listed
         path.write_text(text, encoding="utf-8", newline="\n")
+        copy.write_bytes(copied)
 
 
 def a_rename_on_the_site_is_followed() -> None:
