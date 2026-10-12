@@ -513,7 +513,7 @@ Header, Footer and Sidebar Top as common (with Portrait Image). Body:
 | Additional Rulers/Owners | `additionalRulers` | search → Person (multi) |
 | Owning Rank | `rank` | search → Rank |
 | Owning Organization | `organization` | search → Organization |
-| Related Ethnicities | `ethnicities` | search → Ethnicity | not on the editor page, never returned by the API |
+| Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
 | Organizations Contesting Ownership of the Location | `contenders` | search → Organization (multi) |
 | Characters in Location | `people` | search → Person (multi) | not on the editor page, never returned by the API |
 | Rituals | `rituals` | search → Ritual (multi) | not on the editor page, never returned by the API |
