@@ -45,7 +45,14 @@ FOLDERS = {
     "landmark": "meridia/landmarks",
     "formation": "meridia/formations",
     "species": "meridia/species",
+    # Stories. Most are set in the wider Starverse; MERIDIA_STORIES below
+    # names the ones set on Meridia.
+    "prose": "starverse/stories",
 }
+
+# Stories set on Meridia, by the start of the title so a chapter or part
+# number after it still matches.
+MERIDIA_STORIES = ("the horror beneath the waves",)
 
 # Articles already resolved into the corpus. Left alone; their ids are reported
 # so the folders that hold them can be adopted by hand.
@@ -129,6 +136,8 @@ def destination(article: dict) -> str:
         return "meridia/religions"
     if template == "species" and title in SPECIES_HOME:
         return SPECIES_HOME[title]
+    if template == "prose" and title.startswith(MERIDIA_STORIES):
+        return "meridia/stories"
     return FOLDERS.get(template, "")
 
 

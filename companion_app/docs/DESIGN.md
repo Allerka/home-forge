@@ -931,11 +931,19 @@ wrong place.
   Wars article and nothing has needed it since, so the call itself is exercised
   once. The `templateType` it sends is no longer the risk: every article on the
   site reports the value it was made with, and that agrees with `create_type()`
-  for all thirteen templates in use, with no mismatches. The thirteen that
+  for all thirteen templates in use, with no mismatches. The twelve that
   disagree with nothing — condition, document, generic, item, law, material,
-  myth, plot, profession, prose, report, spell, technology — have no article on
+  myth, plot, profession, report, spell, technology — have no article on
   the site and no entity in the corpus, so their value is unverified and
   unneeded until one is written.
+- **Prose was confirmed on 12 October 2026** from Sample Story, made in the
+  site's editor and read at granularity 2. It reports `templateType` "prose",
+  which `create_type()` gives, and holds its story in `prose`, with Commentary
+  in `sidenotes`. The editor has no Article Content and no sidebar, so the
+  registry leaves both off (`BARE` in `wa/templates.py`), though the API
+  returns their keys empty. Stories land in `starverse/stories`, except the
+  titles `MERIDIA_STORIES` in `wa/bootstrap.py` names, which go to
+  `meridia/stories`.
 - **Eight drop-down lists are uncaptured**, for the same reason and the same
   templates: condition, document, material and profession have no article in
   this world and therefore no editor page to read a list from. Writing the first
