@@ -1600,6 +1600,14 @@ export type BulkPlan = {
     commit: Commit | null;
     error: string;
   } | null;
+  /** Files whose public/private or Draft setting was taken from the site,
+   *  when checking everything; null for a check that did not read them. */
+  states?: {
+    updated: { slug: string; title: string; was: string; state: string;
+               draft: boolean }[];
+    commit: Commit | null;
+    error: string;
+  } | null;
 };
 
 export type BulkResult = {

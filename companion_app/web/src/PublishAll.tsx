@@ -226,7 +226,7 @@ export default function PublishAll({
       }
       // Files moved to follow the site, so the list beside this page is
       // filed under paths that are gone.
-      if (found.categories?.refiled) onPushed();
+      if (found.categories?.refiled || found.states?.updated.length) onPushed();
     } else if (j.kind === "look") {
       const found = j.result as BulkPullPlan;
       if (!j.stopped && found.considered < j.total && found.unreadable.length) {
@@ -897,6 +897,24 @@ export default function PublishAll({
                 }${plan.categories.commit?.sha ? ` (${plan.categories.commit.sha})` : ""}: ${
                   plan.categories.renamed.map((r) => `${r.from} is now ${r.to}`).join("; ")
                 }.`}
+              </p>
+            ) : null)}
+
+            {plan.states && (plan.states.error ? (
+              <p className="mt-3 text-[11px] text-red-800">
+                Who can see each article could not be read, so a file may still
+                say public or private where the site now says otherwise:{" "}
+                {plan.states.error}
+              </p>
+            ) : plan.states.updated.length > 0 ? (
+              <p className="mt-3 text-[11px] text-slate-600">
+                {`Updated ${plan.states.updated.length} ${
+                  plan.states.updated.length === 1 ? "article's" : "articles'"
+                } public/private setting from World Anvil${
+                  plan.states.commit?.sha ? ` (${plan.states.commit.sha})` : ""
+                }: ${plan.states.updated
+                  .map((u) => `${u.title} is ${u.state}${u.draft ? ", Draft" : ""}`)
+                  .join("; ")}.`}
               </p>
             ) : null)}
 

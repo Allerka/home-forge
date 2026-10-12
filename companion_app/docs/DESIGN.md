@@ -829,6 +829,15 @@ article's category id, so on 29 September four branches moved from under
 Notable Persons to People and a full sweep saw nothing. Only the articles the
 author had refiled one at a time came back.
 
+**Who can see each article is taken from the site the same way.** After the
+categories, a check of everything runs `sync_states`: one listing of the world
+gives every article's `state` and `isDraft`, and each file's `wa_state` and
+`wa_draft` are set to match and committed. An article made public in World
+Anvil's own editor had changed nothing here; on 12 October 29 files said
+private for articles public since 30 September, and 11 said nothing at all.
+The article page's switch was right throughout, because it reads the live
+article, but nothing wrote that reading back.
+
 Pairing by id finds nothing when the category list was read again somewhere
 else first, since before and after then agree. Files naming a path the site no
 longer has are then placed from the cached article. When that article's

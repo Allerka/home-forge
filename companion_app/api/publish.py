@@ -2863,6 +2863,55 @@ def _forget(rows: list[dict], slug: str) -> None:
     rows[:] = [row for row in rows if row.get("slug") != slug]
 
 
+def sync_states(commit: bool = True) -> dict:
+    """Make every file's `wa_state` and `wa_draft` say what World Anvil holds.
+
+    An article made public or private in World Anvil's own editor changed
+    nothing here: the switch on the article page reads the live article, but
+    nothing wrote that back. On 12 October 2026, 29 files said private for
+    articles the site had public since 30 September, and 11 said nothing.
+
+    One listing of the world carries every article's state and Draft flag, so
+    this is a few requests whatever the size of the corpus.
+    """
+    try:
+        held = {s["id"]: s for s in _world_article_stubs()}
+    except PublishError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - turned into words
+        raise _failure(exc, "listing the world's articles") from exc
+
+    updated = []
+    for entity in entities.listing():
+        stub = held.get(entity.wa_id or "")
+        state = (stub or {}).get("state") or ""
+        if not state:
+            continue
+        draft = bool(stub.get("isDraft"))
+        path = entities.find(entity.slug)
+        text = path.read_text(encoding="utf-8")
+        front = entities._frontmatter(text)
+        was_draft = front.get("wa_draft", "").strip().lower() == "true"
+        was = front.get("wa_state", "").strip()
+        if was == state and was_draft == draft and "wa_draft" in front:
+            continue
+        entities.save_text(path, _with_state(text, state, draft))
+        entities._wrote(path)
+        updated.append({"slug": entity.slug, "title": entity.title,
+                        "was": was, "state": state, "draft": draft})
+
+    done = None
+    if commit and updated:
+        folders = sorted({entities.find(u["slug"]).parent.relative_to(REPO).as_posix()
+                          for u in updated})
+        done = commit_paths(
+            REPO, folders,
+            f"Record {len(updated)} article(s)' public/private setting from World Anvil",
+            "\n".join(f"{u['title']}: {u['state']}{', Draft' if u['draft'] else ''}"
+                      for u in updated))
+    return {"updated": updated, "commit": done}
+
+
 def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
              watch: Watch | None = None) -> dict:
     """What a push would send across the corpus, without sending anything.
@@ -2880,10 +2929,11 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
     id, so reading the articles alone never saw it: a whole branch moved from
     under Notable Persons to People, and a full sweep reported nothing. The
     files follow before any article is read, so the paths they are checked
-    against are the ones the site now has.
+    against are the ones the site now has. Each file's public/private and
+    Draft setting is taken from the site the same way (`sync_states`).
     """
     module = _push_module()
-    categories = None
+    categories = states = None
     if slugs is None and not only_changed:
         if watch:
             watch(0, 0, "the categories", None)
@@ -2897,6 +2947,12 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             # without this part of it.
             categories = {"renamed": [], "refiled": 0, "commit": None,
                           "error": str(exc)}
+        if watch:
+            watch(0, 0, "who can see each article", None)
+        try:
+            states = {**sync_states(), "error": ""}
+        except PublishError as exc:
+            states = {"updated": [], "commit": None, "error": str(exc)}
     rows_all = entities.listing()
     tracked = [e for e in rows_all if e.wa_id]
     changed_locally = entities.dirty()
@@ -2935,6 +2991,8 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             # What reading the categories again changed; None when this check
             # did not read them.
             "categories": categories,
+            # Public/private and Draft taken from the site; None likewise.
+            "states": states,
         }
 
     tries = _Tries(wanted)
