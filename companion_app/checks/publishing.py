@@ -809,6 +809,14 @@ def the_front_page_lists_recent_articles() -> None:
             check("nothing is sent when the list has not moved",
                   isinstance(again, dict) and not again["changed"] and len(sent) == 1,
                   str(sent))
+            # What a publish says about the list: the articles that came on and
+            # went off, never a reorder.
+            check("the first list says every article came onto it",
+                  isinstance(first, dict) and first["added"] == first["articles"]
+                  and first["dropped"] == [], str(first))
+            check("and an unmoved list says nothing came or went",
+                  isinstance(again, dict) and again["added"] == []
+                  and again["dropped"] == [], str(again))
             refused = outcome(publish.set_homepage, block="homepageContent2")
             check("a block written by hand is never written over",
                   isinstance(refused, publish.PublishError)
