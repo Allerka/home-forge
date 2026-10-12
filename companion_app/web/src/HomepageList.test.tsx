@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import HomepageList from "./HomepageList";
-import { homepageWords } from "./homepageWords";
+import { homepageNews, homepageWords } from "./homepageWords";
 
 /**
  * The front page's list of recent articles: on or off, how many, which block,
@@ -54,7 +54,7 @@ test("saving sends what changed and says what the front page now lists", async (
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0].method).toBe("PUT");
   expect(sent[0].body).toEqual({ enabled: true, count: 5, block: "homepageContent1" });
-  expect(await screen.findByText(/now lists 2 articles in Homepage block 1/)).toBeTruthy();
+  expect(await screen.findByText(/Updated the Recent Articles list on the front page \(Homepage block 1\): it shows the 2 most recent articles/)).toBeTruthy();
   expect(screen.getByText("Android")).toBeTruthy();
 });
 
@@ -68,8 +68,19 @@ test("rewriting it now asks the backend to rewrite it", async () => {
 
 test("a failure after a publish is said, and an unchanged list says so", () => {
   expect(homepageWords({ error: "the block holds text written by hand" }))
-    .toMatch(/was not rewritten: the block holds text/);
+    .toMatch(/Could not update the Recent Articles list on the front page: the block holds text/);
   expect(homepageWords({ changed: false, articles: ["A", "B"] }))
-    .toMatch(/already showed the 2 most recent/);
+    .toMatch(/already up to date/);
   expect(homepageWords({ off: true })).toMatch(/switched off/);
+});
+
+test("after a publish, the list is mentioned only when its articles change", () => {
+  // Reordered, which nearly every publish does: nothing to say.
+  expect(homepageNews({ changed: true, articles: ["B", "A"], added: [], dropped: [] }))
+    .toBe("");
+  expect(homepageNews({ changed: true, articles: ["C", "A"], added: ["C"], dropped: ["B"] }))
+    .toBe("The Recent Articles list on the front page changed: C is now on it; B dropped off to make room.");
+  expect(homepageNews({ error: "the block holds text written by hand" }))
+    .toMatch(/Could not update/);
+  expect(homepageNews({ off: true })).toBe("");
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { HomepageResult, HomepageSettings } from "./api";
 import { homepageSettings, readable, refreshHomepage, saveHomepage } from "./api";
-import { blockName, homepageWords } from "./homepageWords";
+import { blockName, homepageNews, homepageWords } from "./homepageWords";
 
 /**
  * The front page's list of the articles most recently made or changed.
@@ -15,13 +15,14 @@ import { blockName, homepageWords } from "./homepageWords";
 
 const BOX = "rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs";
 
-/** The list's outcome, said beside a publish that rewrote it. Nothing when
- *  the publish did not touch it or the list is switched off. */
+/** The list's outcome, said beside a publish that rewrote it. Nothing unless
+ *  an article came onto or went off the list, or the rewrite failed. */
 export function HomepageNote({ result }: { result?: HomepageResult | null }) {
-  if (!result || result.off) return null;
+  const words = homepageNews(result);
+  if (!words) return null;
   return (
-    <span className={result.error ? "text-amber-700" : "text-slate-500"}>
-      {" "}{homepageWords(result)}
+    <span className={result?.error ? "text-amber-700" : "text-slate-500"}>
+      {" "}{words}
     </span>
   );
 }

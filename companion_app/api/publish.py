@@ -3577,8 +3577,16 @@ def refresh_homepage(force: bool = False) -> dict:
         raise PublishError(
             f"the homepage block it writes to ({held['block']}) holds text written "
             "by hand, so it was left alone. Choose another block on the World page.")
+    # Which articles came onto the list and which went off it. Nearly every
+    # publish reorders the list, since the article just written is now the
+    # newest, and a notification saying so after every push said nothing.
+    named = {s["id"]: s.get("title") or s["id"] for s in stubs}
+    before = list(dict.fromkeys(re.findall(r"[0-9a-f]{8}-[0-9a-f-]{27}", was)))
+    after = [a["id"] for a in chosen]
+    news = {"added": [named.get(i, i) for i in after if i not in before],
+            "dropped": [named.get(i, i) for i in before if i not in after]}
     if module.normalise(was) == module.normalise(text):
-        return {"changed": False, "articles": titles, "retired": retired, **held}
+        return {"changed": False, "articles": titles, "retired": retired, **news, **held}
     try:
         _world_patch({held["block"]: text})
         landed = _world_live().get(held["block"]) or ""
@@ -3589,7 +3597,7 @@ def refresh_homepage(force: bool = False) -> dict:
     if module.normalise(landed) != module.normalise(text):
         raise PublishError("World Anvil answered yes, and the homepage block still "
                            "holds what it held before. The write did not take.")
-    return {"changed": True, "articles": titles, "retired": retired, **held}
+    return {"changed": True, "articles": titles, "retired": retired, **news, **held}
 
 
 def set_homepage(enabled: bool | None = None, count: int | None = None,

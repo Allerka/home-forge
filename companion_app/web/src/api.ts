@@ -732,6 +732,9 @@ export type HomepageResult = {
   error?: string;
   /** Saved copies of articles the site no longer has, moved aside on the way. */
   retired?: string[];
+  /** Titles that came onto the list, and that went off it. */
+  added?: string[];
+  dropped?: string[];
 };
 
 export function homepageSettings() {
