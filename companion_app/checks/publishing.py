@@ -1498,12 +1498,22 @@ def a_full_check_follows_the_categories() -> None:
         order.append(slug)
         raise publish.PublishError("stood in for")
 
-    was = (publish.sync_categories, publish.status)
+    seen = {"updated": [{"slug": "x", "title": "X", "was": "private",
+                         "state": "public", "draft": False}],
+            "commit": {"committed": True, "sha": "def5678"}}
+
+    def states(commit=True):  # noqa: ANN001, ANN202, ARG001
+        order.append("states")
+        return seen
+
+    was = (publish.sync_categories, publish.status, publish.sync_states)
     try:
-        publish.sync_categories, publish.status = sync, status
+        publish.sync_categories, publish.status, publish.sync_states = sync, status, states
         found = publish.plan_all(only_changed=False)
-        check("the categories are read before any article",
-              order[:1] == ["categories"] and len(order) > 1, str(order[:3]))
+        check("the categories, then who can see each article, are read before any article",
+              order[:2] == ["categories", "states"] and len(order) > 2, str(order[:3]))
+        check("and the settings taken from the site are reported with the check",
+              found["states"] == {**seen, "error": ""}, str(found["states"]))
         check("and what they moved is reported with the check",
               found["categories"] == {"renamed": answer["renamed"], "refiled": 2,
                                       "commit": answer["commit"], "error": ""},
@@ -1512,7 +1522,8 @@ def a_full_check_follows_the_categories() -> None:
         order.clear()
         changed = publish.plan_all(only_changed=True)
         check("a check of the changed ones alone does not read them",
-              "categories" not in order and changed["categories"] is None,
+              "categories" not in order and changed["categories"] is None
+              and "states" not in order and changed["states"] is None,
               str(order[:3]))
 
         order.clear()
@@ -1522,7 +1533,33 @@ def a_full_check_follows_the_categories() -> None:
               failed["categories"]["error"] == "World Anvil did not answer"
               and len(order) > 1, str(failed["categories"]))
     finally:
-        publish.sync_categories, publish.status = was
+        publish.sync_categories, publish.status, publish.sync_states = was
+
+    # The file takes what the site lists, and a file that already agrees is
+    # left alone. One article stands in, its state turned over and put back.
+    entity = pick("an article on World Anvil", lambda e: bool(e.wa_id))
+    if entity is None:
+        return
+    path = entities.find(entity.slug)
+    text = path.read_text(encoding="utf-8")
+    front = entities._frontmatter(text)
+    flipped = "private" if front.get("wa_state") == "public" else "public"
+    listed = publish._world_article_stubs
+    try:
+        publish._world_article_stubs = lambda: [
+            {"id": entity.wa_id, "state": flipped, "isDraft": True}]
+        moved = publish.sync_states(commit=False)
+        now = entities._frontmatter(path.read_text(encoding="utf-8"))
+        check("a file takes the public/private setting the site lists",
+              [u["slug"] for u in moved["updated"]] == [entity.slug]
+              and now.get("wa_state") == flipped and now.get("wa_draft") == "true",
+              str(moved["updated"]))
+        again = publish.sync_states(commit=False)
+        check("and a file that already agrees is left alone", again["updated"] == [],
+              str(again["updated"]))
+    finally:
+        publish._world_article_stubs = listed
+        path.write_text(text, encoding="utf-8", newline="\n")
 
 
 def a_rename_on_the_site_is_followed() -> None:

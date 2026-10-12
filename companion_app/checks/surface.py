@@ -356,15 +356,19 @@ def a_failed_call_is_said_in_words() -> None:
     # address, which the broken one above does not reach, and this check once
     # read the live categories and refiled 119 files through it.
     from wa import push as wa_push
-    was = wa_push.BASE, reading.PAUSES, publish.sync_categories
+    # Who can see each article is stood in for on the same grounds.
+    was = wa_push.BASE, reading.PAUSES, publish.sync_categories, publish.sync_states
     try:
         wa_push.BASE = "https://not-a-real-host.invalid/api"
         reading.PAUSES = (0, 0)
         publish.sync_categories = lambda commit=True: {  # noqa: ARG005
             "renamed": [], "rewritten": [], "commit": None}
+        publish.sync_states = lambda commit=True: {  # noqa: ARG005
+            "updated": [], "commit": None}
         plan = publish.plan_all(only_changed=False)
     finally:
-        wa_push.BASE, reading.PAUSES, publish.sync_categories = was
+        (wa_push.BASE, reading.PAUSES, publish.sync_categories,
+         publish.sync_states) = was
     stops_at = publish.UNANSWERED_IN_A_ROW
     check("a bulk check stops when nothing is answering",
           plan["considered"] == stops_at and len(plan["unreadable"]) == stops_at,
