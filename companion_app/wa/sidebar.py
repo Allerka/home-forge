@@ -262,12 +262,16 @@ def _choice_free_types() -> dict[str, dict]:
 # location in the world that has one is named by that organization's
 # Geographic Location / Base Settlement / HQ — Eastland by Norland, Eastmarch and
 # Southmere, Thornbury by the Order of Dawn.
+# Keyed by template as well as key: `children` is Included Locations on a
+# location and Genetic Descendants on a species, filled from different fields,
+# and a species once told the author its descendants came from "each
+# location's Location Under".
 INVERSE = {
-    "children": "each location's Location Under",
-    "includedOrganizations": "each organization's Geographic Location / "
-                             "Base Settlement / HQ",
+    "location.children": "each location's Location Under",
+    "location.includedOrganizations": "each organization's Geographic Location / "
+                                      "Base Settlement / HQ",
+    "species.children": "each species' Parent species",
 }
-INVERSE_KEYS = frozenset(INVERSE)
 
 # Fields marked in the reference as filled in from other articles, and the
 # field on the other article that fills them. Keyed by template as well, since
@@ -282,8 +286,9 @@ MIRRORED_FROM = {
 
 def filled_from(field: wa_templates.Field, template: str = "") -> str:
     """Where a field World Anvil fills in itself takes its value. "" if it does not."""
-    if field.key in INVERSE:
-        return INVERSE[field.key]
+    inverse = INVERSE.get(f"{template.lower()}.{field.key}")
+    if inverse:
+        return inverse
     if field.mirrored:
         return MIRRORED_FROM.get(f"{template.lower()}.{field.key}",
                                  "the articles that point at this one")

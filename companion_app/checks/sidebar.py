@@ -187,6 +187,13 @@ def sidebar_choices_offered() -> None:
     # API returns that World Anvil fills in from other articles. They stay in
     # the reference for the record and cannot be offered. Nothing is held back
     # for want of a widget any more: every kind was read from the editor's DOM.
+    def source(template: str, key: str) -> str:
+        field = next(f for f in wa_templates.fields(template) if f.key == key)
+        return wa_sidebar.filled_from(field, template)
+    check("a field filled from elsewhere names where, for its own template",
+          source("species", "children") == "each species' Parent species"
+          and source("location", "children") == "each location's Location Under",
+          source("species", "children"))
     held = [f.note for t in wa_templates.registry()
             for f in wa_templates.fields(t) if not f.offered]
     check("the reference still records what it cannot offer",
