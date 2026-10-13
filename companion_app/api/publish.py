@@ -745,6 +745,97 @@ def set_parents(slug: str, wanted: dict[str, str | None]) -> dict:
                            else landed[k] is None) is False]}
 
 
+PENDING_PARENTS = APP / "state" / "pending-parents.json"
+
+
+def _queued_parents() -> dict[str, dict[str, str]]:
+    """The parent links waiting to be written: child slug -> {field: parent slug}."""
+    if not PENDING_PARENTS.is_file():
+        return {}
+    return json.loads(PENDING_PARENTS.read_text(encoding="utf-8"))
+
+
+def _save_queued_parents(rows: dict[str, dict[str, str]]) -> None:
+    PENDING_PARENTS.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n",
+                               encoding="utf-8")
+
+
+def pending_parents() -> dict:
+    """The queued parent links, and which can be written now.
+
+    A lineage arrives in the corpus before its articles reach World Anvil, and a
+    parent link can only name an article the site has. So the links wait here,
+    written down once, and go out when both ends exist. A link is ready when
+    child and parent both carry a wa_id; until then it is waiting."""
+    by_slug = {e.slug: e for e in entities.listing()}
+    rows = []
+    for child, slots in _queued_parents().items():
+        for key, parent in slots.items():
+            c, p = by_slug.get(child), by_slug.get(parent)
+            if c is None or p is None:
+                state = "missing"
+            elif c.wa_id and p.wa_id:
+                state = "ready"
+            else:
+                state = "waiting"
+            rows.append({"slug": child, "title": c.title if c else child,
+                         "key": key, "parent": parent,
+                         "parentTitle": p.title if p else parent, "state": state})
+    return {"rows": rows,
+            "ready": sum(r["state"] == "ready" for r in rows),
+            "waiting": sum(r["state"] == "waiting" for r in rows),
+            "missing": sum(r["state"] == "missing" for r in rows)}
+
+
+def apply_pending_parents(watch=None) -> dict:
+    """Write every ready link in the queue, and take each off once it holds.
+
+    Each child is read first. A slot that already names this parent is taken off
+    the queue unsent; a slot naming somebody else is left alone and reported,
+    since overwriting a parent the author set by hand is not this tool's call.
+    Everything else goes through set_parents, one PATCH read back, and leaves
+    the queue only when the read-back agrees."""
+    module = _push_module()
+    ready = [r for r in pending_parents()["rows"] if r["state"] == "ready"]
+    by_slug = {e.slug: e for e in entities.listing()}
+    found: dict[str, list] = {"set": [], "already": [], "conflicts": [], "failed": []}
+    for n, row in enumerate(ready):
+        if watch and watch(n, len(ready), row["title"], found):
+            break
+        child, key, parent = row["slug"], row["key"], row["parent"]
+        try:
+            live = _cache(module, by_slug[child].wa_id)
+            held = (live.get(key) or {}).get("id")
+            if held == by_slug[parent].wa_id:
+                found["already"].append(row)
+            elif held:
+                found["conflicts"].append({**row, "reason": f"{key} already names another article"})
+                continue
+            else:
+                time.sleep(module.THROTTLE)
+                result = set_parents(child, {key: parent})
+                if not result["verified"]:
+                    found["failed"].append({**row, "reason": "the site did not keep it"})
+                    continue
+                found["set"].append(row)
+        except PublishError as exc:
+            found["failed"].append({**row, "reason": str(exc)})
+            continue
+        queue = _queued_parents()
+        queue.get(child, {}).pop(key, None)
+        if child in queue and not queue[child]:
+            del queue[child]
+        _save_queued_parents(queue)
+        time.sleep(module.THROTTLE)
+    if watch:
+        watch(len(ready), len(ready), "", found)
+    if found["set"] or found["already"]:
+        found["commit"] = commit_paths(
+            REPO, ["companion_app/state/pending-parents.json"], "Set parent links",
+            f"{len(found['set'])} set on World Anvil, {len(found['already'])} already in place.")
+    return found
+
+
 def status(slug: str) -> dict:
     """What a push would do, without doing it."""
     push = _push_module()

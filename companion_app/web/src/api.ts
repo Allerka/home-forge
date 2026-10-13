@@ -1704,7 +1704,39 @@ export type CreatedAll = {
 
 /** Which loop a job runs: a check, reading back what moved on the site,
  *  pulling it in, pushing, creating. */
-export type JobKind = "check" | "look" | "pull" | "push" | "create";
+export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents";
+
+/** One queued parent link: a child, which parent slot, and who goes in it. */
+export type PendingParent = {
+  slug: string;
+  title: string;
+  key: string;
+  parent: string;
+  parentTitle: string;
+  /** ready: both articles are on World Anvil. waiting: one is not yet.
+   *  missing: a slug the corpus no longer has. */
+  state: "ready" | "waiting" | "missing";
+};
+
+export type PendingParents = {
+  rows: PendingParent[];
+  ready: number;
+  waiting: number;
+  missing: number;
+};
+
+/** What setting the queued parent links did. */
+export type QueuedParentsResult = {
+  set: PendingParent[];
+  already: PendingParent[];
+  conflicts: (PendingParent & { reason: string })[];
+  failed: (PendingParent & { reason: string })[];
+};
+
+/** The parent links a lineage queued before its articles reached the site. */
+export function pendingParents() {
+  return json<PendingParents>("/api/lineage/pending", { cache: "no-store" });
+}
 
 /**
  * A check, push or pull across many articles, running on the backend.
@@ -1723,7 +1755,7 @@ export type PublishJob = {
   total: number;
   /** The article in hand. */
   now: string;
-  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | null;
+  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | null;
   error: string;
   startedAt: string;
   finishedAt: string;
