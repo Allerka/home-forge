@@ -1589,6 +1589,9 @@ export type BulkEntry = {
 export type BulkPlan = {
   scope: "named" | "changed" | "everything";
   considered: number;
+  /** How many of those were read from the site; the rest answered from a copy
+   *  the world listing showed was still current. */
+  fetched?: number;
   tracked: number;
   changedLocally: number;
   entries: BulkEntry[];
@@ -1762,7 +1765,8 @@ export type PublishJob = {
 };
 
 export function startJob(kind: JobKind,
-                         options: { slugs?: string[]; onlyChanged?: boolean } = {}) {
+                         options: { slugs?: string[]; onlyChanged?: boolean;
+                                    fresh?: boolean } = {}) {
   return json<PublishJob>("/api/publish/job", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

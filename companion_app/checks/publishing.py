@@ -1502,7 +1502,7 @@ def a_full_check_follows_the_categories() -> None:
             raise answer
         return answer
 
-    def status(slug):  # noqa: ANN001, ANN202
+    def status(slug, listed=None):  # noqa: ANN001, ANN202, ARG001
         order.append(slug)
         raise publish.PublishError("stood in for")
 
@@ -1510,13 +1510,17 @@ def a_full_check_follows_the_categories() -> None:
                          "state": "public", "draft": False}],
             "commit": {"committed": True, "sha": "def5678"}}
 
-    def states(commit=True):  # noqa: ANN001, ANN202, ARG001
+    def states(commit=True, stubs=None):  # noqa: ANN001, ANN202, ARG001
         order.append("states")
         return seen
 
-    was = (publish.sync_categories, publish.status, publish.sync_states)
+    # The world listing too: this is about the order things are read in, and
+    # reaching the site for it only made the check slow.
+    was = (publish.sync_categories, publish.status, publish.sync_states,
+           publish._world_article_stubs)
     try:
         publish.sync_categories, publish.status, publish.sync_states = sync, status, states
+        publish._world_article_stubs = list
         found = publish.plan_all(only_changed=False)
         check("the categories, then who can see each article, are read before any article",
               order[:2] == ["categories", "states"] and len(order) > 2, str(order[:3]))
@@ -1541,7 +1545,8 @@ def a_full_check_follows_the_categories() -> None:
               failed["categories"]["error"] == "World Anvil did not answer"
               and len(order) > 1, str(failed["categories"]))
     finally:
-        publish.sync_categories, publish.status, publish.sync_states = was
+        (publish.sync_categories, publish.status, publish.sync_states,
+         publish._world_article_stubs) = was
 
     # The file takes what the site lists, and a file that already agrees is
     # left alone. One article stands in, its state turned over and put back.
@@ -2576,3 +2581,55 @@ def how_a_new_article_goes_out_is_chosen() -> None:
                 pass
     check("and the scratch entities are gone",
           not any(e.slug.startswith("selftest-goes") for e in entities.listing()))
+
+
+def a_check_reads_only_what_moved() -> None:
+    """A check of everything answers an unchanged article from its last copy.
+
+    The world listing gives every article's date in a few requests. An article
+    whose saved copy carries that same date is what the site holds, and reading
+    it again would only repeat the copy; anything else is fetched and kept for
+    the next check. The copies a push keeps are never written by a check: they
+    are what a push compares against to refuse writing over an edit made on
+    the site.
+    """
+    print("\na check reads only what moved on the site")
+    import json
+    from api import publish
+
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    fetched = []
+
+    class _Site:
+        CACHE = scratch / "articles"
+
+        @staticmethod
+        def fetch(wa_id):
+            fetched.append(wa_id)
+            return {"id": wa_id, "updateDate": {"date": "new"}}
+
+    _Site.CACHE.mkdir()
+    (_Site.CACHE / "pushed.json").write_text(json.dumps({"updateDate": {"date": "same"}}),
+                                             encoding="utf-8")
+    was = publish.CHECKED
+    publish.CHECKED = scratch / "checked"
+    try:
+        copy, read = publish._read_for_check(_Site, "pushed", "same")
+        check("an article unchanged since it was pushed answers from that copy",
+              not read and not fetched and copy["updateDate"]["date"] == "same")
+        _, read = publish._read_for_check(_Site, "pushed", "moved")
+        check("one whose date moved is read from the site",
+              read and fetched == ["pushed"], str(fetched))
+        check("and what the check read is kept apart from the push's copy",
+              (publish.CHECKED / "pushed.json").is_file()
+              and json.loads((_Site.CACHE / "pushed.json").read_text(encoding="utf-8"))
+              ["updateDate"]["date"] == "same")
+        _, read = publish._read_for_check(_Site, "pushed", "new")
+        check("so the next check answers from what this one read",
+              not read and fetched == ["pushed"], str(fetched))
+        _, read = publish._read_for_check(_Site, "never-read", None)
+        check("an article the listing did not give is read from the site",
+              read and fetched[-1] == "never-read", str(fetched))
+    finally:
+        publish.CHECKED = was
+        shutil.rmtree(scratch, ignore_errors=True)
