@@ -522,6 +522,44 @@ describe("articles that are not on World Anvil yet", () => {
     // Once made, it is no longer listed as missing.
     await waitFor(() => expect(screen.queryByText("Gravelmaw")).toBeNull());
   });
+
+  test("still offered after a push, with no second check", async () => {
+    await serve({ slugs: ["a"], uncreated: gravelmaw });
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Push 1 article/ })).toBeDefined());
+    await userEvent.click(screen.getByRole("button", { name: /^Push 1 article/ }));
+    await waitFor(() => expect(screen.getByText(/Pushed 1 article/)).toBeDefined());
+    expect(screen.getByRole("button", { name: /Create 1 on World Anvil/ })).toBeDefined();
+  });
+
+  test("send all pushes, then creates, on one question", async () => {
+    const { started } = await serve({ slugs: ["a", "b"], uncreated: gravelmaw });
+    const asked = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", asked);
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Send all: push 2, create 1" }));
+    await waitFor(() => expect(screen.queryByText("Gravelmaw")).toBeNull());
+    expect(started().map((a) => a.body)).toEqual([
+      { kind: "check", onlyChanged: true },
+      { kind: "push", slugs: ["a", "b"] },
+      { kind: "create", slugs: ["gravelmaw"] },
+    ]);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(String(asked.mock.calls[0][0])).toMatch(/Push 2 articles and create 1 new one/);
+  });
+
+  test("send all is only offered when there is both to do", async () => {
+    await serve({ slugs: ["a"], uncreated: [] });
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Push 1 article/ })).toBeDefined());
+    expect(screen.queryByRole("button", { name: /^Send all/ })).toBeNull();
+  });
 });
 
 describe("the other direction", () => {
