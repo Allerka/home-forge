@@ -189,8 +189,26 @@ def the_chronology_can_be_written_back() -> None:
                       for part in chronology._overlay().values()),
               str({k: carried[k] for k in ("title", "significance", "related")}))
 
+        # A date moved on another machine: git brings the recorded move, and
+        # this machine's own state, which git never carries, still holds the
+        # article under the old key.
+        far = chronology.add(1016, "Tertio", 5, "Moved on another machine.")
+        held_state = json.loads(chronology.STATE.read_text(encoding="utf-8"))
+        held_state["1016-Tertio-1"] = "far-id"
+        chronology.STATE.write_text(json.dumps(held_state), encoding="utf-8")
+        chronology.record_move("1016-Tertio-1", far["key"])
+        check("a date moved elsewhere carries its article to the new key here",
+              chronology._state().get(far["key"]) == "far-id"
+              and "1016-Tertio-1" not in chronology._state(),
+              str({k: v for k, v in chronology._state().items() if "Tertio" in k}))
+        back = chronology.add(1016, "Tertio", 1, "Took the old date back.")
+        check("but not once a new entry takes the old date back",
+              chronology._state().get(back["key"]) == "far-id"
+              and far["key"] not in chronology._state(),
+              str({k: v for k, v in chronology._state().items() if "Tertio" in k}))
+
         after = {e["key"]: e["body"] for e in chronology.parse()
-                 if e["key"] != moved["key"]}
+                 if e["key"] not in (moved["key"], far["key"], back["key"])}
         check("and every other entry is exactly as it was", after == before,
               f"{len(after)} against {len(before)}")
 
