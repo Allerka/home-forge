@@ -1136,8 +1136,9 @@ def push(slug: str, commit: bool = True, force: bool = False,
         # site holds what the file holds. Record it, or an edit that lands on
         # something the site already had leaves the entity marked as changed
         # for good: the push has nothing to do, so it never clears the mark.
+        tidied = _tidy_clears(slug)
         record(slug)
-        return {**plan, "pushed": [], "verified": True,
+        return {**plan, "pushed": [], "verified": True, "tidied": tidied,
                 "forced": bool(kept), "keptCopy": kept,
                 "commit": commit_for(slug, [], kept) if commit else None}
 
@@ -1174,16 +1175,35 @@ def push(slug: str, commit: bool = True, force: bool = False,
     from wa import sidebar as wa_sidebar
     wa_sidebar.forget()
 
+    tidied = [] if failed else _tidy_clears(slug)
     record(slug)
     # Only a push that landed in full is committed. A field that did not land
     # leaves the file and the site disagreeing, and a commit saying otherwise
     # would be the record a person trusts later.
     done = commit_for(slug, sorted(payload), kept) if commit and not failed else None
-    return {**plan, "pushed": sorted(payload), "failed": failed,
+    return {**plan, "pushed": sorted(payload), "failed": failed, "tidied": tidied,
             "verified": not failed, "forced": bool(kept), "keptCopy": kept,
             "commit": done,
             # The article just changed, so the front page's list may have too.
             "homepage": _homepage_after() if homepage else None}
+
+
+def _tidy_clears(slug: str) -> list[str]:
+    """Take out the emptied rows a push has just seen through. -> their labels.
+
+    Deleting a row in the editor leaves it empty, which is what tells a push to
+    clear the field. Called only once the site is confirmed to hold nothing
+    there, so the file ends as though the row had simply been deleted, and the
+    hash is recorded after it.
+    """
+    from wa import sidebar as wa_sidebar
+    path = entities.find(slug)
+    done = wa_sidebar.sent_clears(path, entities.summarise(path).template)
+    if done:
+        rows = entities.detail(slug)["sidebar"]
+        entities.rewrite_sidebar(slug, [r for r in rows
+                                        if r["label"] not in done or r["value"].strip()])
+    return done
 
 
 MANIFEST = "companion_app/state/manifest.json"

@@ -159,6 +159,13 @@ is what prompted this. `null` is the clear World Anvil takes for a parent link;
 for the other sidebar links it is the same shape and the read-back confirms it,
 the first push of one being its test.
 
+Deleting a row in the editor writes it empty when the field is one a push
+sends, and the push takes the row out once the site is confirmed empty there
+(`_tidy_clears`, before the hash is recorded), so the file ends as though the
+row had simply been deleted. A missing row is never read as a clear on its
+own: many articles hold sidebar values on the site that were never rows in the
+file, and a check would offer to wipe them all.
+
 **Push decision** for each file:
 
 1. No `wa_id` in frontmatter and no manifest row → create (`PUT`).

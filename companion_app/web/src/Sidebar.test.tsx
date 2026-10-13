@@ -260,3 +260,41 @@ describe("labels this kind of article sets aside", () => {
         .toBeDefined());
   }
 });
+
+describe("removing a row", () => {
+  async function shown(rows: { label: string; value: string }[]) {
+    const saved = serving();
+    render(<Sidebar slug="earth" template="location" rows={rows} onSaved={() => {}} />);
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Add to Included Organizations" }))
+        .toBeDefined());
+    return saved;
+  }
+
+  test("a field a push sends is emptied, so the push clears it on the site", async () => {
+    const saved = await shown([
+      { label: "Included Organizations", value: "Star League" },
+      { label: "Symbol", value: "A ring" },
+    ]);
+    await userEvent.click(screen.getAllByTitle(/next push clears it/)[0]);
+    expect(screen.getByText(/the next push clears Included Organizations/)).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Save sidebar" }));
+    expect(saved[0]).toEqual([
+      { label: "Included Organizations", value: "" },
+      { label: "Symbol", value: "A ring" },
+    ]);
+  });
+
+  test("pressed again, or on a label with no field, the row goes outright", async () => {
+    const saved = await shown([
+      { label: "Included Organizations", value: "" },
+      { label: "Symbol", value: "A ring" },
+    ]);
+    // Asked again each time: the rows below a removed one move up.
+    while (screen.queryAllByTitle(/^Remove this row/).length) {
+      await userEvent.click(screen.getAllByTitle(/^Remove this row/)[0]);
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Save sidebar" }));
+    expect(saved[0]).toEqual([]);
+  });
+});
