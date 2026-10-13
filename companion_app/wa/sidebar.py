@@ -456,6 +456,22 @@ def cleared_rows(canon_path: pathlib.Path) -> list[str]:
     return out
 
 
+def sent_clears(canon_path: pathlib.Path, template: str) -> list[str]:
+    """The emptied rows a push sends as a clear, by label.
+
+    Once a push has the site agreeing they are empty, these rows have done
+    their work and are taken out of the file. An emptied row naming nothing,
+    or one of the composed panel's, sends nothing of its own and is left.
+    """
+    plan = sidebar_plan(canon_path, template)
+    textual = {**wa_templates.publishable_header(template),
+               **wa_templates.publishable_sidebar(template)}
+    clearing = {row["label"] for row in plan["links"] if row.get("clear")}
+    return [label for label in cleared_rows(canon_path)
+            if label in clearing
+            or (_match_key(label, textual) and plan["text"].get(_match_key(label, textual)) == "")]
+
+
 # Rows that name no World Anvil field on any template and have nowhere else to
 # go. They are composed into the open-ended sidebar block instead, in the shape
 # the author already used by hand: `[b]Symbol:[/b] A ring of ...`.

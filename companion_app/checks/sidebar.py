@@ -519,11 +519,34 @@ def an_emptied_row_clears_its_field() -> None:
               str(plan["links"]))
         hashed = wa_manifest._publishable(canon, "person")
         check("and the hash sees it", all(hashed.get(r["key"]) == "" for r in cleared))
+        canon.write_text(body + "- **Not A Field:**\n", encoding="utf-8")
+        check("the rows a push takes out once cleared are the ones it sent, and no other",
+              wa_sidebar.sent_clears(canon, "person") == rows,
+              str(wa_sidebar.sent_clears(canon, "person")))
 
         canon.write_text(body.split("## Vital Statistics")[0], encoding="utf-8")
         check("a row taken out clears nothing",
               not wa_sidebar.cleared_rows(canon)
               and key not in wa_push.local_fields(canon))
+
+    # Once a push has the site empty there, the row is taken out and the rest
+    # of the block is left as it was.
+    entity = pick("a Person with sidebar rows",
+                  lambda e: e.template == "person" and bool(entities.detail(e.slug)["sidebar"]))
+    if entity:
+        path = entities.find(entity.slug)
+        before = path.read_bytes()
+        try:
+            rows = entities.detail(entity.slug)["sidebar"]
+            kept = [r for r in rows if r["label"] != text_label]
+            entities.rewrite_sidebar(entity.slug, [*kept, {"label": text_label, "value": ""}])
+            tidied = publish._tidy_clears(entity.slug)
+            check("a cleared row is taken out once the push is done with it",
+                  tidied == [text_label]
+                  and entities.detail(entity.slug)["sidebar"] == kept,
+                  str(tidied))
+        finally:
+            put_back(path, before)
 
     payload = publish._payload({
         "changed": [], "sidebarPanel": None, "metadata": [],
