@@ -95,7 +95,8 @@ STUB_THRESHOLD = 200
 # after this list was first written, so an article using them was reported as
 # carrying markup nobody could handle when it converts cleanly.
 KNOWN_TAGS = {"b", "/b", "i", "/i", "ul", "/ul", "ol", "/ol", "li", "/li",
-              "h1", "/h1", "h2", "/h2", "h3", "/h3", "h4", "/h4"}
+              "h1", "/h1", "h2", "/h2", "h3", "/h3", "h4", "/h4",
+              "row", "/row", "col3", "/col3"}
 
 
 # ---------------------------------------------------------------- templates

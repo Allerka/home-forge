@@ -14,8 +14,9 @@ Commands
     fields  [entity ...]  list template fields with word counts
     seed    <entity>      create canon.md from an existing wa-article.bbcode
 
-Markup handled: [b] [i] [ul] [li]. Nothing else is emitted, matching the tag set
-the existing articles use.
+Markup handled: [b] [i] [ul] [li], and [row] [col3] for a list laid out in three
+columns, written in canon as the list directly behind a `<!-- columns -->` line.
+Nothing else is emitted.
 
 Sections excluded from the published copy: Vital Statistics feeds the article
 sidebar, and Supplementary Detail holds working material awaiting a field merge.
@@ -136,6 +137,30 @@ def split_inline_lists(text):
     return re.sub(r"\n{3,}", "\n\n", text)
 
 
+# A long list laid out in three columns. In canon it is one list behind a
+# marker line; on World Anvil it is a [row] of three [col3], each holding its
+# share of the items in order, so the list reads down one column and then the
+# next. The split is fixed by the item count, which is what lets a file and its
+# published copy convert into each other unchanged.
+COLUMNS_MARK = "<!-- columns -->"
+COLUMNS = 3
+
+
+def column_shares(items):
+    """Items split into COLUMNS runs, the earlier columns taking any extra."""
+    per = -(-len(items) // COLUMNS)
+    return [items[k:k + per] for k in range(0, len(items), per)] if items else []
+
+
+def columns_to_md(text):
+    """Each [row] of [col3] lists, already one tag per line, back to the
+    marker and a single [ul] holding every item in column order."""
+    def fold(m):
+        items = re.findall(r"^\[li\].*\[/li\]$", m.group(0), flags=re.M)
+        return "\n".join([COLUMNS_MARK, "[ul]"] + items + ["[/ul]"])
+    return re.sub(r"^\[row\]$.*?^\[/row\]$", fold, text, flags=re.M | re.S)
+
+
 def bb_to_md(text):
     """BBCode to markdown, with one blank line guaranteed on each side of a
     list so CommonMark does not absorb an adjacent paragraph into it."""
@@ -143,6 +168,10 @@ def bb_to_md(text):
     # return at the end of every line of a canon file, which is invisible in a
     # diff and leaves the corpus mixed.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if "[row]" in text:
+        text = re.sub(r"\s*\[(/?(?:row|col3))\]\s*", r"\n[\1]\n", text)
+        text = split_inline_lists(text).strip("\n")
+        text = columns_to_md(text)
     # World Anvil glues list tags together: "[ul][li]first[/li]" opens a list and
     # its first item on one line. Normalise whenever any list tag is run into
     # another, which covers both that and items written end to end.
@@ -161,10 +190,16 @@ def bb_to_md(text):
     counter = 0
     for i, line in enumerate(lines):
         stripped = line.strip()
+        if stripped == COLUMNS_MARK:
+            if out and out[-1].strip():
+                out.append("")
+            out.append(COLUMNS_MARK)
+            continue
         if stripped in ("[ul]", "[ol]"):
             ordered = stripped == "[ol]"
             counter = 0
-            if out and out[-1].strip():
+            # A columns marker sits directly on its list, with no gap.
+            if out and out[-1].strip() and out[-1] != COLUMNS_MARK:
                 out.append("")
             continue
         if stripped in ("[/ul]", "[/ol]"):
@@ -200,6 +235,19 @@ def md_to_bb(text):
     out, i = [], 0
     while i < len(lines):
         line = lines[i]
+        if line == COLUMNS_MARK and i + 1 < len(lines) and lines[i + 1].startswith("- "):
+            i += 1
+            items = []
+            while i < len(lines) and lines[i].startswith("- "):
+                items.append("[li]" + inline_to_bb(lines[i][2:]) + "[/li]")
+                i += 1
+            out.append("[row]")
+            for share in column_shares(items):
+                out += ["[col3]", "[ul]"] + share + ["[/ul]", "[/col3]"]
+            out.append("[/row]")
+            if i < len(lines) and not lines[i].strip():
+                i += 1
+            continue
         numbered = re.match(r"^\d+\. ", line)
         if line.startswith("- ") or numbered:
             tag = "ol" if numbered else "ul"
