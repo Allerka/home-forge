@@ -162,6 +162,11 @@ export default function PublishAll({
   // left alone.
   const offered = useRef(new Set<string>());
 
+  // The articles to create once a push finishes, when both were asked for at
+  // once. Creating after pushing, so a new article's links to ones just
+  // updated land on articles that already say what they now say.
+  const then = useRef<string[] | null>(null);
+
   const running = Boolean(job?.running);
   const busy: Busy = running && job?.kind ? BUSY[job.kind] : "";
 
@@ -263,6 +268,9 @@ export default function PublishAll({
       setPlan(null);
       setTaken("");
       onPushed();
+      const queued = then.current;
+      then.current = null;
+      if (queued?.length && !j.stopped) void begin("create", { slugs: queued });
     } else if (j.kind === "create") {
       const done = j.result as CreatedAll;
       if (done.failed.length > 0) setError(done.failed[0].reason);
@@ -460,6 +468,37 @@ export default function PublishAll({
     await begin("create", { slugs });
   }
 
+  /** Push the ticked updates and create the ticked new articles, one after
+   *  the other, on one confirmation. Doing them separately meant checking
+   *  again in between, since a push puts the check away. */
+  async function sendAll() {
+    const pushing = [...chosen];
+    const creating = [...making];
+    const plural = (n: number) => (n === 1 ? "" : "s");
+    if (
+      !window.confirm(
+        `Push ${pushing.length} article${plural(pushing.length)} and create ` +
+          `${creating.length} new one${plural(creating.length)} on World Anvil?
+
+` +
+          "The pushes go first, then the new articles, each arriving as its " +
+          "file says." +
+          categoriesToMake(uncreated
+            .filter((u) => making.has(u.slug))
+            .flatMap((u) => u.newCategories ?? [])),
+      )
+    ) {
+      return;
+    }
+    if (pushing.length === 0) {
+      await begin("create", { slugs: creating });
+      return;
+    }
+    then.current = creating;
+    setResult(null);
+    await begin("push", { slugs: pushing });
+  }
+
   function toggle(slug: string) {
     setChosen((was) => {
       const next = new Set(was);
@@ -564,6 +603,22 @@ export default function PublishAll({
           );
         })()}
 
+        {chosen.size > 0 && making.size > 0 && plan && (
+          <div className="mb-3 flex items-center gap-3 rounded border border-slate-300 bg-white p-2">
+            <button
+              onClick={() => void sendAll()}
+              disabled={busy !== ""}
+              className="rounded bg-emerald-800 px-3 py-1 text-sm font-medium text-white disabled:bg-slate-300"
+            >
+              {`Send all: push ${chosen.size}, create ${making.size}`}
+            </button>
+            <span className="text-[11px] text-slate-500">
+              the ticked updates below, then the ticked new articles, without
+              checking again in between
+            </span>
+          </div>
+        )}
+
         {note && !running && (
           <p className="mb-3 text-xs text-slate-600">{note}</p>
         )}
@@ -647,67 +702,6 @@ export default function PublishAll({
                   </label>
                 ))}
               </>
-            )}
-
-            {uncreated.length > 0 && (
-              <div className="mt-4 rounded border border-sky-200 bg-sky-50 p-3 text-xs">
-                <p className="mb-2 text-slate-700">
-                  <strong>
-                    {uncreated.length} article
-                    {uncreated.length === 1 ? " exists" : "s exist"} here and not
-                    on World Anvil.
-                  </strong>{" "}
-                  A push has nothing to send for one until it has been created.
-                  Each arrives as its file says: private and a Draft unless
-                  another was chosen when it was made.
-                </p>
-                <div className="mb-1 flex gap-3">
-                  <button
-                    onClick={() => setMaking(new Set(uncreated.map((u) => u.slug)))}
-                    className="text-slate-500 underline"
-                  >
-                    all
-                  </button>
-                  <button
-                    onClick={() => setMaking(new Set())}
-                    className="text-slate-500 underline"
-                  >
-                    none
-                  </button>
-                </div>
-                {uncreated.map((u) => (
-                  <label
-                    key={u.slug}
-                    className="flex items-baseline gap-3 border-b border-sky-100 py-1 last:border-0"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={making.has(u.slug)}
-                      onChange={() =>
-                        setMaking((was) => {
-                          const next = new Set(was);
-                          if (next.has(u.slug)) next.delete(u.slug);
-                          else next.add(u.slug);
-                          return next;
-                        })
-                      }
-                    />
-                    <span className="w-52 shrink-0 truncate font-medium">
-                      {u.title}
-                    </span>
-                    <span className="text-slate-500">{u.template}</span>
-                  </label>
-                ))}
-                <button
-                  onClick={make}
-                  disabled={busy !== "" || making.size === 0}
-                  className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
-                >
-                  {busy === "creating"
-                    ? "Creating…"
-                    : `Create ${making.size} on World Anvil`}
-                </button>
-              </div>
             )}
 
             {plan.entries.some((e) => e.newCategories?.length) && (
@@ -941,6 +935,67 @@ export default function PublishAll({
               </div>
             )}
           </>
+        )}
+
+        {uncreated.length > 0 && (
+          <div className="mt-4 rounded border border-sky-200 bg-sky-50 p-3 text-xs">
+            <p className="mb-2 text-slate-700">
+              <strong>
+                {uncreated.length} article
+                {uncreated.length === 1 ? " exists" : "s exist"} here and not
+                on World Anvil.
+              </strong>{" "}
+              A push has nothing to send for one until it has been created.
+              Each arrives as its file says: private and a Draft unless
+              another was chosen when it was made.
+            </p>
+            <div className="mb-1 flex gap-3">
+              <button
+                onClick={() => setMaking(new Set(uncreated.map((u) => u.slug)))}
+                className="text-slate-500 underline"
+              >
+                all
+              </button>
+              <button
+                onClick={() => setMaking(new Set())}
+                className="text-slate-500 underline"
+              >
+                none
+              </button>
+            </div>
+            {uncreated.map((u) => (
+              <label
+                key={u.slug}
+                className="flex items-baseline gap-3 border-b border-sky-100 py-1 last:border-0"
+              >
+                <input
+                  type="checkbox"
+                  checked={making.has(u.slug)}
+                  onChange={() =>
+                    setMaking((was) => {
+                      const next = new Set(was);
+                      if (next.has(u.slug)) next.delete(u.slug);
+                      else next.add(u.slug);
+                      return next;
+                    })
+                  }
+                />
+                <span className="w-52 shrink-0 truncate font-medium">
+                  {u.title}
+                </span>
+                <span className="text-slate-500">{u.template}</span>
+              </label>
+            ))}
+            <button
+              onClick={make}
+              disabled={busy !== "" || making.size === 0}
+              className="mt-2 rounded bg-sky-800 px-3 py-1 font-medium text-white disabled:bg-slate-300"
+            >
+              {busy === "creating"
+                ? "Creating…"
+                : `Create ${making.size} on World Anvil`}
+            </button>
+          </div>
         )}
 
         {result && (
