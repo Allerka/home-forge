@@ -149,6 +149,16 @@ Statistics rows left the entity reading as unchanged, so Publish All's default
 scope skipped it, nothing was sent, and the push that would have committed the
 file never ran. The author had published and the article had not moved.
 
+**Clearing a sidebar value.** A Vital Statistics row written with nothing after
+its label (`- **Given Name:**`) clears that field: a text field is sent empty,
+a link to one article is sent as `null`, and a link to several as `[]`. A row
+taken out of the block says nothing about the field, and the site keeps what it
+holds, the same difference an empty body heading and a missing one make.
+Removing rows from Tai Tzu-Lan's sidebar changed nothing on the article, which
+is what prompted this. `null` is the clear World Anvil takes for a parent link;
+for the other sidebar links it is the same shape and the read-back confirms it,
+the first push of one being its test.
+
 **Push decision** for each file:
 
 1. No `wa_id` in frontmatter and no manifest row → create (`PUT`).

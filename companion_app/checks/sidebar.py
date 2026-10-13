@@ -476,3 +476,60 @@ def several_articles_in_one_row() -> None:
     row = offered.get("Included Organizations") or {}
     check("and the editor is told, and does not suggest it",
           bool(row.get("inverse")) and row.get("offered") is False, str(row)[:120])
+
+
+def an_emptied_row_clears_its_field() -> None:
+    """A row left empty clears the field on World Anvil; a row taken out does not.
+
+    Taking rows out of Tai Tzu-Lan's sidebar changed nothing on the article,
+    and nothing could. Built from a scratch file, so no article is named.
+    """
+    print("\nan emptied sidebar row")
+    import tempfile
+
+    from api import publish
+    from wa import manifest as wa_manifest
+    from wa import push as wa_push
+    from wa import sidebar as wa_sidebar
+
+    text_label = next(label for label, key in
+                      wa_templates.publishable_header("person").items())
+    links = wa_templates.sidebar_links("person")
+    single = next((label for label, f in links.items()
+                   if not f.is_multi and not wa_sidebar.filled_from(f, "person")), None)
+    multi = next((label for label, f in links.items()
+                  if f.is_multi and not wa_sidebar.filled_from(f, "person")), None)
+    rows = [text_label] + [label for label in (single, multi) if label]
+    body = ("---\nentity: scratch\ntype: person\nwa_template: person\n---\n\n"
+            "# Scratch\n\n## Vital Statistics\n\n"
+            + "\n".join(f"- **{label}:**" for label in rows) + "\n")
+    with tempfile.TemporaryDirectory() as folder:
+        canon = pathlib.Path(folder) / "scratch" / "canon.md"
+        canon.parent.mkdir()
+        canon.write_text(body, encoding="utf-8")
+        check("the empty rows are read as cleared",
+              wa_sidebar.cleared_rows(canon) == rows, str(wa_sidebar.cleared_rows(canon)))
+        plan = wa_sidebar.sidebar_plan(canon, "person")
+        key = wa_templates.publishable_header("person")[text_label]
+        check("an empty text row is sent as empty", plan["text"].get(key) == "",
+              str(plan["text"]))
+        check("and so reaches what a push compares", wa_push.local_fields(canon).get(key) == "")
+        cleared = [row for row in plan["links"] if row.get("clear")]
+        check("an empty link row clears its link", len(cleared) == len(rows) - 1,
+              str(plan["links"]))
+        hashed = wa_manifest._publishable(canon, "person")
+        check("and the hash sees it", all(hashed.get(r["key"]) == "" for r in cleared))
+
+        canon.write_text(body.split("## Vital Statistics")[0], encoding="utf-8")
+        check("a row taken out clears nothing",
+              not wa_sidebar.cleared_rows(canon)
+              and key not in wa_push.local_fields(canon))
+
+    payload = publish._payload({
+        "changed": [], "sidebarPanel": None, "metadata": [],
+        "sidebarLinks": [
+            {"key": "one", "clear": True, "multi": False, "differs": True},
+            {"key": "many", "clear": True, "multi": True, "differs": True},
+            {"key": "gone", "clear": True, "multi": False, "differs": False}]})
+    check("a cleared link goes as null, several as an empty list, and an empty one not at all",
+          payload == {"one": None, "many": []}, str(payload))

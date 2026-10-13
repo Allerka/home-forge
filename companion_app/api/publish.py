@@ -930,7 +930,13 @@ def status(slug: str, listed: dict[str, str] | None = None) -> dict:
         ]
     for row in links:
         live_value = live.get(row["key"])
-        if row.get("multi"):
+        if row.get("clear"):
+            # Left empty here: it differs while the site still names anything.
+            held = live_value if isinstance(live_value, list) else [live_value]
+            row["live"] = ", ".join(v.get("title") or "" for v in held
+                                    if isinstance(v, dict)) or None
+            row["differs"] = bool(_link_ids(live_value))
+        elif row.get("multi"):
             held = [v for v in (live_value or []) if isinstance(v, dict)]
             row["live"] = ", ".join(v.get("title") or "" for v in held) or None
             # Order carries no meaning here, so only the set of articles counts.
@@ -960,7 +966,8 @@ def status(slug: str, listed: dict[str, str] | None = None) -> dict:
         # name nothing World Anvil has.
         "sidebarLinks": links,
         "sidebarLinkFields": [row["label"] for row in links
-                              if not row.get("target") and not row.get("targets")],
+                              if not row.get("target") and not row.get("targets")
+                              and not row.get("clear")],
         "sidebarUnknown": unknown,
         # Rows with no field anywhere, gathered into the open-ended block.
         "sidebarPanel": panel,
@@ -1071,9 +1078,12 @@ def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     payload = {row["key"]: mine.get(row["key"], "") for row in plan["changed"]}
     # A link field takes the article's id, the same shape as a category. A field
     # holding several takes a list of the same, and the write replaces the whole
-    # list rather than adding to it.
+    # list rather than adding to it. A row left empty clears the field: null
+    # for one article, which is the only clear World Anvil takes for a parent
+    # link, and an empty list for several.
     payload.update({
-        row["key"]: ([{"id": t["id"]} for t in row["targets"]]
+        row["key"]: (([] if row.get("multi") else None) if row.get("clear") else
+                     [{"id": t["id"]} for t in row["targets"]]
                      if row.get("multi") else {"id": row["target"]["id"]})
         for row in plan["sidebarLinks"] if row.get("differs")
     })
@@ -1148,6 +1158,9 @@ def push(slug: str, commit: bool = True, force: bool = False,
         landed = after.get(key)
         if key == "icon":
             if (landed or "").strip() != value.strip():
+                failed.append(key)
+        elif value is None:
+            if _link_ids(landed):
                 failed.append(key)
         elif isinstance(value, list):
             held = {v.get("id") for v in (landed or []) if isinstance(v, dict)}
@@ -3186,7 +3199,8 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
                               for level in item.get("newCategories") or []],
             "conflict": plan["conflict"],
             "blocked": [row["label"] for row in plan["sidebarLinks"]
-                        if not row.get("target") and not row.get("targets")],
+                        if not row.get("target") and not row.get("targets")
+                        and not row.get("clear")],
             "uncommitted": entity.slug in held_back,
             # Its date had moved on the site with nothing else, and this check
             # took it as read. Said, so a conflict does not vanish unexplained.

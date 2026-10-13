@@ -54,6 +54,7 @@ def main() -> int:
     sidebar.open_blocks_are_editable()
     sidebar.sidebar_choices_offered()
     sidebar.several_articles_in_one_row()
+    sidebar.an_emptied_row_clears_its_field()
     templates.the_editor_prompts_are_carried()
     templates.fields_set_aside_name_fields()
     pictures.article_images_resolve()

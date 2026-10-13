@@ -414,12 +414,20 @@ export default function Sidebar({
               })()}
               <button
                 onClick={() => setDraft(current.filter((_, j) => j !== i))}
-                title="Remove this row"
+                title="Remove this row. World Anvil keeps what it holds; empty the value instead to clear it there."
                 className="rounded border border-slate-300 bg-white px-2 text-xs text-slate-500 hover:bg-slate-100"
               >
                 ×
               </button>
             </div>
+            {!row.value.trim() &&
+              spec(row.label) &&
+              !spec(row.label)?.composed &&
+              !spec(row.label)?.inverse && (
+                <p className="ml-[14.5rem] mt-0.5 mb-1 text-[11px] leading-snug text-amber-700">
+                  Left empty · a push clears {row.label} on World Anvil
+                </p>
+              )}
             {focused === i && spec(row.label)?.hint && (
               // Under the value box: past the label's w-56 and the gap-2 beside it.
               <p className="ml-[14.5rem] mt-0.5 mb-1 text-[11px] leading-snug text-slate-500">

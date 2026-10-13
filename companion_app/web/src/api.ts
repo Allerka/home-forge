@@ -297,6 +297,8 @@ export type PublishStatus = {
     problem?: string;
     live?: string | null;
     differs?: boolean;
+    /** The row is left empty, so the field is cleared on World Anvil. */
+    clear?: boolean;
   }[];
   sidebarLinkFields?: string[];
   sidebarUnknown?: string[];

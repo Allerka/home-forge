@@ -147,6 +147,9 @@ def _publishable(canon: pathlib.Path, template: str) -> dict[str, str]:
         targets = row.get("targets") or ([row["target"]] if row.get("target") else [])
         if targets:
             fields[row["key"]] = ",".join(sorted(t["id"] for t in targets))
+        elif row.get("clear"):
+            # Emptied here, which a push sends, so the hash has to see it.
+            fields[row["key"]] = ""
     return fields
 
 

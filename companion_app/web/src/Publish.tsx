@@ -481,7 +481,13 @@ export default function Publish({
             <div key={row.label} className="flex items-baseline gap-2 text-[11px]">
               <span className="w-40 shrink-0 truncate text-slate-500">{row.label}</span>
               <span className="font-medium text-slate-700">{row.value}</span>
-              {row.target || row.targets ? (
+              {row.clear ? (
+                row.differs ? (
+                  <span className="text-amber-700">→ cleared, removing {row.live}</span>
+                ) : (
+                  <span className="text-slate-400">· left empty, and empty on the site</span>
+                )
+              ) : row.target || row.targets ? (
                 row.differs ? (
                   <span className="text-amber-700">
                     → links to{" "}
