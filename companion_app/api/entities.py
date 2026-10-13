@@ -163,10 +163,22 @@ def summarise(path: pathlib.Path) -> Entity:
     )
 
 
+# Where each slug was last found. Walking the repository for every lookup was
+# nine tenths of the time a save took once the corpus passed 500 entities. A
+# remembered path is used only while its file is still there, so a move or a
+# rename sends the next lookup back to the walk.
+_FOUND: dict[str, pathlib.Path] = {}
+
+
 def find(slug: str) -> pathlib.Path:
+    known = _FOUND.get(slug)
+    if known is not None and known.is_file():
+        return known
+    _FOUND.clear()
     for path in canon_paths():
-        if path.parent.name == slug:
-            return path
+        _FOUND.setdefault(path.parent.name, path)
+    if slug in _FOUND:
+        return _FOUND[slug]
     raise KeyError(slug)
 
 
