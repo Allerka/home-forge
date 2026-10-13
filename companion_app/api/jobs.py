@@ -34,7 +34,8 @@ _job: dict = {
 
 # The kinds, as a sentence would name them.
 _SAID = {"check": "A check", "look": "A reading of what moved on World Anvil",
-         "pull": "A pull", "push": "A push", "create": "Creating articles"}
+         "pull": "A pull", "push": "A push", "create": "Creating articles",
+         "parents": "Setting parent links"}
 
 
 class Busy(RuntimeError):

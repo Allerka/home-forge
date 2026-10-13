@@ -549,6 +549,7 @@ _JOB_WORK = {
     "pull": lambda body: lambda watch: publish.pull_all(body.slugs, watch),
     "push": lambda body: lambda watch: publish.push_all(body.slugs, watch),
     "create": lambda body: lambda watch: publish.create_all(body.slugs, watch),
+    "parents": lambda body: lambda watch: publish.apply_pending_parents(watch),
 }
 
 
@@ -561,7 +562,7 @@ def publish_job_start(body: JobRequest) -> dict:
     if body.kind not in _JOB_WORK:
         raise HTTPException(status_code=400,
                             detail=f"no job called {body.kind!r}")
-    if body.kind != "check" and not body.slugs:
+    if body.kind not in ("check", "parents") and not body.slugs:
         raise HTTPException(status_code=400, detail="name at least one entity")
     # Credentials are checked here, where the answer can reach the page as an
     # error, rather than on the thread, where it would arrive as a finished
@@ -1112,6 +1113,12 @@ def set_spouses(slug: str, body: SpousesRequest) -> dict:
         return publish.set_spouses(slug, body.slugs)
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.get("/api/lineage/pending")
+def pending_parents() -> dict:
+    """The queued parent links, and which can be written now. Local only."""
+    return publish.pending_parents()
 
 
 @app.post("/api/lineage/pull")

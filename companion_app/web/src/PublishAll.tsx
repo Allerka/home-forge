@@ -10,6 +10,7 @@ import {
 import { forget, remember, stored } from "./prefs";
 import { HomepageNote } from "./HomepageList";
 import { homepageWords } from "./homepageWords";
+import PendingParentLinks from "./PendingParentLinks";
 
 /**
  * What a check found, kept so that opening an article does not throw it away.
@@ -62,11 +63,11 @@ function since(at: string): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling";
+type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling" | "linking";
 
 const BUSY: Record<JobKind, Busy> = {
   check: "checking", look: "reading", pull: "pulling", push: "pushing",
-  create: "creating",
+  create: "creating", parents: "linking",
 };
 
 /** What the progress line says a job is doing, counted and in hand. */
@@ -90,6 +91,10 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   create: {
     done: "Created", doing: "creating",
     note: "Each arrives on World Anvil as its file says: private and a Draft unless chosen otherwise.",
+  },
+  parents: {
+    done: "Linked", doing: "linking",
+    note: "Each child is read first; a parent already set to somebody else is left alone and listed.",
   },
 };
 
@@ -1052,6 +1057,12 @@ export default function PublishAll({
             )}
           </div>
         )}
+
+        <PendingParentLinks
+          job={job}
+          busy={busy !== ""}
+          onStart={() => void begin("parents", {})}
+        />
 
         {!plan && !result && busy === "" && (
           <p className="text-sm text-slate-400">

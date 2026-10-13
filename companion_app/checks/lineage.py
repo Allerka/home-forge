@@ -284,3 +284,62 @@ def a_marriage_is_kept_in_the_corpus() -> None:
     keys = {f.key for f in wa_templates.registry()["person"]}
     check("no template declares it, so no payload can carry it",
           "spouses" not in keys and "spouse" not in keys)
+
+
+def queued_parent_links_go_out_once() -> None:
+    """A lineage's parent links, queued until both articles reach the site.
+
+    Built on a scratch queue and a pretend site: this suite has no credentials,
+    and the real queue belongs to the author. A link already in place leaves the
+    queue unsent, one naming somebody else stays and is reported, and an empty
+    slot is written and then leaves.
+    """
+    print("\nparent links queued for the site")
+    import json
+    import tempfile
+    from api import publish
+
+    people = [e for e in entities.listing() if e.wa_id and e.template.lower() == "person"][:4]
+    if len(people) < 4:
+        warn("the queue has four people on World Anvil to try it with", False)
+        return
+    parent, held, other, empty = people
+    queue = {held.slug: {"parentBiological1": parent.slug},
+             other.slug: {"parentBiological1": parent.slug},
+             empty.slug: {"parentBiological1": parent.slug},
+             "no-such-entity-here": {"parentBiological1": parent.slug}}
+    live = {held.wa_id: {"parentBiological1": {"id": parent.wa_id}},
+            other.wa_id: {"parentBiological1": {"id": "somebody-else"}},
+            empty.wa_id: {}}
+
+    class _Site:
+        THROTTLE = 0
+
+    sent = []
+    saved = (publish.PENDING_PARENTS, publish._push_module, publish._cache,
+             publish.set_parents, publish.commit_paths)
+    with tempfile.TemporaryDirectory() as scratch:
+        publish.PENDING_PARENTS = pathlib.Path(scratch) / "pending-parents.json"
+        publish.PENDING_PARENTS.write_text(json.dumps(queue), encoding="utf-8")
+        publish._push_module = lambda: _Site()
+        publish._cache = lambda _m, wa_id: live[wa_id]
+        publish.set_parents = lambda slug, wanted: sent.append((slug, wanted)) or {"verified": True}
+        publish.commit_paths = lambda *a, **k: {"committed": False, "reason": "scratch"}
+        try:
+            survey = publish.pending_parents()
+            result = publish.apply_pending_parents()
+            left = json.loads(publish.PENDING_PARENTS.read_text(encoding="utf-8"))
+        finally:
+            (publish.PENDING_PARENTS, publish._push_module, publish._cache,
+             publish.set_parents, publish.commit_paths) = saved
+
+    check("a link to an article the corpus lacks is counted missing",
+          survey["missing"] == 1 and survey["ready"] == 3, str({k: survey[k] for k in ("ready", "missing")}))
+    check("only the empty slot is written",
+          sent == [(empty.slug, {"parentBiological1": parent.slug})], str(sent))
+    check("a parent already in place is taken off unsent",
+          [r["slug"] for r in result["already"]] == [held.slug])
+    check("a slot naming somebody else is left alone and reported",
+          [r["slug"] for r in result["conflicts"]] == [other.slug])
+    check("the queue keeps only what has not landed",
+          set(left) == {other.slug, "no-such-entity-here"}, str(sorted(left)))
