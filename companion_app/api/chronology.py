@@ -94,10 +94,50 @@ def _overlay() -> dict:
     return json.loads(OVERLAY.read_text(encoding="utf-8"))
 
 
-def _state() -> dict:
-    if not STATE.is_file():
+def _moves_file() -> pathlib.Path:
+    """Where moved dates are recorded: beside the overlay, and tracked with it."""
+    return OVERLAY.with_name("chronology-moves.json")
+
+
+def _moves() -> dict:
+    path = _moves_file()
+    if not path.is_file():
         return {}
-    return json.loads(STATE.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def record_move(was: str, now: str) -> None:
+    """Note that the entry keyed `was` is keyed `now`.
+
+    The article ids live in the state file, which each machine keeps for itself
+    and git does not carry. A date moved on one machine moved the id there and
+    nowhere else, so the server went on holding the old key for an entry the
+    file no longer had. The move is recorded here, where git carries it, and
+    every machine reads its own state through it."""
+    moves = _moves()
+    for old, new in list(moves.items()):
+        if new == was:
+            moves[old] = now
+    moves[was] = now
+    path = _moves_file()
+    path.write_text(json.dumps(dict(sorted(moves.items())), indent=2,
+                               ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _state() -> dict:
+    """Each live entry's article id, by key, with recorded moves applied.
+
+    A move applies while its old key names no entry in the file. If a later
+    entry takes that date back, the id under the old key is that entry's own,
+    and moving it would hand one entry's article to another."""
+    state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.is_file() else {}
+    moves = _moves()
+    if moves:
+        live = {e["key"] for e in parse()}
+        for old, new in moves.items():
+            if old in state and old not in live and new not in state:
+                state[new] = state.pop(old)
+    return state
 
 
 def _title_from(body: str) -> str:
@@ -441,6 +481,7 @@ def _move_sidecars(was: str, now: str) -> None:
     """
     if was == now:
         return
+    record_move(was, now)
     state = _state()
     if was in state:
         state[now] = state.pop(was)
