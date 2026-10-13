@@ -538,13 +538,15 @@ class JobRequest(BaseModel):
     kind: str
     slugs: list[str] | None = None
     onlyChanged: bool = True
+    # Read every article from the site, ignoring copies still current.
+    fresh: bool = False
 
 
 # What each kind of job runs. The check is the only one that works out its own
 # list; the rest are given the articles somebody ticked.
 _JOB_WORK = {
     "check": lambda body: lambda watch: publish.plan_all(
-        body.slugs, body.onlyChanged, watch),
+        body.slugs, body.onlyChanged, watch, body.fresh),
     "look": lambda body: lambda watch: publish.pull_plan_all(body.slugs, watch),
     "pull": lambda body: lambda watch: publish.pull_all(body.slugs, watch),
     "push": lambda body: lambda watch: publish.push_all(body.slugs, watch),

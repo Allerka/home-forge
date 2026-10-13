@@ -357,18 +357,27 @@ def a_failed_call_is_said_in_words() -> None:
     # read the live categories and refiled 119 files through it.
     from wa import push as wa_push
     # Who can see each article is stood in for on the same grounds.
-    was = wa_push.BASE, reading.PAUSES, publish.sync_categories, publish.sync_states
+    # The world listing has a connection of its own. Reached, it let most
+    # articles answer from their saved copies, and the run of failures this
+    # is about never came.
+    was = (wa_push.BASE, reading.PAUSES, publish.sync_categories,
+           publish.sync_states, publish._world_article_stubs)
+
+    def no_listing() -> list[dict]:
+        raise publish.PublishError("the world listing could not be reached")
+
     try:
+        publish._world_article_stubs = no_listing
         wa_push.BASE = "https://not-a-real-host.invalid/api"
         reading.PAUSES = (0, 0)
         publish.sync_categories = lambda commit=True: {  # noqa: ARG005
             "renamed": [], "rewritten": [], "commit": None}
-        publish.sync_states = lambda commit=True: {  # noqa: ARG005
+        publish.sync_states = lambda commit=True, stubs=None: {  # noqa: ARG005
             "updated": [], "commit": None}
         plan = publish.plan_all(only_changed=False)
     finally:
         (wa_push.BASE, reading.PAUSES, publish.sync_categories,
-         publish.sync_states) = was
+         publish.sync_states, publish._world_article_stubs) = was
     stops_at = publish.UNANSWERED_IN_A_ROW
     check("a bulk check stops when nothing is answering",
           plan["considered"] == stops_at and len(plan["unreadable"]) == stops_at,

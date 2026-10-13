@@ -160,6 +160,9 @@ export default function PublishAll({
   // How the last job ended, when that is worth a line: stopped part way.
   const [note, setNote] = useState("");
   const [everything, setEverything] = useState(false);
+  // Read every article from the site, even one the world listing shows is
+  // unchanged since it was last read.
+  const [fresh, setFresh] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Which articles have already been offered with a box, so one arriving
@@ -347,7 +350,7 @@ export default function PublishAll({
   }, [watching, every]);
 
   async function begin(kind: JobKind,
-                       options: { slugs?: string[]; onlyChanged?: boolean }) {
+                       options: { slugs?: string[]; onlyChanged?: boolean; fresh?: boolean }) {
     setError(null);
     setNote("");
     try {
@@ -414,7 +417,9 @@ export default function PublishAll({
     setBringing(new Set());
     setBrought(null);
     setTaken("");
-    await begin("check", { onlyChanged: !everything });
+    await begin("check", everything && fresh
+      ? { onlyChanged: false, fresh: true }
+      : { onlyChanged: !everything });
   }
 
   /** Ask what World Anvil holds for the articles that have moved there.
@@ -519,7 +524,7 @@ export default function PublishAll({
   function summary(e: BulkEntry) {
     const parts: string[] = [];
     if (e.fields.length) parts.push(`${e.fields.length} field${e.fields.length === 1 ? "" : "s"}`);
-    if (e.links.length) parts.push(`${e.links.length} link${e.links.length === 1 ? "" : "s"}`);
+    if (e.links.length) parts.push(`${e.links.length === 1 ? "link" : "links"}: ${e.links.join(", ")}`);
     if (e.panel) parts.push("the sidebar panel");
     if (e.properties?.length) parts.push(e.properties.join(" and "));
     if (e.refused?.length) parts.push(`${e.refused.length} refused`);
@@ -541,6 +546,16 @@ export default function PublishAll({
           />
           check every tracked article, not only the ones whose text changed
         </label>
+        {everything && (
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={fresh}
+              onChange={(e) => setFresh(e.target.checked)}
+            />
+            read each one from World Anvil, even if unchanged there
+          </label>
+        )}
         <div className="ml-auto flex items-center gap-3">
           <button
             onClick={check}
@@ -556,11 +571,12 @@ export default function PublishAll({
       </header>
 
       <p className="border-b border-slate-200 bg-slate-50 px-6 py-1.5 text-[11px] text-slate-500">
-        Checking reads each article from World Anvil, one request apiece. By
-        default only the articles whose publishable text differs from the
-        manifest, or whose file holds work not yet committed, are read; a link
-        or a composed panel can differ without either, which is what checking
-        everything is for.
+        Checking reads each article from World Anvil. By default only the
+        articles whose publishable text differs from the manifest, or whose file
+        holds work not yet committed, are read; a link or a composed panel can
+        differ without either, which is what checking everything is for. A
+        check of everything lists the world first, and an article whose date
+        there matches the copy last read answers from that copy.
       </p>
 
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
@@ -632,6 +648,8 @@ export default function PublishAll({
           <>
             <p className="mb-3 text-xs text-slate-600">
               {plan.considered} of {plan.tracked} tracked articles read
+              {plan.fetched !== undefined && plan.fetched < plan.considered &&
+                ` · ${plan.fetched} from the site, the rest unchanged there since last read`}
               {plan.scope === "changed" &&
                 ` · ${plan.changedLocally} differ from the manifest`}
               {sendable.length === 0 && busy !== "checking" &&

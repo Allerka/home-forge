@@ -836,8 +836,38 @@ def apply_pending_parents(watch=None) -> dict:
     return found
 
 
-def status(slug: str) -> dict:
-    """What a push would do, without doing it."""
+# What a check last read of each article. Kept apart from push.CACHE, which
+# records what the site held when this tool last wrote and is what a push
+# compares against to refuse writing over an edit made on the site; a check
+# reading into that would clear the very conflict it exists to catch.
+CHECKED = APP / "schemas" / "checked"
+
+
+def _read_for_check(push, wa_id: str, listed: str | None) -> tuple[dict, bool]:
+    """The article as the site holds it. -> (article, whether it was fetched)
+
+    `listed` is the article's updateDate as the world listing gave it. A copy
+    carrying that same date is what the site holds, so it answers without a
+    request; anything else is fetched, and kept for the next check."""
+    if listed:
+        for folder in (push.CACHE, CHECKED):
+            copy_path = folder / f"{wa_id}.json"
+            if copy_path.is_file():
+                copy = json.loads(copy_path.read_text(encoding="utf-8"))
+                if (copy.get("updateDate") or {}).get("date") == listed:
+                    return copy, False
+    live = push.fetch(wa_id)
+    CHECKED.mkdir(parents=True, exist_ok=True)
+    (CHECKED / f"{wa_id}.json").write_text(
+        json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
+    return live, True
+
+
+def status(slug: str, listed: dict[str, str] | None = None) -> dict:
+    """What a push would do, without doing it.
+
+    `listed` maps article ids to the updateDate the world listing gave, and
+    lets an article unchanged since it was last read answer from that copy."""
     push = _push_module()
     path = entities.find(slug)
     try:
@@ -850,7 +880,10 @@ def status(slug: str) -> dict:
                     entities.summarise(path).category or "")}
 
     try:
-        live = push.fetch(wa_id)
+        if listed is None:
+            live, fetched = push.fetch(wa_id), True
+        else:
+            live, fetched = _read_for_check(push, wa_id, listed.get(wa_id))
     except Exception as exc:  # noqa: BLE001 - surfaced to the operator verbatim
         raise _failure(exc, "reading the article") from exc
 
@@ -914,6 +947,9 @@ def status(slug: str) -> dict:
         "slug": slug,
         "tracked": True,
         "wa_id": wa_id,
+        # Read from the site on this check, or answered from a copy the
+        # world listing showed was still current.
+        "fetched": fetched,
         "url": live.get("url"),
         "state": live.get("state"),
         "changed": changed,
@@ -2955,7 +2991,7 @@ def _forget(rows: list[dict], slug: str) -> None:
     rows[:] = [row for row in rows if row.get("slug") != slug]
 
 
-def sync_states(commit: bool = True) -> dict:
+def sync_states(commit: bool = True, stubs: list[dict] | None = None) -> dict:
     """Make every file's `wa_state` and `wa_draft` say what World Anvil holds.
 
     An article made public or private in World Anvil's own editor changed
@@ -2967,7 +3003,7 @@ def sync_states(commit: bool = True) -> dict:
     this is a few requests whatever the size of the corpus.
     """
     try:
-        held = {s["id"]: s for s in _world_article_stubs()}
+        held = {s["id"]: s for s in (stubs if stubs is not None else _world_article_stubs())}
     except PublishError:
         raise
     except Exception as exc:  # noqa: BLE001 - turned into words
@@ -3007,8 +3043,13 @@ def sync_states(commit: bool = True) -> dict:
     return {"updated": updated, "commit": done}
 
 
+# Below this many articles to read, the listing costs more requests than the
+# copies it lets the check skip.
+LISTING_PAYS = 15
+
+
 def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
-             watch: Watch | None = None) -> dict:
+             watch: Watch | None = None, fresh: bool = False) -> dict:
     """What a push would send across the corpus, without sending anything.
 
     Reading every article is a request each, so the default is the entities
@@ -3029,7 +3070,16 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
     """
     module = _push_module()
     categories = states = None
-    if slugs is None and not only_changed:
+    everything = slugs is None and not only_changed
+    stubs: list[dict] | None = None
+    if everything or (slugs is not None and len(slugs) >= LISTING_PAYS):
+        if watch:
+            watch(0, 0, "the list of the world's articles", None)
+        try:
+            stubs = _world_article_stubs()
+        except Exception:  # noqa: BLE001 - every article is then read from the site
+            stubs = None
+    if everything:
         if watch:
             watch(0, 0, "the categories", None)
         try:
@@ -3045,7 +3095,7 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
         if watch:
             watch(0, 0, "who can see each article", None)
         try:
-            states = {**sync_states(), "error": ""}
+            states = {**sync_states(stubs=stubs), "error": ""}
         except PublishError as exc:
             states = {"updated": [], "commit": None, "error": str(exc)}
     rows_all = entities.listing()
@@ -3088,7 +3138,16 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
             "categories": categories,
             # Public/private and Draft taken from the site; None likewise.
             "states": states,
+            # How many of those were read from the site, the rest answering
+            # from a copy the listing showed was still current.
+            "fetched": fetched[0],
         }
+
+    # Each article's date as the listing gave it. One unchanged since it was
+    # last read answers from that copy; `fresh` reads every one from the site.
+    listed = None if fresh or stubs is None else {
+        st["id"]: (st.get("updateDate") or {}).get("date") for st in stubs}
+    fetched = [0]
 
     tries = _Tries(wanted)
     for at, entity, again in tries:
@@ -3097,7 +3156,8 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
         if again:
             _forget(unreadable, entity.slug)
         try:
-            plan = status(entity.slug)
+            plan = status(entity.slug, listed)
+            fetched[0] += bool(plan.get("fetched", True))
         except PublishError as exc:
             unreadable.append({"slug": entity.slug, "title": entity.title,
                                "reason": str(exc)})
