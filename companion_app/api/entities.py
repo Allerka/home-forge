@@ -1013,8 +1013,8 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
 
     The block feeds World Anvil's sidebar, whose fields are short values rather
     than prose, so it is written as a bullet list and edited as a table. Rows
-    with an empty label are dropped; a row with an empty value is kept, since a
-    label with nothing against it is a note that the value is still wanted.
+    with an empty label are dropped; a row with an empty value is kept, and a
+    push clears that field on World Anvil (`sidebar.cleared_rows`).
     """
     path = find(slug)
     text = _read(path)

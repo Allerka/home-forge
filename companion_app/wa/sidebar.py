@@ -435,6 +435,27 @@ def sidebar_rows(canon_path: pathlib.Path) -> list[tuple[str, str]]:
     return out
 
 
+def cleared_rows(canon_path: pathlib.Path) -> list[str]:
+    """Labels of Vital Statistics rows written with nothing after them.
+
+    A row left empty says the field is empty, and a push clears it on World
+    Anvil, the way an empty body heading clears a body field. A row taken out
+    says nothing about the field, so the site keeps what it holds: removing
+    Tai Tzu-Lan's rows changed nothing on the article, and there was no way
+    to say a value should go.
+    """
+    rows = W.split_sections(canon_path.read_text(encoding="utf-8")).get("Vital Statistics", "")
+    out = []
+    for line in rows.split("\n"):
+        line = line.strip()
+        if not line.startswith("- **") or ":**" not in line:
+            continue
+        label, _, value = line[4:].partition(":**")
+        if label.strip() and not value.strip():
+            out.append(label.strip())
+    return out
+
+
 # Rows that name no World Anvil field on any template and have nowhere else to
 # go. They are composed into the open-ended sidebar block instead, in the shape
 # the author already used by hand: `[b]Symbol:[/b] A ring of ...`.
@@ -617,6 +638,24 @@ def _build_plan(canon_path: pathlib.Path, template: str) -> dict:
         # Either a field this tool cannot fill — an image, a panel slot — or a
         # label naming nothing in the template at all. Both are the author's.
         unknown.append(label)
+
+    # Rows left empty clear their field. A label naming nothing, or a row of the
+    # composed panel, has no field of its own to clear: the panel is composed
+    # again without it. A field World Anvil fills from the other side cannot be
+    # written from here, cleared or not.
+    for label in cleared_rows(canon_path):
+        key = _match_key(label, textual)
+        if key:
+            found.setdefault(key, "")
+            continue
+        link_label = _match_key(label, {k: k for k in linkable})
+        if link_label and not filled_from(linkable[link_label], template):
+            field = linkable[link_label]
+            if any(row["key"] == field.key for row in links):
+                continue
+            links.append({"label": label, "key": field.key, "value": "",
+                          "wants": field.link_class, "multi": field.is_multi,
+                          "clear": True})
 
     # An author who has written the block themselves owns it. Composing over
     # their text would throw it away, and claiming their rows were placed when
