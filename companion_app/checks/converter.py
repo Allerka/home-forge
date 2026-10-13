@@ -42,6 +42,22 @@ def converter_round_trips() -> None:
     once = W.md_to_bb(W.bb_to_md(glued))
     check("site-shaped inline lists normalise and settle",
           once == W.md_to_bb(W.bb_to_md(once)))
+    # A list in three columns: one list behind a marker in canon, a row of
+    # three [col3] on the site, and each side converts into the other unchanged.
+    seven = "\n".join(f"- {n}" for n in "ABCDEFG")
+    canon = "Intro.\n\n" + W.COLUMNS_MARK + "\n" + seven + "\n\nAfter."
+    laid = W.md_to_bb(canon)
+    check("a columns list goes out as a row of three columns",
+          laid.count("[col3]") == 3 and laid.startswith("Intro.\n\n[row]"), laid[:60])
+    check("and its items read down the first column before the next",
+          laid.index("[li]C[/li]") < laid.index("[/col3]") < laid.index("[li]D[/li]"))
+    check("a columns list comes back as the one list it was",
+          W.bb_to_md(laid) == canon, repr(W.bb_to_md(laid))[:80])
+    site = ("Intro.[row][col3][ul][li]A[/li][li]B[/li][/ul][/col3]"
+            "[col3][ul][li]C[/li][/ul][/col3][/row]After.")
+    check("columns run together the way the site stores them still read back",
+          W.bb_to_md(site) == "Intro.\n\n" + W.COLUMNS_MARK + "\n- A\n- B\n- C\n\nAfter.",
+          repr(W.bb_to_md(site))[:80])
     check("carriage returns do not survive conversion",
           "\r" not in W.bb_to_md("a\r\nb"))
 
