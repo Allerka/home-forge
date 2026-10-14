@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
+from wa import titles as wa_titles  # noqa: E402
 from wa.mentions import LABEL_TO_KEY  # noqa: E402
 
 # wa.mentions.MENTION keeps its kind group lower-case; templateType can be
@@ -66,9 +67,10 @@ def build_index() -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
     it links like any unambiguous name.
     """
     candidates: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+    listed = wa_titles.load()
     for path in sorted(CACHE.glob("*.json")):
         article = json.loads(path.read_text(encoding="utf-8"))
-        title = (article.get("title") or "").strip()
+        title = (listed.get(article.get("id")) or article.get("title") or "").strip()
         kind = article.get("templateType") or ""
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
@@ -288,12 +290,15 @@ _INDEX: dict = {}
 def _catalogue() -> dict[str, list[dict]]:
     """Every article on World Anvil by lower-cased title, all that hold it."""
     found: dict[str, list[dict]] = collections.defaultdict(list)
+    listed = wa_titles.load()
     for path in sorted(CACHE.glob("*.json")):
         try:
             article = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        title = (article.get("title") or "").strip()
+        # The title the site lists now wins over the cached article's, which
+        # holds the title it had when it was last pushed or pulled.
+        title = (listed.get(article.get("id")) or article.get("title") or "").strip()
         kind = article.get("templateType") or ""
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
@@ -310,7 +315,11 @@ def _index() -> dict:
     until a file in the cache changes.
     """
     files = list(CACHE.glob("*.json"))
-    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0))
+    try:
+        titled = wa_titles.PATH.stat().st_mtime
+    except OSError:
+        titled = 0
+    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0), titled)
     if _INDEX.get("stamp") != stamp:
         catalogue = _catalogue()
         first = {k: (v[0]["title"], v[0]["target"]) for k, v in catalogue.items()}

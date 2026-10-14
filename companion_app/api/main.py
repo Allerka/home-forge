@@ -253,10 +253,14 @@ class FindLinksRequest(BaseModel):
 def find_links(slug: str, body: FindLinksRequest) -> dict:
     """Every link the article's text could take, proposed and not applied."""
     from wa import autolink
+    from wa import titles
     try:
         own = entities.detail(slug)["entity"]["wa_id"] or ""
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    # Titles changed on the site reach the search from the world's own list,
+    # not from the article cache, which only moves on a push or a pull.
+    titles.refresh()
     return {"proposals": autolink.propose(body.fields, body.every, own)}
 
 
