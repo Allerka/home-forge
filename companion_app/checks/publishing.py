@@ -2633,3 +2633,46 @@ def a_check_reads_only_what_moved() -> None:
     finally:
         publish.CHECKED = was
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def a_renamed_title_goes_out() -> None:
+    """A title changed in the app is sent; a heading that always differed is not.
+
+    The rename changed only the file, so 71 Westerra articles kept their old
+    titles on World Anvil. Sending every heading would be worse: "Meridia"
+    against "Meridia Moon" and a dozen like it differ for no reason anyone
+    chose. So the rename leaves a mark, and only a marked title goes out.
+    """
+    print("\na renamed title")
+    from api import publish
+    from wa import manifest as wa_manifest
+
+    entity = pick("an article on World Anvil whose title matches the site's",
+                  lambda e: bool(e.wa_id) and e.slug in wa_manifest.load()
+                  and "titleWas" not in wa_manifest.load()[e.slug])
+    if not entity:
+        return
+    path = entities.find(entity.slug)
+    before, rows_before = path.read_bytes(), wa_manifest.MANIFEST.read_bytes()
+    old = entity.title
+    try:
+        live = {"title": old}
+        check("an unrenamed article sends no title",
+              not [m for m in publish._metadata_plan(path, live) if m["key"] == "title"])
+        entities.rename(entity.slug, title=old + " Selftest")
+        check("renaming it here marks the title the site had",
+              wa_manifest.load()[entity.slug].get("titleWas") == old)
+        check("and marks it as work for a check of the changed ones",
+              entities.dirty()[entity.slug])
+        item = next((m for m in publish._metadata_plan(path, live) if m["key"] == "title"), {})
+        check("so the new title is sent", item.get("payload") == old + " Selftest", str(item))
+        moved = {"title": "Something Else"}
+        item = next((m for m in publish._metadata_plan(path, moved) if m["key"] == "title"), {})
+        check("unless the site renamed it to something else meanwhile",
+              "payload" not in item and bool(item.get("problem")), str(item))
+        check("and once the site carries it, nothing is owed",
+              not [m for m in publish._metadata_plan(path, {"title": old + " Selftest"})
+                   if m["key"] == "title"])
+    finally:
+        put_back(path, before)
+        wa_manifest.MANIFEST.write_bytes(rows_before)

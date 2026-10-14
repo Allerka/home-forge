@@ -992,6 +992,17 @@ def rename(slug: str, title: str | None = None,
     save_text(path, text)
     _wrote(path)
 
+    # A new title is sent with the next push, and only because it was renamed
+    # here: the manifest keeps the title the site had. The file's heading and
+    # the site's title differ on plenty of articles for no reason anyone chose
+    # — "Meridia" against "Meridia Moon" — and sending every heading would
+    # rename those too.
+    if title and title.strip() != entity.title and entity.wa_id:
+        rows = wa_manifest.load()
+        if slug in rows:
+            rows[slug].setdefault("titleWas", entity.title)
+            wa_manifest.save(rows)
+
     if target_slug != slug:
         path.parent.rename(path.parent.parent / target_slug)
         rows = wa_manifest.load()
@@ -1163,5 +1174,6 @@ def dirty() -> dict[str, bool]:
             out[slug] = True
             continue
         current = wa_manifest.describe(path)
-        out[slug] = current is not None and current["hash"] != known.get("hash")
+        out[slug] = current is not None and (current["hash"] != known.get("hash")
+                                             or "titleWas" in known)
     return out
