@@ -232,9 +232,26 @@ ALL_OPEN_BLOCKS = (
 
 MISSING_FROM_CAPTURE: dict[str, list[Field]] = {}
 
+# The header is the same on every template, and the reference describes it once
+# under "Sections common to every template" rather than in each table, so only
+# Generic's table lists it. Without this completion a Vital Statistics row could
+# publish Pronunciation, Subheading or Credits on a Generic article and nowhere
+# else, and the sidebar's label list never offered them.
+COMMON_HEADER = (
+    ("Icon", "icon", "iconPicker"),
+    ("Title", "title", "inputHeader"),
+    ("Pronunciation", "pronunciation", "inputSideheader"),
+    ("Subheading", "subheading", "inputSubheader"),
+    ("Credits", "credits", "textarea"),
+    ("Storyteller Seeds", "seeded", "textarea"),
+)
+
 
 def _complete(template: str, fields: list[Field]) -> list[Field]:
     """Add the wrapper fields the reference describes in prose."""
+    keys = {f.key for f in fields}
+    fields = [Field(label, key, "header", kind)
+              for label, key, kind in COMMON_HEADER if key not in keys] + fields
     keys = {f.key for f in fields}
     fields = fields + [f for f in MISSING_FROM_CAPTURE.get(template, [])
                        if f.key not in keys]
