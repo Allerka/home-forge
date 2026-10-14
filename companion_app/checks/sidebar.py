@@ -163,7 +163,9 @@ def sidebar_choices_offered() -> None:
     ordered = sorted((r for r in wa_sidebar.field_choices("person") if r["offered"]),
                      key=lambda r: r["order"])
     labels = [r["label"] for r in ordered]
-    check("the naming fields lead the order", labels[0] == "Honorific / Title", labels[0])
+    check("the header's common fields lead the order, then the naming fields",
+          labels[:4] == ["Pronunciation", "Subheading", "Credits", "Honorific / Title"],
+          ", ".join(labels[:4]))
     check("the composed rows follow them",
           labels[labels.index("Personality Type") - 1] == "Nickname / Alias",
           ", ".join(labels[:9]))
