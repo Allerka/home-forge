@@ -87,6 +87,7 @@ def main() -> int:
     publishing.an_unpublished_empty_category_can_be_deleted()
     publishing.a_full_check_follows_the_categories()
     publishing.a_check_reads_only_what_moved()
+    publishing.a_renamed_title_goes_out()
     publishing.a_rename_on_the_site_is_followed()
     publishing.a_date_alone_is_taken_as_read()
     publishing.creating_sends_the_rest()

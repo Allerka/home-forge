@@ -1051,7 +1051,7 @@ def _moved_where_it_matters(slug: str, path: pathlib.Path, wa_id: str,
 
     keys = {f.key for f in wa_templates.fields(template)
             if f.input.lower() != "image"}
-    keys |= {prop.key for prop in wa_properties.PROPERTIES}
+    keys |= {prop.key for prop in wa_properties.PROPERTIES} | {"title"}
     moved = {key for key in keys
              if not _same(was.get(key), now.get(key), module.normalise)}
     if not moved:
@@ -1628,6 +1628,14 @@ def images(slug: str, live_article: dict | None = None) -> dict:
     return {"slug": slug, "images": out}
 
 
+def _cached_title(wa_id: str) -> str | None:
+    """The title in the last copy of this article read from the site."""
+    cached = _push_module().CACHE / f"{wa_id}.json"
+    if not cached.is_file():
+        return None
+    return (json.loads(cached.read_text(encoding="utf-8")).get("title") or "").strip()
+
+
 def record(slug: str) -> None:
     """Fold this entity's current state into the manifest."""
     from wa import manifest as wa_manifest
@@ -1638,6 +1646,10 @@ def record(slug: str) -> None:
         if described is None:
             return
         described["updateDate"] = wa_manifest.cached_update_date(described["wa_id"])
+        # A title renamed here stays owed until the site's copy carries it.
+        was = (rows.get(slug) or {}).get("titleWas")
+        if was and _cached_title(described["wa_id"]) != entities.summarise(path).title:
+            described["titleWas"] = was
         rows[slug] = described
         wa_manifest.save(rows)
 
@@ -2492,6 +2504,21 @@ def _metadata_plan(path, live: dict) -> list[dict]:
             payload = here
         out.append({"key": prop.key, "label": prop.label, "local": here,
                     "live": there, "payload": payload})
+
+    # The title, when it was renamed here (see `entities.rename`). One the site
+    # renamed as well, to something else, is the author's to settle.
+    from wa import manifest as wa_manifest
+    was = (wa_manifest.load().get(path.parent.name) or {}).get("titleWas")
+    here = entities.summarise(path).title if was else ""
+    there = (live.get("title") or "").strip()
+    if was and here != there:
+        item = {"key": "title", "label": "Title", "local": here, "live": there}
+        if there != was:
+            item["problem"] = (f"renamed here from {was!r}, but World Anvil now calls "
+                               f"it {there!r}; change one to match the other")
+        else:
+            item["payload"] = here
+        out.append(item)
     return out
 
 

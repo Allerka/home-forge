@@ -166,6 +166,15 @@ row had simply been deleted. A missing row is never read as a clear on its
 own: many articles hold sidebar values on the site that were never rows in the
 file, and a check would offer to wipe them all.
 
+**Titles.** A push sends an article's title only when it was renamed in the app.
+The rename keeps the site's old title in the manifest row as `titleWas`, the
+row counts as changed while it is there, and the plan offers the new title
+under the article's properties. It goes once the site's copy carries the new
+title. One the site renamed meanwhile to something else is reported and not
+sent. Every other heading is left alone: 24 articles carried a heading that
+differed from the site's title with nobody having chosen it ("Meridia" against
+"Meridia Moon"), and sending every heading would have renamed those as well.
+
 **Push decision** for each file:
 
 1. No `wa_id` in frontmatter and no manifest row → create (`PUT`).
