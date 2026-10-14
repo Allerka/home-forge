@@ -149,6 +149,49 @@ def the_editor_proposes_links() -> None:
     finally:
         autolink._index = was
 
+    titles_follow_the_site()
+
+
+def titles_follow_the_site() -> None:
+    """A title changed on the site is found under its new name.
+
+    The article cache holds the title an article had when it was last pushed or
+    pulled, and a rename moves neither. The link search reads the world's own
+    title list over it, so this builds both in a scratch folder.
+    """
+    import json
+    import tempfile
+
+    from wa import autolink
+    from wa import titles as wa_titles
+
+    ident = "00000000-0000-0000-0000-00000000aaaa"
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = pathlib.Path(scratch) / "articles"
+        folder.mkdir()
+        (folder / f"{ident}.json").write_text(json.dumps(
+            {"id": ident, "title": "Selftest Old Name", "templateType": "location"}),
+            encoding="utf-8")
+        was = (autolink.CACHE, wa_titles.PATH)
+        try:
+            autolink.CACHE = folder
+            wa_titles.PATH = pathlib.Path(scratch) / "_titles.json"
+            check("with no title list the cached title is used",
+                  "selftest old name" in autolink._catalogue())
+            wa_titles.save({ident: "Selftest New Name"})
+            found = autolink._catalogue()
+            check("a title the site lists now wins over the cached one",
+                  "selftest new name" in found and "selftest old name" not in found,
+                  ", ".join(found))
+            check("the target is still the article",
+                  found.get("selftest new name", [{}])[0].get("target") == f"location:{ident}")
+            check("a list read a moment ago is fresh and one never read is not",
+                  wa_titles.age() is not None and wa_titles.age() < 5)
+            wa_titles.PATH = pathlib.Path(scratch) / "_none.json"
+            check("a list never read has no age", wa_titles.age() is None)
+        finally:
+            autolink.CACHE, wa_titles.PATH = was
+
 
 def mention_handling_holds() -> None:
     """Generating, folding and stripping cross-links, which rewrite canon."""
