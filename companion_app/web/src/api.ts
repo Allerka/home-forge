@@ -1709,7 +1709,7 @@ export type CreatedAll = {
 
 /** Which loop a job runs: a check, reading back what moved on the site,
  *  pulling it in, pushing, creating. */
-export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents";
+export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents" | "covers";
 
 /** One queued parent link: a child, which parent slot, and who goes in it. */
 export type PendingParent = {
@@ -1760,11 +1760,50 @@ export type PublishJob = {
   total: number;
   /** The article in hand. */
   now: string;
-  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | null;
+  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | CoversResult | null;
   error: string;
   startedAt: string;
   finishedAt: string;
 };
+
+export type CoverRow = {
+  slug: string;
+  title: string;
+  template: string;
+  want: number | null;
+  source: "" | "template" | "article";
+  own: number | null;
+  state: "set" | "ready" | "own" | "unmapped";
+};
+
+export type CoversStatus = {
+  config: { byTemplate: Record<string, number>; bySlug: Record<string, number> };
+  counts: Record<string, number>;
+  templates: { template: string; articles: number; id: number | null }[];
+  library: Record<string, string>;
+  rows: CoverRow[];
+};
+
+export type CoversResult = {
+  set: CoverRow[];
+  already: CoverRow[];
+  kept: CoverRow[];
+  failed: (CoverRow & { reason: string })[];
+};
+
+/** The cover chosen for each template, and how every article stands. Local only. */
+export function coversStatus() {
+  return json<CoversStatus>("/api/covers", { cache: "no-store" });
+}
+
+/** Write which picture is each template's cover. Sends nothing to the site. */
+export function saveCovers(byTemplate: Record<string, number | null>) {
+  return json<CoversStatus>("/api/covers", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ byTemplate }),
+  });
+}
 
 export function startJob(kind: JobKind,
                          options: { slugs?: string[]; onlyChanged?: boolean;

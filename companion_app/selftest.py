@@ -59,6 +59,7 @@ def main() -> int:
     templates.fields_set_aside_name_fields()
     pictures.article_images_resolve()
     pictures.the_world_default_cover_is_not_an_articles_own()
+    pictures.covers_follow_the_mapping()
     pictures.the_icon_sets_are_vendored()
     corpus.every_row_names_something()
     publishing.bootstrap_guards_hold()
