@@ -566,3 +566,46 @@ def the_world_default_cover_is_not_an_articles_own() -> None:
                   == [8037497])
         finally:
             wa_images.WORLD_COVER = was
+
+
+def covers_follow_the_mapping() -> None:
+    """A cover is chosen per template, an article's own is never replaced.
+
+    Checked against a scratch mapping file and made-up articles, so it holds
+    whatever the corpus and the author's covers.json contain.
+    """
+    print("\ncovers by template")
+    import tempfile
+    from wa import covers as wa_covers
+
+    was = wa_covers.CONFIG
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            wa_covers.CONFIG = pathlib.Path(scratch) / "covers.json"
+            check("with no file nothing is chosen",
+                  wa_covers.load() == {"byTemplate": {}, "bySlug": {}})
+            saved = wa_covers.save({"byTemplate": {"person": 11, "bad": "x", "zero": 0},
+                                    "bySlug": {"norland": "22"}})
+            check("only positive ids are kept",
+                  saved == {"byTemplate": {"person": 11}, "bySlug": {"norland": 22}})
+            check("and they read back", wa_covers.load() == saved)
+
+            config = wa_covers.load()
+            check("a template supplies its cover",
+                  wa_covers.wanted("elias-i", "person", config) == (11, "template"))
+            check("a slug wins over its template",
+                  wa_covers.wanted("norland", "organization", config) == (22, "article"))
+            check("an article with neither has none",
+                  wa_covers.wanted("rivermouth", "settlement", config) == (None, ""))
+
+            check("no cover of its own and one chosen is ready",
+                  wa_covers.state(11, None) == "ready")
+            check("the chosen cover already in place is set",
+                  wa_covers.state(11, 11) == "set")
+            check("a different cover of its own is left alone",
+                  wa_covers.state(11, 99) == "own")
+            check("nothing chosen is unmapped",
+                  wa_covers.state(None, None) == "unmapped"
+                  and wa_covers.state(None, 99) == "unmapped")
+        finally:
+            wa_covers.CONFIG = was

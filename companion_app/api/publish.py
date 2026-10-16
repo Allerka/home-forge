@@ -390,6 +390,117 @@ def set_article_image(slug: str, key: str, image_id: int | None) -> dict:
             "images": images(slug, live)["images"]}
 
 
+def _own_cover(wa_id: str, template: str, article: dict | None = None) -> int | None:
+    """The cover the article chose for itself, or None. The world's default
+    and World Anvil's -1 are not the article's own."""
+    from wa import images as wa_images
+    for one in wa_images.referenced(wa_id, template, article):
+        if one["key"] == "cover":
+            return one["id"]
+    return None
+
+
+def covers_status() -> dict:
+    """The cover mapping, and how every article stands against it. Local only.
+
+    Read from the cached copies, so a cover chosen in the editor since an
+    article was last read shows as not set. The apply step reads each article
+    afresh before it writes, which is where that is caught.
+    """
+    from wa import covers as wa_covers
+    from wa import images as wa_images
+
+    config = wa_covers.load()
+    library = wa_images.catalogue_load().get("images") or {}
+    rows = []
+    for entity in entities.listing():
+        if not entity.wa_id:
+            continue
+        want, source = wa_covers.wanted(entity.slug, entity.template, config)
+        own = _own_cover(entity.wa_id, entity.template)
+        rows.append({"slug": entity.slug, "title": entity.title,
+                     "template": entity.template, "want": want, "source": source,
+                     "own": own, "state": wa_covers.state(want, own)})
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row["state"]] = counts.get(row["state"], 0) + 1
+    by_template: dict[str, int] = {}
+    for row in rows:
+        by_template[row["template"]] = by_template.get(row["template"], 0) + 1
+    return {
+        "config": config,
+        "counts": counts,
+        "templates": [{"template": t, "articles": n, "id": config["byTemplate"].get(t.lower())}
+                      for t, n in sorted(by_template.items(), key=lambda kv: -kv[1])],
+        "library": {i: (row.get("title") or "") for i, row in library.items()
+                    if isinstance(row, dict)},
+        "rows": rows,
+    }
+
+
+def save_covers(config: dict) -> dict:
+    """Write the mapping, refusing an id the library does not hold."""
+    from wa import covers as wa_covers
+    from wa import images as wa_images
+
+    library = wa_images.catalogue_load().get("images") or {}
+    if library:
+        for group in ("byTemplate", "bySlug"):
+            for key, value in (config.get(group) or {}).items():
+                if value and str(value) not in library:
+                    raise PublishError(
+                        f"no picture numbered {value} in the library ({key}). "
+                        "Read the library again if it was uploaded since the last one.")
+    wa_covers.save(config)
+    return covers_status()
+
+
+def apply_covers(watch=None) -> dict:
+    """Give every article without a cover of its own the one chosen for it.
+
+    Each article is read from the site first. One that already carries a
+    different cover of its own is left alone and listed, since overwriting a
+    cover the author chose by hand is not this tool's call. Everything else
+    goes through set_article_image, one PATCH read back.
+    """
+    from wa import covers as wa_covers
+
+    module = _push_module()
+    config = wa_covers.load()
+    todo = [r for r in covers_status()["rows"] if r["state"] in ("ready", "set", "own")]
+    by_slug = {e.slug: e for e in entities.listing()}
+    found: dict[str, list] = {"set": [], "already": [], "kept": [], "failed": []}
+    for n, row in enumerate(todo):
+        if watch and watch(n, len(todo), row["title"], found):
+            break
+        entity = by_slug[row["slug"]]
+        want, _ = wa_covers.wanted(entity.slug, entity.template, config)
+        try:
+            live = _cache(module, entity.wa_id)
+            own = _own_cover(entity.wa_id, entity.template, live)
+            now = wa_covers.state(want, own)
+            if now == "set":
+                found["already"].append(row)
+            elif now == "own":
+                found["kept"].append({**row, "own": own})
+            elif now == "ready":
+                time.sleep(module.THROTTLE)
+                result = set_article_image(entity.slug, "cover", want)
+                if result["verified"]:
+                    found["set"].append(row)
+                else:
+                    found["failed"].append({**row, "reason": "the site did not keep it"})
+        except PublishError as exc:
+            if exc.kind == "offline":
+                found["failed"].append({**row, "reason": str(exc)})
+                break
+            found["failed"].append({**row, "reason": str(exc)})
+        time.sleep(module.THROTTLE)
+    if watch:
+        watch(len(todo), len(todo), "", found)
+    return found
+
+
 def pull_images() -> dict:
     """Read the library and what holds it, skipping whatever has not moved.
 

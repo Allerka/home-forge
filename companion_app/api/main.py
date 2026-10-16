@@ -556,6 +556,7 @@ _JOB_WORK = {
     "push": lambda body: lambda watch: publish.push_all(body.slugs, watch),
     "create": lambda body: lambda watch: publish.create_all(body.slugs, watch),
     "parents": lambda body: lambda watch: publish.apply_pending_parents(watch),
+    "covers": lambda body: lambda watch: publish.apply_covers(watch),
 }
 
 
@@ -568,7 +569,7 @@ def publish_job_start(body: JobRequest) -> dict:
     if body.kind not in _JOB_WORK:
         raise HTTPException(status_code=400,
                             detail=f"no job called {body.kind!r}")
-    if body.kind not in ("check", "parents") and not body.slugs:
+    if body.kind not in ("check", "parents", "covers") and not body.slugs:
         raise HTTPException(status_code=400, detail="name at least one entity")
     # Credentials are checked here, where the answer can reach the page as an
     # error, rather than on the thread, where it would arrive as a finished
@@ -989,6 +990,26 @@ def set_article_image(slug: str, body: ArticleImageRequest) -> dict:
         return publish.set_article_image(slug, body.key, body.id)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class CoversRequest(BaseModel):
+    byTemplate: dict[str, int | None] = {}
+    bySlug: dict[str, int | None] = {}
+
+
+@app.get("/api/covers")
+def covers_status() -> dict:
+    """The cover chosen for each template, and how every article stands. Local only."""
+    return publish.covers_status()
+
+
+@app.put("/api/covers")
+def save_covers(body: CoversRequest) -> dict:
+    """Write which picture is the cover of each template. Sends nothing."""
+    try:
+        return publish.save_covers(body.model_dump())
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 

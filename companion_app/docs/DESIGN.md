@@ -1181,6 +1181,15 @@ one that points at a different file is read again. Files are compared by name,
 since the same upload has been served from `www.worldanvil.com` and from the
 CDN.
 
+**Covers by template.** The image endpoint cannot take a file, but `PATCH
+/article` accepts `cover: {id}` for a picture already uploaded, which is what
+`set_article_image` sends. `covers.json` maps a template to the id of its
+cover, and the publish page's covers panel gives every article that has no cover
+of its own the one chosen for it, as a `covers` job. An article carrying a
+different cover of its own is read from the site first and left alone; the
+world's default cover counts as no cover. Status is read from the cached
+copies, the apply step from the live article.
+
 **Uploading one does not work.** `OPTIONS /image` answers `Allow: GET, PUT,
 PATCH, DELETE`, and `PUT /image` does create a record: the required fields are
 `world`, `filename`, `state`, `isFeatured` and `data`, each one learned from

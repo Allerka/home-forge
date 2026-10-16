@@ -11,6 +11,7 @@ import { forget, remember, stored } from "./prefs";
 import { HomepageNote } from "./HomepageList";
 import { homepageWords } from "./homepageWords";
 import PendingParentLinks from "./PendingParentLinks";
+import CoverSettings from "./CoverSettings";
 
 /**
  * What a check found, kept so that opening an article does not throw it away.
@@ -1080,6 +1081,12 @@ export default function PublishAll({
           job={job}
           busy={busy !== ""}
           onStart={() => void begin("parents", {})}
+        />
+
+        <CoverSettings
+          job={job}
+          busy={busy !== ""}
+          onStart={() => void begin("covers", {})}
         />
 
         {!plan && !result && busy === "" && (
