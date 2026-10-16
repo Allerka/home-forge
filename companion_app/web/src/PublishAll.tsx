@@ -64,11 +64,11 @@ function since(at: string): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling" | "linking";
+type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling" | "linking" | "covering";
 
 const BUSY: Record<JobKind, Busy> = {
   check: "checking", look: "reading", pull: "pulling", push: "pushing",
-  create: "creating", parents: "linking",
+  create: "creating", parents: "linking", covers: "covering",
 };
 
 /** What the progress line says a job is doing, counted and in hand. */
@@ -96,6 +96,10 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   parents: {
     done: "Linked", doing: "linking",
     note: "Each child is read first; a parent already set to somebody else is left alone and listed.",
+  },
+  covers: {
+    done: "Covered", doing: "covering",
+    note: "Each article is read first; one with a cover of its own is left alone and listed.",
   },
 };
 
