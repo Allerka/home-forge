@@ -282,6 +282,8 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/images/progress": (main.image_progress, [()]),
         # The parent links waiting for their articles to reach the site.
         "/api/lineage/pending": (main.pending_parents, [()]),
+        # The cover chosen for each template, and how every article stands.
+        "/api/covers": (main.covers_status, [()]),
         "/api/lineage?slug={}": (main.lineage,
                                  [(e.slug,) for e in entities.listing()
                                   if e.template.lower() == "person"][:12]),
