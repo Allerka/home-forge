@@ -66,9 +66,15 @@ export default function CoverSettings({ job, busy, onStart }: {
   return (
     <details className="mt-4 rounded border border-sky-200 bg-sky-50 p-3 text-xs">
       <summary className="cursor-pointer text-slate-700">
-        <strong>Covers by template.</strong> {ready} article{ready === 1 ? "" : "s"} can be given
-        one now; {status.counts.set ?? 0} already carry theirs, {status.counts.own ?? 0} have a
-        different cover of their own, {status.counts.unmapped ?? 0} have none chosen.
+        <strong>Covers by template.</strong>{" "}
+        {(status.counts.set ?? 0)} article{(status.counts.set ?? 0) === 1 ? "" : "s"} show their
+        template's cover on World Anvil
+        {ready > 0 && `; ${ready} more are waiting to be set`}
+        {(status.counts.own ?? 0) > 0 &&
+          `; ${status.counts.own} keep a different cover chosen for them`}
+        {(status.counts.unmapped ?? 0) > 0 &&
+          `; ${status.counts.unmapped} are in templates with no cover assigned yet`}
+        .
       </summary>
       <p className="my-2 text-slate-600">
         Enter the numeric id of an uploaded picture (see the Pictures page) against each template.
