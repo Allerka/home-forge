@@ -73,7 +73,7 @@ export default function CoverSettings({ job, busy, onStart }: {
         {(status.counts.own ?? 0) > 0 &&
           `; ${status.counts.own} keep a different cover chosen for them`}
         {(status.counts.unmapped ?? 0) > 0 &&
-          `; ${status.counts.unmapped} are in templates with no cover assigned yet`}
+          `; ${status.counts.unmapped} use the default cover, since their template has none assigned`}
         .
       </summary>
       <p className="my-2 text-slate-600">
