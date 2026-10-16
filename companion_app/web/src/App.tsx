@@ -369,7 +369,7 @@ function ImageColumn({ images }: { images: ArticleImage[] }) {
   return (
     <div className="flex w-44 shrink-0 flex-col gap-2 border-l border-slate-200 bg-slate-50 p-3">
       {images.map((image) => (
-        <figure key={image.id} className="min-h-0 flex-1">
+        <figure key={image.id} className="shrink-0">
           <a href={image.url} target="_blank" rel="noreferrer" title="Open the full size">
             <img
               src={image.url}
