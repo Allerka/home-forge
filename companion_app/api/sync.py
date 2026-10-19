@@ -30,6 +30,10 @@ from wa import templates as wa_templates
 import wa_bbcode as W  # noqa: E402 - on the path once publish is imported
 
 SIDES = ("file", "site")
+# Neither: the difference stays as it is. Only offered where the file has no
+# heading or row for the field, since a push then leaves the field alone; any
+# other difference left in place would be sent by the push anyway.
+LEAVE = "leave"
 
 
 def _now() -> str:
@@ -165,10 +169,15 @@ def compare(slug: str, live: dict, title_listed: str | None = None,
     for warning in plan.get("sidebarWarnings") or []:
         notes.append(f"{warning['label']}: {warning['value']!r} is a value nothing else uses")
 
-    # One side only: that side is the answer, and the page shows it chosen.
+    # The composed panel has one side by design, and the page shows it chosen.
+    # Nothing else is chosen for the author: a side left as the only one
+    # because the other has a problem can be the one that empties the site.
+    # Norland's Notable Members offered only the file's side, which is no row
+    # at all, because two articles are titled Haverly, and taking it would have
+    # cleared forty names.
     for item in items:
-        open_sides = [s for s in SIDES if not item["sides"][s]]
-        item["only"] = open_sides[0] if len(open_sides) == 1 else None
+        item["only"] = "file" if item["kind"] == "panel" else None
+        item["leavable"] = item["file"] is None and item["kind"] in ("section", "row", "link")
     return {"items": items, "notes": notes, "conflict": plan["conflict"]}
 
 
@@ -269,8 +278,9 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
     wa_id = entity.wa_id
     if not wa_id:
         raise PublishError("this article is not on World Anvil")
-    if any(side not in SIDES for side in choices.values()):
-        raise PublishError("each difference takes the file's version or the site's")
+    if any(side not in (*SIDES, LEAVE) for side in choices.values()):
+        raise PublishError("each difference takes the file's version or the site's, "
+                           "or is left as it is")
 
     try:
         live = module.fetch(wa_id)
@@ -293,8 +303,13 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
         raise PublishError("its differences are not the ones the scan found, so the "
                            "file or the site changed since; scan again")
     for ident, side in choices.items():
-        if items[ident]["sides"][side]:
+        if side == LEAVE:
+            if not items[ident]["leavable"]:
+                raise PublishError(f"{items[ident]['label']}: a push would send the "
+                                   "file's version, so it cannot be left as it is")
+        elif items[ident]["sides"][side]:
             raise PublishError(f"{items[ident]['label']}: {items[ident]['sides'][side]}")
+    left = {i for i, s in choices.items() if s == LEAVE}
 
     from_file = [items[i]["label"] for i, s in choices.items() if s == "file"]
     from_site = [items[i]["label"] for i, s in choices.items() if s == "site"]
@@ -333,6 +348,8 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
     for ident, side in choices.items():
         item = items[ident]
         kind = item["kind"]
+        if side == LEAVE:
+            continue
         if kind == "title":
             publish.use_title(slug, side)
         elif kind == "state":
@@ -387,7 +404,8 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
 
     # Read back from the copy the push or the state change just left.
     after = json.loads((module.CACHE / f"{wa_id}.json").read_text(encoding="utf-8"))
-    remaining = [item["label"] for item in compare(slug, after, after.get("title"))["items"]]
+    remaining = [item["label"] for item in compare(slug, after, after.get("title"))["items"]
+                 if item["id"] not in left]
 
     done = None
     if not failed and not remaining:
@@ -397,10 +415,13 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
             lines.append("Kept the file's: " + ", ".join(from_file))
         if from_site:
             lines.append("Took World Anvil's: " + ", ".join(from_site))
+        if left:
+            lines.append("Left as they are: " + ", ".join(items[i]["label"] for i in sorted(left)))
         done = publish.commit_paths(publish.REPO, [folder, publish.MANIFEST],
                                     f"Sync {entities.summarise(path).title}", "\n".join(lines))
     return {"slug": slug, "title": entity.title, "fromFile": from_file,
-            "fromSite": from_site, "failed": failed, "remaining": remaining,
+            "fromSite": from_site,
+            "left": [items[i]["label"] for i in sorted(left)], "failed": failed, "remaining": remaining,
             "kept": kept, "commit": done}
 
 

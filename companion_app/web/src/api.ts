@@ -1740,6 +1740,9 @@ export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents" 
 /** Which version of a difference to keep. */
 export type SyncSide = "file" | "site";
 
+/** A side, or neither: the difference left as it is. */
+export type SyncChoice = SyncSide | "leave";
+
 /** One difference between a file and its article on World Anvil. */
 export type SyncItem = {
   /** Unique within the article: "title", "state", "panel", "field:<key>",
@@ -1753,8 +1756,11 @@ export type SyncItem = {
   site: string;
   /** Empty when that side can be taken, otherwise why it cannot. */
   sides: Record<SyncSide, string>;
-  /** The one side that can be taken, when only one can. */
+  /** The side taken by design, shown picked: the composed panel's file side. */
   only: SyncSide | null;
+  /** Whether it can be left as it is: the file has no heading or row, so a
+   *  push leaves the field alone. */
+  leavable: boolean;
 };
 
 export type SyncArticle = {
@@ -1791,7 +1797,7 @@ export type SyncReport = {
 export type SyncDecision = {
   slug: string;
   updateDate: string | null;
-  choices: Record<string, SyncSide>;
+  choices: Record<string, SyncChoice>;
 };
 
 export type SettleResult = {
@@ -1800,6 +1806,7 @@ export type SettleResult = {
     title: string;
     fromFile: string[];
     fromSite: string[];
+    left: string[];
     failed: string[];
     remaining: string[];
     kept: string[];

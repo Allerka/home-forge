@@ -20,12 +20,12 @@ function report(): SyncReport {
       items: [
         { id: "field:history", kind: "section", label: "History", key: "history",
           file: "The file's history.", site: "The site's history.",
-          sides: { file: "", site: "" }, only: null },
+          sides: { file: "", site: "" }, only: null, leavable: false },
         { id: "field:flora", kind: "section", label: "Flora & Fauna", key: "flora",
           file: null, site: "Monsters came to the dunes.",
-          sides: { file: "", site: "" }, only: null },
+          sides: { file: "", site: "" }, only: null, leavable: true },
         { id: "panel", kind: "panel", label: "Sidebar rows", file: "rows", site: "",
-          sides: { file: "", site: "composed from the file" }, only: "file" },
+          sides: { file: "", site: "composed from the file" }, only: "file", leavable: false },
       ],
     }],
     unreadable: [], gone: [], untracked: [], uncreated: [],
@@ -87,6 +87,39 @@ describe("the sync page", () => {
         choices: { "field:history": "site", "field:flora": "file", panel: "file" },
       }],
     });
+  });
+
+  test("a pick clicked again is taken back, the panel's included", async () => {
+    vi.stubGlobal("fetch", backend().fetcher);
+    render(<SyncPage onOpen={() => {}} onClose={() => {}} onSettled={() => {}} />);
+    await screen.findByText("The file's history.");
+    const site = screen.getByText("The site's history.").closest("button")!;
+    await userEvent.click(site);
+    expect(site.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(site);
+    expect(site.getAttribute("aria-pressed")).toBe("false");
+
+    const panel = screen.getByText("rows").closest("button")!;
+    expect(panel.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(panel);
+    expect(panel.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText(/3 undecided/)).toBeTruthy();
+  });
+
+  test("a field the file has no heading for can be left as it is", async () => {
+    const { fetcher, posted } = backend();
+    vi.stubGlobal("fetch", fetcher);
+    vi.stubGlobal("confirm", () => true);
+    render(<SyncPage onOpen={() => {}} onClose={() => {}} onSettled={() => {}} />);
+    await screen.findByText("The file's history.");
+    // Offered only where a push leaves the field alone.
+    expect(screen.getAllByRole("button", { name: "Leave both as they are" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Leave both as they are" }));
+    await userEvent.click(screen.getByText("The file's history.").closest("button")!);
+    await userEvent.click(screen.getByRole("button", { name: "Settle 1" }));
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect((posted[0] as { decisions: { choices: object }[] }).decisions[0].choices).toEqual(
+      { "field:history": "file", "field:flora": "leave", panel: "file" });
   });
 
   test("picks a side for everything shown at once", async () => {

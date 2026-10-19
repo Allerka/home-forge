@@ -330,8 +330,13 @@ the live article is kept in `schemas/overwritten/` first. The site's picks are
 written into the file, the file's side of a missing field becomes an empty
 heading or row so the push clears it, the push runs, a state change goes last,
 and the article is committed as "Sync <title>" naming which side each field
-came from. A difference only one side can resolve (the composed sidebar panel,
-a category that names nothing) offers only that side, already picked.
+came from. The composed sidebar panel has only the file's side and shows it
+picked. Nothing else is picked for the author: a side left alone because the
+other has a problem can be the destructive one. Norland's Notable Members
+offered only the file's side, no row at all, because two articles are titled
+Haverly, and taking it would have cleared forty names. A difference where the
+file has no heading or row can instead be left as it is, since a push then
+leaves the field alone; any other would be sent by the push regardless.
 
 ---
 

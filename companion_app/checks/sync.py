@@ -57,10 +57,11 @@ def a_sync_settles_what_was_picked() -> None:
 
     slug = "selftest-sync-probe"
     labels = wa_templates.publishable("person")
-    both, dropped = "Personal History", "Employment"
+    both, dropped, untouched = "Personal History", "Employment", "Education"
     check("the Character template has the fields this probe writes",
-          both in labels and dropped in labels, ", ".join(list(labels)[:6]))
-    if both not in labels or dropped not in labels:
+          all(label in labels for label in (both, dropped, untouched)),
+          ", ".join(list(labels)[:6]))
+    if not all(label in labels for label in (both, dropped, untouched)):
         return
 
     was = (publish._push_module, publish.record, publish.commit_paths, publish.CHECKED,
@@ -111,9 +112,11 @@ def a_sync_settles_what_was_picked() -> None:
             check("a field the file has no heading for is listed as missing there",
                   items[gone]["file"] is None
                   and items[gone]["site"] == "Text the file has dropped.")
-            check("and either side can be taken for both",
+            check("and either side can be taken for both, neither picked for the author",
                   not any(i["sides"]["file"] or i["sides"]["site"] for i in items.values())
                   and all(i["only"] is None for i in items.values()))
+            check("only the one the file has no heading for can be left as it is",
+                  items[gone]["leavable"] and not items[mine]["leavable"])
 
             seen = held["updateDate"]["date"]
             try:
@@ -147,6 +150,28 @@ def a_sync_settles_what_was_picked() -> None:
                   str({k: done[k] for k in ("fromSite", "fromFile")}))
             check("and the site's copy was kept before the file wrote over it",
                   any((root / "overwritten").iterdir()))
+
+            # Left as it is: Norland's Notable Members, which the file has no
+            # row for and the site's side of which cannot be written back.
+            site.sent.clear()
+            site.held[labels[untouched]] = "Added on the site."
+            site.held[labels[both]] = W.md_to_bb("Edited on the site again.")
+            site.held["updateDate"] = {"date": "2099-01-03 00:00:00"}
+            seen = site.held["updateDate"]["date"]
+            extra, mine = f"field:{labels[untouched]}", f"field:{labels[both]}"
+            try:
+                sync._settle_one(slug, seen, {extra: "leave", mine: "leave"})
+                check("a difference a push would send cannot be left", False)
+            except publish.PublishError as exc:
+                check("a difference a push would send cannot be left",
+                      "cannot be left" in str(exc), str(exc))
+            done = sync._settle_one(slug, seen, {extra: "leave", mine: "site"})
+            sections = W.split_sections(path.read_text(encoding="utf-8"))
+            check("one left as it is is neither written nor sent",
+                  untouched not in sections and site.sent == [], str(site.sent))
+            check("and does not count as still differing",
+                  done["left"] == [untouched] and done["remaining"] == []
+                  and done["commit"], str({k: done[k] for k in ("left", "remaining")}))
     finally:
         (publish._push_module, publish.record, publish.commit_paths, publish.CHECKED,
          publish.OVERWRITTEN, publish.PULLED, wa_titles.PATH) = was
