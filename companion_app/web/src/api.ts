@@ -1360,6 +1360,31 @@ export function listWritingTasks() {
   return json<WritingTasks>("/api/todo");
 }
 
+/** Articles whose file heading and World Anvil title differ. */
+export type TitleDrift = {
+  differ: { slug: string; wa_id: string; file: string; site: string }[];
+  /** Seconds since the site's titles were last read, or null if never. */
+  age: number | null;
+  refreshed: boolean | null;
+};
+
+export function listTitleDrift(refresh = false) {
+  return json<TitleDrift>(`/api/titles${refresh ? "?refresh=true" : ""}`);
+}
+
+/** Settle a title that differs: the file's goes to the site on the next push,
+ *  or the site's comes into the file. Nothing is written to World Anvil here. */
+export function useTitle(slug: string, side: "file" | "site") {
+  return json<{ slug: string; side: string; file: string; site: string; changed: boolean }>(
+    `/api/entities/${slug}/title`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ side }),
+    },
+  );
+}
+
 export type ChronologyEntry = {
   key: string;
   year: number;

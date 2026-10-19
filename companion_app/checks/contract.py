@@ -267,6 +267,9 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/homepage": (main.homepage_settings, [()]),
         "/api/categories": (main.list_categories, [()]),
         "/api/todo": (main.writing_tasks, [()]),
+        # The site's titles come from a file the link search keeps, so a plain
+        # read touches no network; `?refresh=true` is the one that would.
+        "/api/titles{}": (main.title_drift, [()]),
         "/api/changes": (main.pending_changes, [()]),
         "/api/chronology": (main.chronology_survey, [()]),
         "/api/chronology/links": (main.chronology_links, [()]),

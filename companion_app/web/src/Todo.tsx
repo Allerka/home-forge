@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { WritingTasks } from "./api";
-import { listWritingTasks, readable } from "./api";
+import type { TitleDrift, WritingTasks } from "./api";
+import { listTitleDrift, listWritingTasks, readable, useTitle } from "./api";
 
 /**
  * What is left to write, worked out from the corpus rather than kept by hand.
@@ -21,6 +21,41 @@ export default function Todo({
   useEffect(() => {
     listWritingTasks().then(setTasks).catch((e) => setError(readable(e)));
   }, []);
+
+  // Titles that differ between a file's heading and World Anvil. Read apart
+  // from the rest, since this page otherwise needs no network, and left out
+  // when it cannot be read.
+  const [drift, setDrift] = useState<TitleDrift | null>(null);
+  const [driftBusy, setDriftBusy] = useState(false);
+  const [driftNote, setDriftNote] = useState<string | null>(null);
+  useEffect(() => {
+    listTitleDrift().then(setDrift).catch(() => {});
+  }, []);
+
+  async function refreshDrift() {
+    setDriftBusy(true);
+    setDriftNote(null);
+    try {
+      setDrift(await listTitleDrift(true));
+    } catch (e) {
+      setDriftNote(readable(e));
+    } finally {
+      setDriftBusy(false);
+    }
+  }
+
+  async function choose(slug: string, side: "file" | "site") {
+    setDriftBusy(true);
+    setDriftNote(null);
+    try {
+      await useTitle(slug, side);
+      setDrift(await listTitleDrift());
+    } catch (e) {
+      setDriftNote(readable(e));
+    } finally {
+      setDriftBusy(false);
+    }
+  }
 
   if (error) return <div className="p-6 text-sm text-red-700">{error}</div>;
   if (!tasks) return <div className="p-6 text-sm text-slate-400">Reading the corpus…</div>;
@@ -193,6 +228,65 @@ export default function Todo({
                 <li key={n.heading}>
                   <span className="font-medium">{n.heading}</span>
                   {n.gist && <span className="text-slate-500"> — {n.gist}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {drift && drift.differ.length > 0 && (
+          <div
+            aria-label="Titles that differ from World Anvil"
+            className="mb-4 rounded border border-amber-300 bg-amber-50 p-3"
+          >
+            <div className="flex items-baseline gap-3">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">
+                {drift.differ.length} title{drift.differ.length === 1 ? "" : "s"} differ from World Anvil
+              </p>
+              <span className="text-[11px] text-amber-900/70">
+                {drift.age === null
+                  ? "the site's titles have not been read"
+                  : `the site's titles were read ${Math.max(1, Math.round(drift.age / 60))} min ago`}
+              </span>
+              <button
+                onClick={() => void refreshDrift()}
+                disabled={driftBusy}
+                className="ml-auto rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] disabled:opacity-50"
+              >
+                {driftBusy ? "Reading…" : "Read the site again"}
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] leading-snug text-amber-900/80">
+              Using the file&apos;s title sends it to World Anvil on the next push. Using the
+              site&apos;s changes the file. Neither writes to the site now.
+            </p>
+            {driftNote && <p className="mt-1 text-[11px] text-red-700">{driftNote}</p>}
+            <ul className="mt-2 space-y-1 text-xs">
+              {drift.differ.map((d) => (
+                <li key={d.slug} className="flex items-baseline gap-3">
+                  <button
+                    onClick={() => onOpen(d.slug)}
+                    className="w-44 shrink-0 truncate text-left text-sky-700 hover:underline"
+                  >
+                    {d.file}
+                  </button>
+                  <span className="text-slate-500">site: {d.site}</span>
+                  <span className="ml-auto flex gap-2">
+                    <button
+                      onClick={() => void choose(d.slug, "file")}
+                      disabled={driftBusy}
+                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:opacity-50"
+                    >
+                      Use the file&apos;s
+                    </button>
+                    <button
+                      onClick={() => void choose(d.slug, "site")}
+                      disabled={driftBusy}
+                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:opacity-50"
+                    >
+                      Use the site&apos;s
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>

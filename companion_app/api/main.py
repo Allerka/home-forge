@@ -1027,6 +1027,30 @@ def set_image_details(image_id: int, body: ImageDetailsRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/titles")
+def title_drift(refresh: bool = False) -> dict:
+    """Articles whose file heading and World Anvil title differ."""
+    try:
+        return publish.title_drift(refresh)
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
+class TitleSideRequest(BaseModel):
+    side: str
+
+
+@app.post("/api/entities/{slug}/title")
+def use_title(slug: str, body: TitleSideRequest) -> dict:
+    """Settle one title that differs. Writes nothing to World Anvil."""
+    try:
+        return publish.use_title(slug, body.side)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entity named {slug!r}")
+    except publish.PublishError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+
+
 @app.get("/api/world")
 def world_status() -> dict:
     """What the world's files say against what World Anvil holds."""

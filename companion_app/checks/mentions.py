@@ -189,6 +189,22 @@ def titles_follow_the_site() -> None:
                   wa_titles.age() is not None and wa_titles.age() < 5)
             wa_titles.PATH = pathlib.Path(scratch) / "_none.json"
             check("a list never read has no age", wa_titles.age() is None)
+
+            rows = [
+                {"slug": "one", "title": "Shen-Dao", "wa_id": "a"},
+                {"slug": "two", "title": "Same Name", "wa_id": "b"},
+                {"slug": "three", "title": "Only Here", "wa_id": "c"},
+                {"slug": "four", "title": "No  Id  Held", "wa_id": ""},
+                {"slug": "five", "title": "Pvt Hampton", "wa_id": "e"},
+            ]
+            site = {"a": "Shen'Da-o", "b": "Same Name", "e": "PVT Hampton"}
+            found = {d["slug"]: d for d in wa_titles.differing(rows, site)}
+            check("a title that differs is listed with both versions",
+                  found.get("one") == {"slug": "one", "wa_id": "a",
+                                       "file": "Shen-Dao", "site": "Shen'Da-o"})
+            check("a case-only difference is listed too", "five" in found)
+            check("equal titles, and articles the site list does not name, are not",
+                  "two" not in found and "three" not in found and "four" not in found)
         finally:
             autolink.CACHE, wa_titles.PATH = was
 

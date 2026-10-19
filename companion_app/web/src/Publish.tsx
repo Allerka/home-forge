@@ -346,6 +346,14 @@ export default function Publish({
             </p>
           )}
 
+          {incoming.title && incoming.title.trim() !== title.trim() && (
+            <p className="mt-2 text-[11px] text-amber-800">
+              Titled &ldquo;{incoming.title}&rdquo; on World Anvil and &ldquo;{title}&rdquo; here.
+              The page of things left to write lists the titles that differ and lets you
+              choose between them.
+            </p>
+          )}
+
           {(incoming.blank?.length ?? 0) > 0 && (
             <p className="mt-2 text-[11px] text-slate-500">
               Empty on World Anvil while the file has text, so left alone:{" "}
