@@ -1182,7 +1182,7 @@ it is set on the site by hand.
 The app keeps its own list in `wa/fieldsets.py`, by kind of article: the
 entity-type folder, so a person in either era is the same kind. A field there
 stays out of the editor's list, out of the sidebar's label drop-down and off
-the to-do page's count of gaps, until it holds text. The editor's **Every
+the to-do page's count of a short article's empty fields, until it holds text. The editor's **Every
 field** switch brings the whole template back. Publishing is unaffected.
 
 ### Icons

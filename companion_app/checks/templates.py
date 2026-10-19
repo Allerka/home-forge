@@ -166,9 +166,9 @@ def fields_set_aside_name_fields() -> None:
           "Worship" in entities.detail(NORLAND)["aside"]
           if entities.find(NORLAND).parent.parent.name == "nations"
           else isinstance(entities.detail(NORLAND)["aside"], list))
-    # And the to-do page does not count them as gaps to fill.
+    # And the to-do page does not count them among a short article's empty fields.
     from api import todo
     path = entities.find(NORLAND)
     aside = set(entities.detail(NORLAND)["aside"])
-    check("a field set aside is no gap on the to-do page",
+    check("a field set aside is not counted empty on the to-do page",
           not aside & set(todo._empty_fields(path)))

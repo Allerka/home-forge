@@ -220,7 +220,7 @@ def the_http_surface_answers() -> None:
     tasks = main.writing_tasks()
     check("the to-do page counts every entity",
           tasks["counts"]["entities"] == len(entities.listing()))
-    total = sum(len(tasks[k]) for k in ("empty", "thin", "uncompiled", "gaps"))
+    total = sum(len(tasks[k]) for k in ("empty", "thin", "uncompiled"))
     check("every entity falls into exactly one size bucket",
           total == len(entities.listing()) - _entities_with_no_bucket(tasks),
           f"{total} bucketed of {len(entities.listing())}")
@@ -387,7 +387,7 @@ def a_failed_call_is_said_in_words() -> None:
 
 
 def _entities_with_no_bucket(tasks: dict) -> int:
-    """Entities with prose and no empty fields, which need nothing doing."""
-    placed = {e["slug"] for k in ("empty", "thin", "uncompiled", "gaps")
+    """Written entities, which the page does not list."""
+    placed = {e["slug"] for k in ("empty", "thin", "uncompiled")
               for e in tasks[k]}
     return len([e for e in entities.listing() if e.slug not in placed])
