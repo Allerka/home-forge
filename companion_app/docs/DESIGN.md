@@ -750,6 +750,18 @@ had already used by hand on Eastmarch and Southmere. A block holding anything el
 an image, an article block, prose — is never overwritten, because what is there
 cannot be rebuilt from the rows.
 
+**The world's TODO list is readable.** Probed 20 October 2026 with read-only
+requests. `POST /world/todos?id={world}` lists them (the usual limit/offset
+body); `todolists`, `todo`, `tasks`, `notebooks` and `notes` under `/world/`
+answer 404. `GET /todo?id={id}&granularity=2` reads one: `title`,
+`description`, `priority`, `isCompleted`, `completionDate`, `creationDate`,
+`article` (the linked article, as a reference), `template` (that article's),
+`state`, `tags`, `payload`, `origin`, `world`. Both items held on that date,
+Constitution Class and Dustfall Desert, read `isCompleted: 1` and `priority: 1`
+while the site's panel shows both under Open, so what `isCompleted` and
+`priority` count is not yet known. Neither creating (`PUT /todo`) nor updating
+has been tried.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form
