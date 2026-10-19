@@ -1363,6 +1363,24 @@ export function listWritingTasks() {
   return json<WritingTasks>("/api/todo");
 }
 
+/** One item on the world's TODO list on World Anvil. */
+export type WorldTodo = {
+  id: string;
+  title: string;
+  description: string;
+  status: number | null;
+  statusName: string;
+  priority: number | null;
+  priorityName: string;
+  /** The article it is about; slug is null when the corpus has no file for it. */
+  article: { id: string; title: string; slug: string | null } | null;
+};
+
+/** The world's TODO list, read from World Anvil. */
+export function listWorldTodos() {
+  return json<{ todos: WorldTodo[] }>("/api/todos", { cache: "no-store" });
+}
+
 /** Add an entry to the working notes. -> the notes as now listed. */
 export function addTodoNote(heading: string, text: string) {
   return json<{ notes: TodoNote[] }>("/api/todo/notes", {
