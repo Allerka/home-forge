@@ -25,7 +25,7 @@ for path in (str(HERE), str(REPO / "tools")):
 
 from checks import (aftermath, chronology, contract, converter,  # noqa: E402
                     corpus, layout, lineage, mentions, pictures, publishing,
-                    records, sidebar, surface, templates, world)
+                    records, sidebar, surface, sync, templates, world)
 from checks.report import FAILURES, WARNINGS  # noqa: E402
 
 
@@ -108,6 +108,7 @@ def main() -> int:
     publishing.map_pins_are_linked_to_their_articles()
     publishing.a_bulk_pull_carries_on_past_a_failure()
     publishing.a_job_outlives_its_page()
+    sync.a_sync_settles_what_was_picked()
     converter.the_converter_on_invented_input()
     surface.the_http_surface_answers_for_everything()
     contract.the_contract_reader_holds()

@@ -69,6 +69,7 @@ type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling" | "
 const BUSY: Record<JobKind, Busy> = {
   check: "checking", look: "reading", pull: "pulling", push: "pushing",
   create: "creating", parents: "linking", covers: "covering",
+  sync: "reading", settle: "pushing",
 };
 
 /** What the progress line says a job is doing, counted and in hand. */
@@ -100,6 +101,15 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   covers: {
     done: "Covered", doing: "covering",
     note: "Each article is read first; one with a cover of its own is left alone and listed.",
+  },
+  // Started from the Sync page, which shows what they find.
+  sync: {
+    done: "Read", doing: "comparing",
+    note: "A comparison of every article started from the Sync page. Its findings are shown there.",
+  },
+  settle: {
+    done: "Settled", doing: "settling",
+    note: "Differences picked on the Sync page, being applied. Its results are shown there.",
   },
 };
 

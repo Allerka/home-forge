@@ -17,6 +17,7 @@ export type Route =
   | { kind: "images" }
   | { kind: "categories" }
   | { kind: "import" }
+  | { kind: "sync" }
   | { kind: "maps" }
   | { kind: "world" };
 
@@ -31,6 +32,7 @@ export function parse(path: string): Route {
   if (parts[0] === "images") return { kind: "images" };
   if (parts[0] === "categories") return { kind: "categories" };
   if (parts[0] === "import") return { kind: "import" };
+  if (parts[0] === "sync") return { kind: "sync" };
   if (parts[0] === "maps") return { kind: "maps" };
   if (parts[0] === "world") return { kind: "world" };
   return { kind: "home" };

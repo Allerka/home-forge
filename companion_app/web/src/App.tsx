@@ -30,12 +30,13 @@ import Images from "./Images";
 import World from "./World";
 import CategoriesPage from "./CategoriesPage";
 import ImportPage from "./ImportPage";
+import SyncPage from "./SyncPage";
 import MapsPage from "./MapsPage";
 import Mirrored from "./Mirrored";
 import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
-import Working from "./Working";
+import Working, { SYNCING } from "./Working";
 import AutoLink from "./AutoLink";
 
 const STATUS_TONE: Record<string, string> = {
@@ -61,6 +62,7 @@ function EntityList({
   onCategories,
   onImport,
   onMaps,
+  onSync,
   page,
 }: {
   entities: Entity[];
@@ -79,6 +81,7 @@ function EntityList({
   onCategories: () => void;
   onImport: () => void;
   onMaps: () => void;
+  onSync: () => void;
   /** The page open beside the list, which its button shows as current. */
   page?: string;
 }) {
@@ -116,6 +119,8 @@ function EntityList({
   const pages = [
     { kind: "publish", label: "Publish", go: onPublishAll,
       title: "Check and push several articles at once" },
+    { kind: "sync", label: "Sync", go: onSync,
+      title: "Every difference between the files and World Anvil, with a side to pick for each" },
     { kind: "chronology", label: "Dates", go: onChronology,
       title: "The chronology, and which entries are on World Anvil" },
     { kind: "world", label: "World", go: onWorld,
@@ -474,9 +479,10 @@ export default function App() {
   const showCategories = route.kind === "categories";
   const showImport = route.kind === "import";
   const showMaps = route.kind === "maps";
+  const showSync = route.kind === "sync";
   const panelOpen =
     showTodo || showChron || showBulk || showImages || showWorld || showCategories
-    || showImport || showMaps;
+    || showImport || showMaps || showSync;
   // The last change made on the categories page, numbered so the same change
   // twice is still news. The editor behind it carries an unsaved category
   // choice through a rename with it.
@@ -604,7 +610,7 @@ export default function App() {
   const [ended, setEnded] = useState<string | null>(null);
   const wasWorking = useRef<Work[]>([]);
   const onPublishPage = useRef(false);
-  onPublishPage.current = route.kind === "publish";
+  onPublishPage.current = route.kind === "publish" || route.kind === "sync";
 
   const hear = useCallback((said: Health | null) => {
     if (!said) return;
@@ -636,7 +642,7 @@ export default function App() {
   }, [anyWorking, hear, route.kind]);
 
   // Opening the publish page is seeing what the job found.
-  if (route.kind === "publish" && ended !== null) setEnded(null);
+  if ((route.kind === "publish" || route.kind === "sync") && ended !== null) setEnded(null);
 
   // A panel saving its own part of the file changes what the list shows: the
   // category it is grouped under, the status badge, whether it has drifted.
@@ -713,6 +719,7 @@ export default function App() {
         onCategories={() => go({ kind: "categories" })}
         onImport={() => go({ kind: "import" })}
         onMaps={() => go({ kind: "maps" })}
+        onSync={() => go({ kind: "sync" })}
         page={route.kind}
       />
 
@@ -741,10 +748,12 @@ export default function App() {
       <main className="flex flex-1 flex-col overflow-hidden">
         <Working
           working={working.filter((w) =>
-            !(w.what === "publish" && showBulk) &&
+            !(w.what === "publish" && showBulk && !SYNCING.has(w.kind)) &&
+            !(w.what === "publish" && showSync && SYNCING.has(w.kind)) &&
             !(w.what === "pictures" && showImages))}
-          ended={showBulk ? null : ended}
-          onOpen={(what) => go({ kind: what === "pictures" ? "images" : "publish" })}
+          ended={showBulk || showSync ? null : ended}
+          onOpen={(what, kind) => go({ kind: what === "pictures" ? "images"
+            : SYNCING.has(kind ?? "") ? "sync" : "publish" })}
           onDismiss={() => setEnded(null)}
         />
 
@@ -785,6 +794,14 @@ export default function App() {
         {showWorld && <World onClose={back} />}
 
         {showMaps && <MapsPage onClose={back} />}
+
+        {showSync && (
+          <SyncPage
+            onClose={back}
+            onOpen={(next) => selectEntity(next)}
+            onSettled={() => void listEntities().then((r) => setEntities(r.entities))}
+          />
+        )}
 
         {showImport && (
           <ImportPage
