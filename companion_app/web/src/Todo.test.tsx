@@ -55,7 +55,7 @@ function mounted(
   payload: Record<string, unknown> = tasks(),
   drift: Record<string, unknown> = NO_DRIFT,
 ) {
-  const fetcher = vi.fn((url: string) =>
+  const fetcher = vi.fn((url: string, _init?: RequestInit) =>
     Promise.resolve(
       new Response(JSON.stringify(String(url).includes("/api/titles") ? drift : payload),
         { status: 200 }),
