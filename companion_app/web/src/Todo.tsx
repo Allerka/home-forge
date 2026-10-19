@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { TitleDrift, TodoNote, WritingTasks } from "./api";
 import WorldTodoList from "./WorldTodoList";
 import {
-  addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, useTitle,
+  addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, settleTitle,
 } from "./api";
 
 /**
@@ -52,7 +52,7 @@ export default function Todo({
     setDriftBusy(true);
     setDriftNote(null);
     try {
-      await useTitle(slug, side);
+      await settleTitle(slug, side);
       setDrift(await listTitleDrift());
     } catch (e) {
       setDriftNote(readable(e));
