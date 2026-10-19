@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type {
-  PublishJob, SettleResult, SyncArticle, SyncDecision, SyncItem, SyncReport, SyncSide,
+  PublishJob, SettleResult, SyncArticle, SyncChoice, SyncDecision, SyncItem, SyncReport,
+  SyncSide,
 } from "./api";
 import { publishJob, readable, startJob, stopJob } from "./api";
 import { forget, remember, stored } from "./prefs";
@@ -18,7 +19,8 @@ const KEPT = "syncReport";
 
 type Kept = {
   report: SyncReport | null;
-  choices: Record<string, Record<string, SyncSide>>;
+  /** "" is a pick taken back, kept so a side picked by design stays cleared. */
+  choices: Record<string, Record<string, SyncChoice | "">>;
   settled: SettleResult | null;
   /** The last job taken in, so a finished one is taken in once. */
   adopted: string;
@@ -42,7 +44,8 @@ function group(item: SyncItem): string {
 }
 
 /** What taking a side does, in a line. */
-function effect(item: SyncItem, side: SyncSide): string {
+function effect(item: SyncItem, side: SyncChoice): string {
+  if (side === "leave") return "nothing is written to either side";
   if (side === "file") {
     if (item.kind === "title") return "the push renames the article on World Anvil";
     if (item.kind === "state") return "World Anvil is set to what the file says";
@@ -100,9 +103,11 @@ export default function SyncPage({
     remember<Kept>(KEPT, { report, choices, settled, adopted });
   }, [running, report, choices, settled, adopted]);
 
-  /** Every item's side: the one picked, or the only one there is. */
-  function sideOf(a: SyncArticle, item: SyncItem): SyncSide | undefined {
-    return choices[a.slug]?.[item.id] ?? item.only ?? undefined;
+  /** Every item's pick: the one made, or the side taken by design. */
+  function sideOf(a: SyncArticle, item: SyncItem): SyncChoice | undefined {
+    const made = choices[a.slug]?.[item.id];
+    if (made === "") return undefined;
+    return made ?? item.only ?? undefined;
   }
 
   function take(j: PublishJob) {
@@ -158,13 +163,9 @@ export default function SyncPage({
     }
   }
 
-  function pick(slug: string, id: string, side: SyncSide | null) {
-    setChoices((c) => {
-      const mine = { ...(c[slug] ?? {}) };
-      if (side) mine[id] = side;
-      else delete mine[id];
-      return { ...c, [slug]: mine };
-    });
+  /** Pick, or with null take the pick back. */
+  function pick(slug: string, id: string, side: SyncChoice | null) {
+    setChoices((c) => ({ ...c, [slug]: { ...(c[slug] ?? {}), [id]: side ?? "" } }));
   }
 
   /** Pick a side for every item that can take it, in these articles and,
@@ -206,7 +207,7 @@ export default function SyncPage({
     const decisions: SyncDecision[] = ready.map((a) => ({
       slug: a.slug,
       updateDate: a.updateDate,
-      choices: Object.fromEntries(a.items.map((i) => [i.id, sideOf(a, i) as SyncSide])),
+      choices: Object.fromEntries(a.items.map((i) => [i.id, sideOf(a, i) as SyncChoice])),
     }));
     const pushes = decisions.reduce(
       (n, d) => n + Object.values(d.choices).filter((s) => s === "file").length, 0);
@@ -294,6 +295,7 @@ export default function SyncPage({
                   <span className="font-medium">{s.title}</span>
                   {s.fromFile.length > 0 && <span> · sent: {s.fromFile.join(", ")}</span>}
                   {s.fromSite.length > 0 && <span> · taken: {s.fromSite.join(", ")}</span>}
+                  {s.left?.length > 0 && <span> · left: {s.left.join(", ")}</span>}
                   {s.failed.length > 0 && (
                     <span className="text-red-700"> · did not land: {s.failed.join(", ")}</span>
                   )}
@@ -456,6 +458,17 @@ export default function SyncPage({
                                 );
                               })}
                             </div>
+                            {item.leavable && (
+                              <button
+                                onClick={() => pick(a.slug, item.id, side === "leave" ? null : "leave")}
+                                aria-pressed={side === "leave"}
+                                title={effect(item, "leave")}
+                                className={`mt-1 rounded border px-2 py-0.5 text-[11px] ${
+                                  side === "leave" ? "border-sky-600 bg-sky-50 text-sky-900 ring-1 ring-sky-600"
+                                    : "border-slate-200 text-slate-600 hover:border-slate-400"}`}>
+                                {side === "leave" ? "Leaving both as they are" : "Leave both as they are"}
+                              </button>
+                            )}
                           </div>
                         );
                       })}
