@@ -1068,8 +1068,71 @@ def world_todos() -> dict:
         items = wa_todos.listed()
     except Exception as exc:  # noqa: BLE001 - said to the page in words
         raise HTTPException(status_code=502, detail=str(publish._failure(exc, "reading the TODO list")))
+    rows = [e for e in entities.listing() if e.wa_id]
+    slugs = {e.wa_id: e.slug for e in rows}
+    return {"todos": wa_todos.shaped(items, slugs),
+            "statuses": [{"value": k, "label": v} for k, v in wa_todos.STATUSES.items()],
+            "priorities": [{"value": k, "label": v} for k, v in wa_todos.PRIORITIES.items()],
+            # Every article an item can be linked to, for the drop-down.
+            "articles": sorted(({"id": e.wa_id, "title": e.title} for e in rows),
+                               key=lambda a: a["title"].casefold())}
+
+
+class TodoRequest(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    priority: int | None = None
+    status: int | None = None
+    # An article id, or "" to unlink one.
+    article: str | None = None
+
+
+def _todo_answer(item: dict) -> dict:
+    from wa import todos as wa_todos
+
     slugs = {e.wa_id: e.slug for e in entities.listing() if e.wa_id}
-    return {"todos": wa_todos.shaped(items, slugs)}
+    return {"todo": wa_todos.shaped([item], slugs)[0]}
+
+
+@app.post("/api/todos")
+def create_todo(body: TodoRequest) -> dict:
+    """Add an item to the world's TODO list on World Anvil, and read it back."""
+    from wa import todos as wa_todos
+
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
+    try:
+        made = wa_todos.create(body.title or "", body.description or "",
+                               0 if body.priority is None else body.priority,
+                               0 if body.status is None else body.status,
+                               body.article or "")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 - said to the page in words
+        raise HTTPException(status_code=502, detail=str(publish._failure(exc, "adding the item")))
+    return _todo_answer(made)
+
+
+@app.patch("/api/todos/{todo_id}")
+def update_todo(todo_id: str, body: TodoRequest) -> dict:
+    """Change an item on the world's TODO list: only the values sent."""
+    from wa import todos as wa_todos
+
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
+    changes = {key: value for key, value in (
+        ("title", body.title), ("description", body.description),
+        ("priority", body.priority), ("isCompleted", body.status),
+        ("article", body.article)) if value is not None}
+    if not changes:
+        raise HTTPException(status_code=400, detail="nothing to change")
+    try:
+        after = wa_todos.update(todo_id, changes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 - said to the page in words
+        raise HTTPException(status_code=502, detail=str(publish._failure(exc, "changing the item")))
+    return _todo_answer(after)
 
 
 @app.get("/api/titles")

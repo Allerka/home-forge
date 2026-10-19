@@ -1376,9 +1376,47 @@ export type WorldTodo = {
   article: { id: string; title: string; slug: string | null } | null;
 };
 
+/** A value of the site's status or priority menu. */
+export type TodoChoice = { value: number; label: string };
+
+/** The world's TODO list, with the menus and the articles an item can name. */
+export type WorldTodos = {
+  todos: WorldTodo[];
+  statuses: TodoChoice[];
+  priorities: TodoChoice[];
+  articles: { id: string; title: string }[];
+};
+
 /** The world's TODO list, read from World Anvil. */
 export function listWorldTodos() {
-  return json<{ todos: WorldTodo[] }>("/api/todos", { cache: "no-store" });
+  return json<WorldTodos>("/api/todos", { cache: "no-store" });
+}
+
+/** What can be sent for an item. `article` is an id, or "" for none. */
+export type TodoChange = {
+  title?: string;
+  description?: string;
+  priority?: number;
+  status?: number;
+  article?: string;
+};
+
+/** Add an item to the world's TODO list. -> the item as read back. */
+export function createTodo(item: TodoChange) {
+  return json<{ todo: WorldTodo }>("/api/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(item),
+  });
+}
+
+/** Change an item on the world's TODO list. -> the item as read back. */
+export function updateTodo(id: string, changes: TodoChange) {
+  return json<{ todo: WorldTodo }>(`/api/todos/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
 }
 
 /** Add an entry to the working notes. -> the notes as now listed. */
