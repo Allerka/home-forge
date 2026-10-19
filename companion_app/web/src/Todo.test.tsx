@@ -286,3 +286,34 @@ describe("the working notes", () => {
       .toBe(true);
   });
 });
+
+describe("World Anvil's TODO list", () => {
+  test("is shown with status and priority, and opens the linked article", async () => {
+    const todos = [{
+      id: "t1", title: "Dustfall Desert", description: "check the dunes",
+      status: 2, statusName: "In Review", priority: 1, priorityName: "High",
+      article: { id: "a1", title: "Dustfall Desert", slug: "dustfall-desert" },
+    }];
+    vi.stubGlobal("fetch", vi.fn((url: string, _init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify(
+        url === "/api/todos" ? { todos }
+          : url.includes("/api/titles") ? NO_DRIFT : tasks())))));
+    const onOpen = vi.fn();
+    render(<Todo onOpen={onOpen} onClose={() => {}} />);
+    expect(await screen.findByText(/World Anvil's TODO list/)).toBeDefined();
+    expect(screen.getByText("In Review")).toBeDefined();
+    expect(screen.getByText("High")).toBeDefined();
+    await userEvent.click(screen.getByRole("button", { name: "Dustfall Desert" }));
+    expect(onOpen).toHaveBeenCalledWith("dustfall-desert");
+  });
+
+  test("is left out when the site cannot be read", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string, _init?: RequestInit) =>
+      Promise.resolve(url === "/api/todos"
+        ? new Response("offline", { status: 409 })
+        : new Response(JSON.stringify(url.includes("/api/titles") ? NO_DRIFT : tasks())))));
+    render(<Todo onOpen={() => {}} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByText("Norland")).toBeDefined());
+    expect(screen.queryByText(/World Anvil's TODO list/)).toBeNull();
+  });
+});

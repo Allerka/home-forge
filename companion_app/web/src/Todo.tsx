@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { TitleDrift, TodoNote, WritingTasks } from "./api";
+import type { TitleDrift, TodoNote, WorldTodo, WritingTasks } from "./api";
 import {
-  addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, useTitle,
+  addTodoNote, listTitleDrift, listWorldTodos, listWritingTasks, readable, removeTodoNote,
+  useTitle,
 } from "./api";
 
 /**
@@ -32,6 +33,13 @@ export default function Todo({
   const [driftNote, setDriftNote] = useState<string | null>(null);
   useEffect(() => {
     listTitleDrift().then(setDrift).catch(() => {});
+  }, []);
+
+  // The world's own TODO list, read from the site. Left out when it cannot be
+  // read, which on a desktop in offline mode is always.
+  const [online, setOnline] = useState<WorldTodo[] | null>(null);
+  useEffect(() => {
+    listWorldTodos().then((r) => setOnline(r.todos)).catch(() => {});
   }, []);
 
   async function refreshDrift() {
@@ -249,6 +257,33 @@ export default function Todo({
       </header>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
+        {online && online.length > 0 && (
+          <div aria-label="World Anvil TODO list" className="mb-4 rounded border border-slate-200 p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              World Anvil&apos;s TODO list · {online.length}
+            </p>
+            <ul className="mt-1 space-y-1 text-xs">
+              {online.map((t) => (
+                <li key={t.id} className="flex items-baseline gap-2">
+                  <span className="w-20 shrink-0 text-slate-500">{t.priorityName}</span>
+                  <span className="w-24 shrink-0 text-slate-500">{t.statusName}</span>
+                  <span className="min-w-0 flex-1">
+                    {t.article?.slug ? (
+                      <button onClick={() => onOpen(t.article!.slug!)}
+                        className="font-medium text-sky-700 hover:underline">
+                        {t.title}
+                      </button>
+                    ) : (
+                      <span className="font-medium">{t.title}</span>
+                    )}
+                    {t.description && <span className="text-slate-500"> — {t.description}</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div aria-label="Notes" className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             Notes · {tasks.notesPath}

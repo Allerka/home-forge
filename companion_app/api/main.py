@@ -1057,6 +1057,21 @@ def set_image_details(image_id: int, body: ImageDetailsRequest) -> dict:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
+@app.get("/api/todos")
+def world_todos() -> dict:
+    """The world's TODO list on World Anvil. Reads the site."""
+    from wa import todos as wa_todos
+
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
+    try:
+        items = wa_todos.listed()
+    except Exception as exc:  # noqa: BLE001 - said to the page in words
+        raise HTTPException(status_code=502, detail=str(publish._failure(exc, "reading the TODO list")))
+    slugs = {e.wa_id: e.slug for e in entities.listing() if e.wa_id}
+    return {"todos": wa_todos.shaped(items, slugs)}
+
+
 @app.get("/api/titles")
 def title_drift(refresh: bool = False) -> dict:
     """Articles whose file heading and World Anvil title differ."""

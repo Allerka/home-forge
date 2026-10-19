@@ -61,3 +61,30 @@ def notes_are_added_and_marked_done() -> None:
                 check("an entry that is not there is said", True)
         finally:
             todo.NOTES, records.touch = was
+
+
+def the_world_todo_list_reads_as_shown() -> None:
+    """World Anvil's TODO items, named the way the site's menus name them."""
+    print("\nWorld Anvil's TODO list")
+    from wa import todos
+
+    items = [
+        {"id": "a", "title": "Done one", "isCompleted": 3, "priority": 2},
+        {"id": "b", "title": "Dustfall Desert", "isCompleted": 2, "priority": 1,
+         "description": " check it ", "article": {"id": "w1", "title": "Dustfall Desert"}},
+        {"id": "c", "title": "Odd", "isCompleted": 7, "priority": None,
+         "article": {"id": "w9", "title": "Not here"}},
+        {"id": "d", "title": "Constitution Class", "isCompleted": 1, "priority": -1},
+    ]
+    shown = todos.shaped(items, {"w1": "dustfall-desert"})
+    by = {t["id"]: t for t in shown}
+    check("status and priority are named as the site's menus name them",
+          by["b"]["statusName"] == "In Review" and by["b"]["priorityName"] == "High"
+          and by["d"]["statusName"] == "In Progress" and by["d"]["priorityName"] == "Low")
+    check("a number the tables do not hold is shown as itself",
+          by["c"]["statusName"] == "7" and by["c"]["priorityName"] == "")
+    check("a linked article in the corpus can be opened, and one not in it cannot",
+          by["b"]["article"]["slug"] == "dustfall-desert" and by["c"]["article"]["slug"] is None
+          and by["d"]["article"] is None)
+    check("unfinished come first, highest priority first, none counting as Normal",
+          [t["id"] for t in shown] == ["b", "c", "d", "a"], str([t["id"] for t in shown]))
