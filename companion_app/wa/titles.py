@@ -97,3 +97,22 @@ def refresh(max_age: float = MAX_AGE) -> bool:
         return False
     save(listed)
     return True
+
+
+def differing(rows: list[dict], listed: dict[str, str] | None = None) -> list[dict]:
+    """The articles whose file heading and site title are not the same.
+
+    `rows` are dicts with `slug`, `title` and `wa_id`. An article the list
+    does not name is left out, since nothing is known about its site title.
+    Nothing is decided here: the two titles are given side by side and the
+    author chooses.
+    """
+    listed = load() if listed is None else listed
+    out = []
+    for row in rows:
+        site = " ".join((listed.get(row.get("wa_id") or "") or "").split())
+        file = " ".join((row.get("title") or "").split())
+        if site and file and site != file:
+            out.append({"slug": row["slug"], "wa_id": row["wa_id"],
+                        "file": file, "site": site})
+    return sorted(out, key=lambda r: r["file"].casefold())

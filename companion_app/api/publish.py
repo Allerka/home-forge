@@ -3868,6 +3868,66 @@ def _sweep(stubs: list[dict]) -> dict:
     return found
 
 
+def title_drift(refresh: bool = False) -> dict:
+    """Articles whose file heading differs from the title World Anvil lists.
+
+    The site's titles come from the world's own list, which the link search
+    keeps, so this page needs no read of its own unless asked. Reports how old
+    that list is, since a rename made on the site since then is not in it.
+    """
+    from wa import titles
+
+    refreshed = titles.refresh(0) if refresh else None
+    rows = [{"slug": e.slug, "title": e.title, "wa_id": e.wa_id}
+            for e in entities.listing() if e.wa_id]
+    return {"differ": titles.differing(rows), "age": titles.age(),
+            "refreshed": refreshed}
+
+
+def use_title(slug: str, side: str) -> dict:
+    """Settle a title that differs: the file's goes to the site, or the site's
+    comes into the file.
+
+    `file` records the site's present title as the one to be replaced, which is
+    what makes the next push offer the new title. `site` rewrites the heading
+    and leaves nothing owed. Neither writes to World Anvil.
+    """
+    from wa import manifest as wa_manifest
+    from wa import titles
+    from api import records
+
+    if side not in ("file", "site"):
+        raise PublishError("choose the file's title or the site's")
+    path = entities.find(slug)
+    entity = entities.summarise(path)
+    if not entity.wa_id:
+        raise PublishError("this article is not on World Anvil yet, so it has no site title")
+    site = " ".join((titles.load().get(entity.wa_id) or "").split())
+    if not site:
+        raise PublishError("the site's title has not been read; refresh the list first")
+    if site == entity.title:
+        return {"slug": slug, "side": side, "file": entity.title, "site": site,
+                "changed": False}
+    with _WRITING:
+        rows = wa_manifest.load()
+        if side == "file":
+            if slug not in rows:
+                raise PublishError("this article has no manifest row; publish it once first")
+            rows[slug]["titleWas"] = site
+            wa_manifest.save(rows)
+            records.touch(f"Rename {entity.title} on World Anvil from {site}",
+                          wa_manifest.MANIFEST)
+        else:
+            entities.rename(slug, title=site)
+            rows = wa_manifest.load()
+            if slug in rows and rows[slug].pop("titleWas", None) is not None:
+                wa_manifest.save(rows)
+            records.touch(f"Take {site} as the title of {slug}", path.parent,
+                          wa_manifest.MANIFEST)
+    return {"slug": slug, "side": side, "file": entity.title, "site": site,
+            "changed": True}
+
+
 def refresh_homepage(force: bool = False) -> dict:
     """Rewrite the world's front-page list of recent articles.
 

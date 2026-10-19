@@ -49,9 +49,17 @@ function tasks(over: Record<string, unknown> = {}) {
   };
 }
 
-function mounted(payload: Record<string, unknown> = tasks()) {
-  const fetcher = vi.fn(() =>
-    Promise.resolve(new Response(JSON.stringify(payload), { status: 200 })),
+const NO_DRIFT = { differ: [], age: 120, refreshed: null };
+
+function mounted(
+  payload: Record<string, unknown> = tasks(),
+  drift: Record<string, unknown> = NO_DRIFT,
+) {
+  const fetcher = vi.fn((url: string) =>
+    Promise.resolve(
+      new Response(JSON.stringify(String(url).includes("/api/titles") ? drift : payload),
+        { status: 200 }),
+    ),
   );
   vi.stubGlobal("fetch", fetcher);
   const onOpen = vi.fn();
@@ -188,5 +196,42 @@ describe("before and instead of the figures", () => {
     await waitFor(() =>
       expect(screen.getByText("The editor cannot reach its backend.")).toBeDefined(),
     );
+  });
+});
+
+describe("titles that differ from World Anvil", () => {
+  const drift = {
+    differ: [
+      { slug: "shen-dao", wa_id: "a", file: "Shen-Dao", site: "Shen'Da-o" },
+    ],
+    age: 180,
+    refreshed: null,
+  };
+
+  test("lists the file's title beside the site's, and how old the reading is", async () => {
+    mounted(tasks(), drift);
+    await waitFor(() => expect(screen.getByText(/1 title differ from World Anvil/)).toBeDefined());
+    expect(screen.getByText("Shen-Dao")).toBeDefined();
+    expect(screen.getByText(/site: Shen'Da-o/)).toBeDefined();
+    expect(screen.getByText(/read 3 min ago/)).toBeDefined();
+  });
+
+  test("says nothing when every title agrees", async () => {
+    mounted();
+    await waitFor(() => expect(screen.getByText("Norland")).toBeDefined());
+    expect(screen.queryByText(/differ from World Anvil/)).toBeNull();
+  });
+
+  test("choosing the file's title posts the choice, then reads the list again", async () => {
+    const { fetcher } = mounted(tasks(), drift);
+    await waitFor(() => expect(screen.getByText("Use the file's")).toBeDefined());
+    await userEvent.setup().click(screen.getByText("Use the file's"));
+    await waitFor(() => {
+      const posted = fetcher.mock.calls.find(
+        ([url, init]) => String(url).endsWith("/api/entities/shen-dao/title")
+          && (init as RequestInit | undefined)?.method === "POST");
+      expect(posted).toBeDefined();
+      expect(JSON.parse(String((posted![1] as RequestInit).body))).toEqual({ side: "file" });
+    });
   });
 });
