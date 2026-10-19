@@ -327,6 +327,29 @@ def writing_tasks() -> dict:
     return todo.survey()
 
 
+class NoteRequest(BaseModel):
+    heading: str
+    text: str = ""
+
+
+@app.post("/api/todo/notes")
+def add_todo_note(body: NoteRequest) -> dict:
+    """Add an entry to the working notes. Local only."""
+    try:
+        return {"notes": todo.add_note(body.heading, body.text)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/todo/notes")
+def remove_todo_note(heading: str) -> dict:
+    """Take a finished entry out of the working notes. Local only."""
+    try:
+        return {"notes": todo.remove_note(heading)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"no entry called {heading!r}")
+
+
 @app.get("/api/changes")
 def pending_changes() -> dict:
     """What differs from the last commit in the corpus. Local only; writes nothing."""
