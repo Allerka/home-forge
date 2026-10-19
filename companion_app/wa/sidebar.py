@@ -285,6 +285,9 @@ INVERSE = {
     "location.includedOrganizations": "each organization's Geographic Location / "
                                       "Base Settlement / HQ",
     "species.children": "each species' Parent species",
+    # World Anvil refused a push of Order of Dawn's Divines with 422, "Tried to
+    # update association from owned side (divines)", on 20 October 2026.
+    "organization.divines": "each person's Church/Cult",
 }
 
 # Fields marked in the reference as filled in from other articles, and the
