@@ -3928,6 +3928,39 @@ def use_title(slug: str, side: str) -> dict:
             "changed": True}
 
 
+def _worth_listing(stubs: list[dict]) -> dict[str, str]:
+    """When each article last changed in a way worth listing on the front page.
+
+    The site's `updateDate` moves for a link added or a title fixed, so listing
+    by it filled the front page with edits. This measures each article's files
+    against what they held when it was last listed (`wa/homepage.py` says what
+    counts) and keeps that record. An article that cannot be read here is
+    dated by the site, as it was before.
+    """
+    from wa import homepage
+    from wa import templates as wa_templates
+
+    module = _push_module()
+    held = homepage.load_recent()
+    by_id = {e.wa_id: e for e in entities.listing() if e.wa_id}
+    snapshots: dict[str, dict] = {}
+    for stub in stubs:
+        ident = stub.get("id")
+        entity = by_id.get(ident)
+        if entity is None or (held.get(ident) or {}).get("seen") == homepage._when(stub):
+            continue
+        try:
+            path = entities.find(entity.slug)
+            prose = set(wa_templates.publishable(entity.template).values())
+            snapshots[ident] = homepage.snapshot(module.local_fields(path), prose)
+        except Exception:  # noqa: BLE001 - one unreadable file must not stop the list
+            continue
+    when, kept = homepage.stamp(stubs, snapshots, held)
+    if kept != held:
+        homepage.save_recent(kept)
+    return when
+
+
 def refresh_homepage(force: bool = False) -> dict:
     """Rewrite the world's front-page list of recent articles.
 
@@ -3948,7 +3981,8 @@ def refresh_homepage(force: bool = False) -> dict:
     module = _push_module()
     try:
         stubs = _world_article_stubs()
-        chosen = homepage.recent(stubs, held["count"])
+        when = _worth_listing(stubs)
+        chosen = homepage.recent(stubs, held["count"], when)
         live = _world_live()
     except PublishError:
         raise

@@ -715,6 +715,72 @@ def an_article_made_on_the_site_comes_in() -> None:
     check("and nothing is left behind", not folder.exists() and not cache.exists())
 
 
+def the_front_page_skips_small_edits() -> None:
+    """A small edit does not move an article up the front page's list.
+
+    The site's date moves for a link added or a title fixed. The list counts an
+    article only when its prose grew by 50 words or five of its fields changed,
+    measured against what it held when it was last listed.
+    """
+    print("\nthe front page skips small edits")
+    from wa import homepage
+
+    def stub(n: int, day: int) -> dict:
+        return {"id": f"0000000{n}-0000-0000-0000-000000000000",
+                "title": f"Article {n}", "entityClass": "Person",
+                "state": "public", "isDraft": False,
+                "updateDate": {"date": f"2026-10-{day:02d} 12:00:00.000000"}}
+
+    prose = {"content", "history"}
+
+    def held(words: int, **fields: str) -> dict:
+        return homepage.snapshot({"content": "w " * words, **fields}, prose)
+
+    base = held(100, a="1", b="2", c="3", d="4", e="5", f="6")
+    check("a few words added are not substantive",
+          not homepage.substantive(base, held(120, a="1", b="2", c="3", d="4", e="5", f="6")))
+    check("fifty words added are",
+          homepage.substantive(base, held(150, a="1", b="2", c="3", d="4", e="5", f="6")))
+    check("one field changed is not, even a sidebar row",
+          not homepage.substantive(base, held(100, a="x", b="2", c="3", d="4", e="5", f="6")))
+    check("five fields changed is",
+          homepage.substantive(base, held(100, a="x", b="x", c="x", d="x", e="x", f="6")))
+    check("a field taken away counts as changed",
+          not homepage.substantive(base, held(100, b="2", c="3", d="4", e="5", f="6")))
+    check("markup and the ids inside a mention are not words",
+          homepage.snapshot({"content": "[b]a[/b] @[Norland](organization:abc-12) b"},
+                            {"content"})["words"] == 3)
+
+    stubs = [stub(1, 20), stub(2, 18), stub(3, 19)]
+    ids = [s["id"] for s in stubs]
+    first, state = homepage.stamp(
+        stubs, {i: held(100) for i in ids}, {})
+    check("an article met for the first time is dated by the site",
+          first == {stubs[0]["id"]: "2026-10-20 12:00:00.000000",
+                    stubs[1]["id"]: "2026-10-18 12:00:00.000000",
+                    stubs[2]["id"]: "2026-10-19 12:00:00.000000"})
+    # Article 2 is edited on the 25th: a link, 10 words. Article 3 is written
+    # up on the 24th: 200 words.
+    later = [stub(1, 20), stub(2, 25), stub(3, 24)]
+    when, state = homepage.stamp(
+        later, {ids[1]: held(110), ids[2]: held(300)}, state)
+    check("a small edit keeps the date it had, a real one takes the new date",
+          when[ids[1]] == "2026-10-18 12:00:00.000000"
+          and when[ids[2]] == "2026-10-24 12:00:00.000000", str(when))
+    check("so the edited one stays below the written one on the list",
+          [a["title"] for a in homepage.recent(later, 3, when)]
+          == ["Article 3", "Article 1", "Article 2"],
+          str([a["title"] for a in homepage.recent(later, 3, when)]))
+    # Small edits are measured against the same baseline and so add up.
+    third = [stub(1, 20), stub(2, 27), stub(3, 24)]
+    when, state = homepage.stamp(third, {ids[1]: held(165)}, state)
+    check("small edits add up against the same baseline",
+          when[ids[1]] == "2026-10-27 12:00:00.000000", str(when))
+    again, _ = homepage.stamp(third, {}, state)
+    check("an article whose site date has not moved is not read again",
+          again == when)
+
+
 def the_front_page_lists_recent_articles() -> None:
     """The front page's list of the articles most recently made or changed.
 

@@ -103,6 +103,7 @@ def main() -> int:
     publishing.a_pull_brings_links_back()
     publishing.an_article_made_on_the_site_comes_in()
     publishing.the_front_page_lists_recent_articles()
+    publishing.the_front_page_skips_small_edits()
     publishing.saved_copies_of_deleted_articles_are_moved_aside()
     publishing.map_pins_are_linked_to_their_articles()
     publishing.a_bulk_pull_carries_on_past_a_failure()
