@@ -23,15 +23,31 @@ export default function WorldTodoList({ onOpen }: { onOpen: (slug: string) => vo
   const [draft, setDraft] = useState(BLANK);
   const [adding, setAdding] = useState(false);
 
+  const [readAt, setReadAt] = useState<Date | null>(null);
+
+  /** Read the list from the site. Nothing is kept here between readings, so
+   *  an item added, changed or deleted on World Anvil shows on the next one. */
+  async function load(quiet: boolean) {
+    setBusy("read");
+    if (!quiet) setError(null);
+    try {
+      const r = await listWorldTodos();
+      // An answer without the list and both menus is treated as none.
+      if (Array.isArray(r?.todos) && Array.isArray(r.statuses) && Array.isArray(r.priorities)) {
+        setList({ ...r, articles: Array.isArray(r.articles) ? r.articles : [] });
+        setReadAt(new Date());
+      }
+    } catch (e) {
+      if (!quiet) setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   useEffect(() => {
-    listWorldTodos()
-      .then((r) => {
-        // An answer without the list and both menus is treated as none.
-        if (Array.isArray(r?.todos) && Array.isArray(r.statuses) && Array.isArray(r.priorities)) {
-          setList({ ...r, articles: Array.isArray(r.articles) ? r.articles : [] });
-        }
-      })
-      .catch(() => {});
+    void load(true);
+    // Once on opening; the button below reads it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!list) return null;
@@ -126,8 +142,17 @@ export default function WorldTodoList({ onOpen }: { onOpen: (slug: string) => vo
             </button>
           ))}
         </span>
+        {readAt && (
+          <span className="ml-auto text-[11px] text-slate-400">
+            read at {readAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </span>
+        )}
+        <button onClick={() => void load(false)} disabled={busy === "read"}
+          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:opacity-50">
+          {busy === "read" ? "Reading…" : "Read from World Anvil"}
+        </button>
         <button onClick={() => { setAdding(!adding); setEditing(null); setDraft(BLANK); }}
-          className="ml-auto rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px]">
+          className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px]">
           {adding ? "Cancel" : "Add an item"}
         </button>
       </div>

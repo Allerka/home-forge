@@ -106,6 +106,18 @@ describe("World Anvil's TODO list", () => {
       article: "a2" });
   });
 
+  test("is read again on request, so an item deleted on the site goes", async () => {
+    let todos = [item(), item({ id: "t2", title: "Selftest TODO A", description: "" })];
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({
+      todos, statuses: STATUSES, priorities: PRIORITIES, articles: [] })))));
+    render(<WorldTodoList onOpen={() => {}} />);
+    expect(await screen.findByText("Selftest TODO A")).toBeDefined();
+    todos = [item()];
+    await userEvent.click(screen.getByRole("button", { name: "Read from World Anvil" }));
+    await waitFor(() => expect(screen.queryByText("Selftest TODO A")).toBeNull());
+    expect(screen.getByText("check the dunes")).toBeDefined();
+  });
+
   test("is left out when the site cannot be read", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("offline", { status: 409 }))));
     const { container } = render(<WorldTodoList onOpen={() => {}} />);
