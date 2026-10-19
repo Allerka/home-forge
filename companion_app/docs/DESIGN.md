@@ -776,7 +776,9 @@ and `isCompleted` the same way. Setting `isCompleted` to 3 left
 `completionDate` empty. The listing carries `description`, so the page needs
 no read per item. Archive is not a field: it is a fifth status, 4, which the
 site's menu lists apart from the other four, and its Open and Archived tabs
-are the list filtered on it. Unlinking an article is `article: null`.
+are the list filtered on it. Unlinking an article is `article: null`. Every
+value of both menus has now been set through the API and seen in the site's
+panel as named in `wa/todos.py`: statuses 0 to 4 and priorities 2 to -2.
 
 ## 10. Open questions
 
