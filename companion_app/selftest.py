@@ -109,6 +109,7 @@ def main() -> int:
     publishing.a_bulk_pull_carries_on_past_a_failure()
     publishing.a_job_outlives_its_page()
     sync.a_sync_settles_what_was_picked()
+    sync.links_in_pairs_are_listed_once()
     todo.notes_are_added_and_marked_done()
     converter.the_converter_on_invented_input()
     surface.the_http_surface_answers_for_everything()

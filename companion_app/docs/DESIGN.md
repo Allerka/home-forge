@@ -338,6 +338,18 @@ Haverly, and taking it would have cleared forty names. A difference where the
 file has no heading or row can instead be left as it is, since a push then
 leaves the field alone; any other would be sent by the push regardless.
 
+World Anvil keeps most link fields in pairs: a person's Affiliated
+Organization shows as the organization's Notable Members, and setting either
+end shows on the other. The first scan listed each such link twice, once from
+each article, and the files held neither end of most. `wa/pairs.py` holds the
+pairs, read from the saved copies on 19 October 2026 by asking of every link
+whether the article it names links back and in which field. Each is written as
+the end a person sets and the end it shows on. A link on the end it shows on is
+not listed when every article it names is in the corpus, since each of those
+offers it on the end that sets it. A link on the end that sets it is not listed
+when the other article's file already names this one. Push and pull are
+unchanged: a row on either end sends the same relationship.
+
 ---
 
 ## 6. Application structure

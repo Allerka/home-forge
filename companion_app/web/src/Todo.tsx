@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { TitleDrift, WritingTasks } from "./api";
+import type { TitleDrift, TodoNote, WritingTasks } from "./api";
 import {
   addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, useTitle,
 } from "./api";
@@ -66,7 +66,7 @@ export default function Todo({
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
 
-  async function changeNotes(act: () => Promise<{ notes: WritingTasks["notes"] }>) {
+  async function changeNotes(act: () => Promise<{ notes: TodoNote[] }>) {
     setNoteBusy(true);
     setNoteError(null);
     try {

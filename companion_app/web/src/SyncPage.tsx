@@ -318,6 +318,8 @@ export default function SyncPage({
             <p className="mb-3 text-xs text-slate-600">
               {report.considered} of {report.tracked} articles read · {report.agreeing} agree ·{" "}
               {articles.length} differ, {total} difference{total === 1 ? "" : "s"} in all
+              {(report.paired ?? 0) > 0 &&
+                ` · ${report.paired} link${report.paired === 1 ? "" : "s"} left to the other end of their pair`}
               {report.categories.refiled > 0 &&
                 ` · ${report.categories.refiled} file(s) refiled after categories moved on the site`}
               {report.categories.error && ` · categories not read: ${report.categories.error}`}
@@ -415,6 +417,12 @@ export default function SyncPage({
                         <button onClick={() => pickAll("site", [a])} className="hover:underline">all the site&apos;s</button>
                       </span>
                     </div>
+                    {(a.elsewhere?.length ?? 0) > 0 && (
+                      <p className="border-b border-slate-100 px-3 py-1 text-[11px] text-slate-500">
+                        Not listed, since the article at the other end holds the link or is
+                        where it is set: {a.elsewhere!.join(", ")}
+                      </p>
+                    )}
                     {a.notes.length > 0 && (
                       <ul className="border-b border-slate-100 px-3 py-1 text-[11px] text-slate-500">
                         {a.notes.map((n) => <li key={n}>{n}</li>)}

@@ -1352,9 +1352,12 @@ export type WritingTasks = {
   })[];
   missing: { title: string; wanted_by: string[] }[];
   untracked: TaskEntity[];
-  notes: { heading: string; gist: string }[];
+  notes: TodoNote[];
   notesPath: string;
 };
+
+/** One `##` entry of the working notes file. */
+export type TodoNote = { heading: string; gist: string };
 
 export function listWritingTasks() {
   return json<WritingTasks>("/api/todo");
@@ -1362,7 +1365,7 @@ export function listWritingTasks() {
 
 /** Add an entry to the working notes. -> the notes as now listed. */
 export function addTodoNote(heading: string, text: string) {
-  return json<{ notes: WritingTasks["notes"] }>("/api/todo/notes", {
+  return json<{ notes: TodoNote[] }>("/api/todo/notes", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ heading, text }),
@@ -1371,7 +1374,7 @@ export function addTodoNote(heading: string, text: string) {
 
 /** Take a finished entry out of the working notes. The history keeps it. */
 export function removeTodoNote(heading: string) {
-  return json<{ notes: WritingTasks["notes"] }>(
+  return json<{ notes: TodoNote[] }>(
     `/api/todo/notes?heading=${encodeURIComponent(heading)}`, { method: "DELETE" });
 }
 
@@ -1790,6 +1793,9 @@ export type SyncArticle = {
   items: SyncItem[];
   notes: string[];
   conflict: { cached: string | null; live: string | null } | null;
+  /** Links not listed because the other end of their pair holds them, or
+   *  will be offered there. */
+  elsewhere?: string[];
 };
 
 /** What a full comparison with World Anvil found. */
@@ -1798,6 +1804,8 @@ export type SyncReport = {
   tracked: number;
   considered: number;
   agreeing: number;
+  /** Links left to the other end of their pair, across the corpus. */
+  paired?: number;
   articles: SyncArticle[];
   unreadable: { slug: string; title: string; reason: string }[];
   /** Files whose article the world no longer lists. */
