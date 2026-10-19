@@ -28,7 +28,7 @@ for path in (str(APP), str(APP.parent / "tools")):
         sys.path.insert(0, path)
 
 from api import (changes, chronology, entities, jobs, legacy_chronology,  # noqa: E402
-                 publish, records, todo)
+                 publish, records, sync, todo)
 from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
 
@@ -544,6 +544,8 @@ class JobRequest(BaseModel):
     onlyChanged: bool = True
     # Read every article from the site, ignoring copies still current.
     fresh: bool = False
+    # A sync's picks: [{slug, updateDate, choices: {item id: "file" | "site"}}].
+    decisions: list[dict] | None = None
 
 
 # What each kind of job runs. The check is the only one that works out its own
@@ -557,6 +559,8 @@ _JOB_WORK = {
     "create": lambda body: lambda watch: publish.create_all(body.slugs, watch),
     "parents": lambda body: lambda watch: publish.apply_pending_parents(watch),
     "covers": lambda body: lambda watch: publish.apply_covers(watch),
+    "sync": lambda body: lambda watch: sync.scan(watch),
+    "settle": lambda body: lambda watch: sync.settle(body.decisions or [], watch),
 }
 
 
@@ -569,7 +573,10 @@ def publish_job_start(body: JobRequest) -> dict:
     if body.kind not in _JOB_WORK:
         raise HTTPException(status_code=400,
                             detail=f"no job called {body.kind!r}")
-    if body.kind not in ("check", "parents", "covers") and not body.slugs:
+    if body.kind == "settle":
+        if not body.decisions:
+            raise HTTPException(status_code=400, detail="choose a side for at least one article")
+    elif body.kind not in ("check", "parents", "covers", "sync") and not body.slugs:
         raise HTTPException(status_code=400, detail="name at least one entity")
     # Credentials are checked here, where the answer can reach the page as an
     # error, rather than on the thread, where it would arrive as a finished

@@ -455,6 +455,27 @@ def rewrite(slug: str, values: dict[str, str]) -> dict:
     return detail(slug)
 
 
+def add_empty_sections(slug: str, labels: list[str]) -> None:
+    """Give the file an empty `## label` for each field it has no heading for.
+
+    `rewrite` leaves a missing heading missing when it is given nothing, since
+    a file without the heading says nothing about the field. An empty heading
+    says the field is empty, which is what a push sends as a clear, so this is
+    how the file comes to say that on purpose.
+    """
+    path = find(slug)
+    text = _read(path)
+    template = _template_of(_frontmatter(text))
+    updated = text
+    for label in labels:
+        if _section_span(updated, label) is None:
+            updated = _insert_section(updated, label, template)
+    if updated != text:
+        save_text(path, updated)
+        _wrote(path)
+        rebuild(path.parent)
+
+
 def save_text(path: pathlib.Path, text: str) -> None:
     """Write a corpus file, trying again while the sync client has it.
 

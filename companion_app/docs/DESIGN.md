@@ -310,6 +310,29 @@ there. A check finds unpublished edits through the manifest hash, and a pull
 that finds its file committed leaves the copy it would have kept to the
 history.
 
+### Full sync
+
+The Sync page (`api/sync.py`) reads every article once and lists each way the
+file and the site differ, with both versions: text fields, sidebar values and
+links, the title, icon and category, and public/private with Draft. A field
+the site holds while the file has no heading or row for it is listed too. A
+push never touches one, since a missing heading says nothing about the field,
+and that is how Connor's dropped sections stayed on the site.
+
+The author picks a side for each difference. An article is settled only when
+every difference in it has one, so the push that follows sends exactly the
+file's picks and nothing undecided. Settling reads the article again first and
+refuses it if the site's date moved since the scan, or if its differences are
+no longer the ones the scan found. With every difference in that reading
+decided, the reading becomes the copy the push compares against: the site's
+side of each is either coming into the file or being replaced by choice, and
+the live article is kept in `schemas/overwritten/` first. The site's picks are
+written into the file, the file's side of a missing field becomes an empty
+heading or row so the push clears it, the push runs, a state change goes last,
+and the article is committed as "Sync <title>" naming which side each field
+came from. A difference only one side can resolve (the composed sidebar panel,
+a category that names nothing) offers only that side, already picked.
+
 ---
 
 ## 6. Application structure

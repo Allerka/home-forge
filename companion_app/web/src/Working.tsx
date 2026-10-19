@@ -7,7 +7,12 @@ const SAID: Record<string, { doing: string; ended: string }> = {
   pull: { doing: "Pulling", ended: "The pull has finished." },
   push: { doing: "Pushing", ended: "The push has finished." },
   create: { doing: "Creating", ended: "Creating has finished." },
+  sync: { doing: "Comparing with World Anvil", ended: "The comparison with World Anvil has finished." },
+  settle: { doing: "Settling differences", ended: "Settling the differences has finished." },
 };
+
+/** The jobs the Sync page runs, which it shows rather than Publish. */
+export const SYNCING = new Set(["sync", "settle"]);
 
 /**
  * Long work still going on the backend, shown on whichever screen is open.
@@ -27,7 +32,8 @@ export default function Working({
   working: Work[];
   /** A publish job that finished while its page was closed. */
   ended: string | null;
-  onOpen: (what: Work["what"]) => void;
+  /** `kind` says which page: a sync opens its own, the rest Publish. */
+  onOpen: (what: Work["what"], kind?: string) => void;
   onDismiss: () => void;
 }) {
   if (working.length === 0 && !ended) return null;
@@ -49,8 +55,9 @@ export default function Working({
               <div className="h-full bg-sky-700 transition-all duration-200"
                 style={{ width: `${pct}%` }} />
             </div>
-            <button onClick={() => onOpen(w.what)} className="ml-auto underline">
-              {w.what === "pictures" ? "open Pictures" : "open Publish"}
+            <button onClick={() => onOpen(w.what, w.kind)} className="ml-auto underline">
+              {w.what === "pictures" ? "open Pictures"
+                : SYNCING.has(w.kind) ? "open Sync" : "open Publish"}
             </button>
           </div>
         );
@@ -60,7 +67,7 @@ export default function Working({
           <span className="font-medium">
             {SAID[ended]?.ended ?? "The publish job has finished."}
           </span>
-          <button onClick={() => onOpen("publish")} className="underline">
+          <button onClick={() => onOpen("publish", ended)} className="underline">
             see what it found
           </button>
           <button onClick={onDismiss} className="ml-auto text-sky-700 underline">

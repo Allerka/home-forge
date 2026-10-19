@@ -1734,7 +1734,80 @@ export type CreatedAll = {
 
 /** Which loop a job runs: a check, reading back what moved on the site,
  *  pulling it in, pushing, creating. */
-export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents" | "covers";
+export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents" | "covers"
+  | "sync" | "settle";
+
+/** Which version of a difference to keep. */
+export type SyncSide = "file" | "site";
+
+/** One difference between a file and its article on World Anvil. */
+export type SyncItem = {
+  /** Unique within the article: "title", "state", "panel", "field:<key>",
+   *  "link:<key>", "meta:<frontmatter key>". */
+  id: string;
+  kind: "title" | "state" | "section" | "row" | "link" | "meta" | "panel";
+  label: string;
+  key?: string;
+  /** null: the file has no heading or row for it at all. */
+  file: string | null;
+  site: string;
+  /** Empty when that side can be taken, otherwise why it cannot. */
+  sides: Record<SyncSide, string>;
+  /** The one side that can be taken, when only one can. */
+  only: SyncSide | null;
+};
+
+export type SyncArticle = {
+  slug: string;
+  title: string;
+  template: string;
+  wa_id: string;
+  url: string | null;
+  /** The site's date the scan saw, which settling checks it still holds. */
+  updateDate: string | null;
+  uncommitted: boolean;
+  items: SyncItem[];
+  notes: string[];
+  conflict: { cached: string | null; live: string | null } | null;
+};
+
+/** What a full comparison with World Anvil found. */
+export type SyncReport = {
+  takenAt: string;
+  tracked: number;
+  considered: number;
+  agreeing: number;
+  articles: SyncArticle[];
+  unreadable: { slug: string; title: string; reason: string }[];
+  /** Files whose article the world no longer lists. */
+  gone: { slug: string; title: string }[];
+  /** Articles on the site with no file. */
+  untracked: { id: string; title: string }[];
+  /** Files with no article on the site yet. */
+  uncreated: { slug: string; title: string }[];
+  categories: { renamed: unknown[]; refiled: number; error: string };
+};
+
+export type SyncDecision = {
+  slug: string;
+  updateDate: string | null;
+  choices: Record<string, SyncSide>;
+};
+
+export type SettleResult = {
+  settled: {
+    slug: string;
+    title: string;
+    fromFile: string[];
+    fromSite: string[];
+    failed: string[];
+    remaining: string[];
+    kept: string[];
+    commit: { sha?: string } | null;
+  }[];
+  failed: { slug: string; reason: string }[];
+  homepage?: HomepageResult | null;
+};
 
 /** One queued parent link: a child, which parent slot, and who goes in it. */
 export type PendingParent = {
@@ -1785,7 +1858,8 @@ export type PublishJob = {
   total: number;
   /** The article in hand. */
   now: string;
-  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | CoversResult | null;
+  result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | CoversResult
+    | SyncReport | SettleResult | null;
   error: string;
   startedAt: string;
   finishedAt: string;
@@ -1832,7 +1906,7 @@ export function saveCovers(byTemplate: Record<string, number | null>) {
 
 export function startJob(kind: JobKind,
                          options: { slugs?: string[]; onlyChanged?: boolean;
-                                    fresh?: boolean } = {}) {
+                                    fresh?: boolean; decisions?: SyncDecision[] } = {}) {
   return json<PublishJob>("/api/publish/job", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
