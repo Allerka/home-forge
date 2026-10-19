@@ -262,25 +262,41 @@ export default function Todo({
             <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               World Anvil&apos;s TODO list · {online.length}
             </p>
-            <ul className="mt-1 space-y-1 text-xs">
-              {online.map((t) => (
-                <li key={t.id} className="flex items-baseline gap-2">
-                  <span className="w-20 shrink-0 text-slate-500">{t.priorityName}</span>
-                  <span className="w-24 shrink-0 text-slate-500">{t.statusName}</span>
-                  <span className="min-w-0 flex-1">
-                    {t.article?.slug ? (
-                      <button onClick={() => onOpen(t.article!.slug!)}
-                        className="font-medium text-sky-700 hover:underline">
-                        {t.title}
-                      </button>
-                    ) : (
-                      <span className="font-medium">{t.title}</span>
-                    )}
-                    {t.description && <span className="text-slate-500"> — {t.description}</span>}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <table className="mt-1 w-full text-left text-xs">
+              <thead className="text-[11px] text-slate-500">
+                <tr>
+                  <th className="w-16 py-0.5 pr-2 font-medium">Priority</th>
+                  <th className="w-24 py-0.5 pr-2 font-medium">Status</th>
+                  <th className="py-0.5 pr-2 font-medium">Item</th>
+                  <th className="py-0.5 pr-2 font-medium">Description</th>
+                  <th className="py-0.5 font-medium">Article</th>
+                </tr>
+              </thead>
+              <tbody>
+                {online.map((t) => (
+                  <tr key={t.id} className="border-t border-slate-100 align-top">
+                    <td className="py-1 pr-2 text-slate-600">{t.priorityName || "–"}</td>
+                    <td className="py-1 pr-2 text-slate-600">{t.statusName || "–"}</td>
+                    <td className="py-1 pr-2 font-medium">{t.title}</td>
+                    <td className="py-1 pr-2 whitespace-pre-wrap text-slate-600">
+                      {t.description || <span className="text-slate-400">none</span>}
+                    </td>
+                    <td className="py-1">
+                      {t.article?.slug ? (
+                        <button onClick={() => onOpen(t.article!.slug!)}
+                          className="text-sky-700 hover:underline">
+                          {t.article.title}
+                        </button>
+                      ) : t.article ? (
+                        <span>{t.article.title}</span>
+                      ) : (
+                        <span className="text-slate-400">none</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
 
