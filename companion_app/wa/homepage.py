@@ -17,12 +17,22 @@ composed sidebar panel follows.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import pathlib
 import re
 
 HERE = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = HERE / "state" / "homepage.json"
+# What each article held when it last went on the list, so a later edit can be
+# measured against it. Written by the app and committed with the other state.
+RECENT = HERE / "state" / "homepage-recent.json"
+
+# What makes a change worth listing: the prose grew by this many words, or this
+# many fields changed. One field touched, or a few words moved, is an edit and
+# not a piece of writing.
+WORDS = 50
+FIELDS = 5
 
 BLOCKS = ("homepageContent1", "homepageContent2", "homepageContent3",
           "homepageContent4")
@@ -88,11 +98,93 @@ def readable(stub: dict) -> bool:
     return stub.get("state") == "public" and not stub.get("isDraft")
 
 
-def recent(stubs: list[dict], count: int) -> list[dict]:
-    """The `count` readable articles most recently made or changed, newest first."""
+def recent(stubs: list[dict], count: int,
+           when: dict[str, str] | None = None) -> list[dict]:
+    """The `count` readable articles most recently made or changed, newest first.
+
+    `when` maps an article id to the time it last changed in a way worth
+    listing. An article it does not name is dated by the site's `updateDate`.
+    """
+    when = when or {}
     shown = [s for s in stubs if readable(s) and (s.get("title") or "").strip()
              and s.get("entityClass")]
-    return sorted(shown, key=_when, reverse=True)[:count]
+    return sorted(shown, key=lambda s: when.get(s.get("id")) or _when(s),
+                  reverse=True)[:count]
+
+
+def load_recent() -> dict[str, dict]:
+    """id -> {seen, at, words, fields}, as last recorded. Empty when never kept."""
+    try:
+        held = json.loads(RECENT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return held if isinstance(held, dict) else {}
+
+
+def save_recent(state: dict[str, dict]) -> None:
+    RECENT.write_text(json.dumps(dict(sorted(state.items())), indent=1) + "\n",
+                      encoding="utf-8", newline="\n")
+
+
+def snapshot(fields: dict[str, str], prose: set[str]) -> dict:
+    """What an article holds now: its prose in words, and a hash of every field.
+
+    `fields` are the values a push would send, by key; `prose` names the keys
+    that are text rather than sidebar values. Markup and the ids inside a
+    mention are not words.
+    """
+    def words(text: str) -> int:
+        text = re.sub(r"@\[([^\]]*)\]\([^)]*\)", r"\1", text)
+        text = re.sub(r"\[/?[A-Za-z0-9]+[^\]]*\]", " ", text)
+        return len(text.split())
+
+    return {"words": sum(words(v) for k, v in fields.items() if k in prose),
+            "fields": {k: hashlib.sha1(" ".join(v.split()).encode("utf-8")).hexdigest()[:10]
+                       for k, v in fields.items()}}
+
+
+def substantive(was: dict, now: dict) -> bool:
+    """Whether the change from `was` to `now` is worth putting on the list."""
+    if now["words"] - was.get("words", 0) >= WORDS:
+        return True
+    old = was.get("fields", {})
+    new = now["fields"]
+    changed = {k for k in new if new[k] != old.get(k)} | {k for k in old if k not in new}
+    return len(changed) >= FIELDS
+
+
+def stamp(stubs: list[dict], snapshots: dict[str, dict],
+          state: dict[str, dict]) -> tuple[dict[str, str], dict[str, dict]]:
+    """When each readable article last changed in a way worth listing.
+
+    -> (id -> that time, the state to keep). An article met for the first time
+    is dated by the site, so the list does not reshuffle when this begins. One
+    whose site date has not moved since it was last looked at is not read again.
+    A change that is not substantive leaves its time where it was and its
+    snapshot at what it was measured against, so small edits add up: ten small
+    ones are measured together, not forgiven one at a time.
+    """
+    kept = dict(state)
+    when: dict[str, str] = {}
+    for stub in stubs:
+        ident = stub.get("id")
+        if not ident or not readable(stub):
+            continue
+        site = _when(stub)
+        held = kept.get(ident)
+        if held is not None and held.get("seen") == site:
+            when[ident] = held["at"]
+            continue
+        snap = snapshots.get(ident)
+        if snap is None:
+            when[ident] = (held or {}).get("at") or site
+            continue
+        if held is None or substantive(held, snap):
+            kept[ident] = {**snap, "seen": site, "at": site}
+        else:
+            kept[ident] = {**held, "seen": site}
+        when[ident] = kept[ident]["at"]
+    return when, kept
 
 
 def render(articles: list[dict]) -> str:
