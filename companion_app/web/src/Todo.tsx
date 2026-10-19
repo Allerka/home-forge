@@ -165,26 +165,6 @@ export default function Todo({
       ),
     },
     {
-      id: "gaps",
-      label: "Written articles with empty fields",
-      count: c.gaps,
-      hint: "Has real prose, but some template fields carry nothing. Most templates have fields that stay empty on purpose.",
-      body: (
-        <ul className="space-y-1 text-xs">
-          {tasks.gaps.map((e) => (
-            <li key={e.slug}>
-              <button onClick={() => onOpen(e.slug)} className="text-sky-700 hover:underline">
-                {e.title}
-              </button>
-              <span className="text-slate-500">
-                {" "}· {e.fields.length} empty · {e.words} words
-              </span>
-            </li>
-          ))}
-        </ul>
-      ),
-    },
-    {
       id: "thin",
       label: "Started, under 100 words",
       count: c.thin,

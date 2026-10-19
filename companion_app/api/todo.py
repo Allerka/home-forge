@@ -124,7 +124,6 @@ def survey() -> dict:
     """Every writing task the corpus can be asked about, grouped by kind."""
     empty, thin, uncompiled, decisions, untracked = [], [], [], [], []
     missing: dict[str, list[str]] = {}
-    gaps = []
 
     # The listing already carries the path and the template. Looking each one
     # up again walked the whole tree per entity, twice over, which was most of
@@ -142,10 +141,9 @@ def survey() -> dict:
             empty.append(item)
         elif row.words < THIN:
             thin.append({**item, "empty": len(_empty_fields(path))})
-        else:
-            blank = _empty_fields(path)
-            if blank:
-                gaps.append({**item, "fields": blank})
+        # A written article with empty fields is not listed. Most templates
+        # carry fields that stay empty on purpose, so nearly every article
+        # landed there and the list said nothing.
 
         if not row.wa_id:
             untracked.append(item)
@@ -171,7 +169,6 @@ def survey() -> dict:
 
     empty.sort(key=lambda e: (e["folder"], e["title"]))
     thin.sort(key=lambda e: e["words"])
-    gaps.sort(key=lambda e: -len(e["fields"]))
     decisions.sort(key=lambda e: -len(e["rows"]))
 
     return {
@@ -180,14 +177,12 @@ def survey() -> dict:
             "empty": len(empty),
             "thin": len(thin),
             "uncompiled": len(uncompiled),
-            "gaps": len(gaps),
             "decisions": sum(len(d["rows"]) for d in decisions),
             "missing": len(missing),
         },
         "uncompiled": uncompiled,
         "empty": empty,
         "thin": thin,
-        "gaps": gaps,
         "decisions": decisions,
         "missing": [{"title": t, "wanted_by": w} for t, w in sorted(missing.items())],
         "untracked": untracked,

@@ -16,7 +16,7 @@ function tasks(over: Record<string, unknown> = {}) {
   return {
     counts: {
       entities: 144, decisions: 1, missing: 1, uncompiled: 1,
-      gaps: 1, thin: 1, empty: 2,
+      thin: 1, empty: 2,
     },
     notesPath: "meridia/_working/open-questions.md",
     notes: [{ heading: "The Five Elements", gist: "no reference file yet" }],
@@ -31,12 +31,6 @@ function tasks(over: Record<string, unknown> = {}) {
     missing: [{ title: "Sun-Warden", wanted_by: ["Westerra", "Shen-Dao"] }],
     uncompiled: [
       { slug: "southmere", title: "Southmere", template: "organization", folder: "meridia/nations", words: 3000 },
-    ],
-    gaps: [
-      {
-        slug: "eastmarch", title: "Eastmarch", template: "organization",
-        folder: "meridia/nations", words: 2000, fields: ["laws", "education"],
-      },
     ],
     thin: [
       { slug: "gravelmaw", title: "Gravelmaw", template: "species", folder: "starverse", words: 40 },
@@ -146,8 +140,8 @@ describe("the sections", () => {
     await waitFor(() =>
       expect(screen.getByText(/Each needs a call rather than prose/)).toBeDefined(),
     );
-    await userEvent.click(screen.getByText("Written articles with empty fields"));
-    expect(screen.getByText(/fields that stay empty on purpose/)).toBeDefined();
+    await userEvent.click(screen.getByText("Prose not yet in template fields"));
+    expect(screen.getByText(/Written before the file convention/)).toBeDefined();
   });
 });
 
@@ -166,13 +160,6 @@ describe("what the rows carry", () => {
     expect(screen.getByText(/wanted by Westerra, Shen-Dao/)).toBeDefined();
     await userEvent.click(screen.getByText("Sun-Warden"));
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  test("a gap counts its empty fields", async () => {
-    mounted();
-    await waitFor(() => expect(screen.getByText("Norland")).toBeDefined());
-    await userEvent.click(screen.getByText("Written articles with empty fields"));
-    expect(screen.getByText(/2 empty · 2000 words/)).toBeDefined();
   });
 
   test("empty articles are grouped by folder and counted per folder", async () => {

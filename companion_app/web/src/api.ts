@@ -1339,14 +1339,12 @@ export type WritingTasks = {
     empty: number;
     thin: number;
     uncompiled: number;
-    gaps: number;
     decisions: number;
     missing: number;
   };
   uncompiled: TaskEntity[];
   empty: TaskEntity[];
   thin: (TaskEntity & { empty: number })[];
-  gaps: (TaskEntity & { fields: string[] })[];
   decisions: (TaskEntity & {
     rows: { label: string; value: string; why: string }[];
   })[];
