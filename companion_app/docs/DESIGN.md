@@ -758,9 +758,14 @@ answer 404. `GET /todo?id={id}&granularity=2` reads one: `title`,
 `article` (the linked article, as a reference), `template` (that article's),
 `state`, `tags`, `payload`, `origin`, `world`. Both items held on that date,
 Constitution Class and Dustfall Desert, read `isCompleted: 1` and `priority: 1`
-while the site's panel shows both under Open, so what `isCompleted` and
-`priority` count is not yet known. Neither creating (`PUT /todo`) nor updating
-has been tried.
+while the site's panel shows both under Open. `isCompleted` is the status menu's
+position, not a flag: the panel offers Incomplete, In Progress, In Review and
+Complete, and with Dustfall Desert set to In Review it read 2 while Constitution
+Class, In Progress, read 1. Incomplete as 0 and Complete as 3 follow from the
+order and have not been seen yet. Archive sits apart from the four in the menu
+and is not yet seen in a reading either. Changing Constitution Class's priority
+made `priority` -1, so it runs either side of zero; the menu's options are not
+yet matched. Neither creating (`PUT /todo`) nor updating has been tried.
 
 ## 10. Open questions
 
