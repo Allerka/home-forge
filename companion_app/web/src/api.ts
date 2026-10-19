@@ -1446,7 +1446,7 @@ export function listTitleDrift(refresh = false) {
 
 /** Settle a title that differs: the file's goes to the site on the next push,
  *  or the site's comes into the file. Nothing is written to World Anvil here. */
-export function useTitle(slug: string, side: "file" | "site") {
+export function settleTitle(slug: string, side: "file" | "site") {
   return json<{ slug: string; side: string; file: string; site: string; changed: boolean }>(
     `/api/entities/${slug}/title`,
     {
