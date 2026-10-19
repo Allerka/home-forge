@@ -196,6 +196,9 @@ def scan(watch: Watch | None = None) -> dict:
         raise publish._failure(exc, "listing the world's articles") from exc
     by_id = {s["id"]: s for s in stubs if s.get("id")}
     wa_titles.save({i: s.get("title") or "" for i, s in by_id.items()})
+    # Links are resolved against these titles, and the lookup is held in memory.
+    from wa import sidebar as wa_sidebar
+    wa_sidebar.forget()
 
     if watch:
         watch(0, 0, "the categories", None)
@@ -296,7 +299,9 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
         json.dumps(live, indent=2, ensure_ascii=False), encoding="utf-8")
     titles_now = wa_titles.load()
     titles_now[wa_id] = live.get("title") or titles_now.get(wa_id) or ""
-    wa_titles.save(titles_now)
+    wa_titles.save(titles_now, wa_titles.read_at() or None)
+    from wa import sidebar as wa_sidebar
+    wa_sidebar.forget()
     found = compare(slug, live, live.get("title"))
     items = {item["id"]: item for item in found["items"]}
     if set(items) != set(choices):
