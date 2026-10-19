@@ -1565,6 +1565,18 @@ def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
     from wa import sidebar as wa_sidebar
     from wa import templates as wa_templates
 
+    from wa import titles as wa_titles
+
+    def current(article_id: str, embedded: str) -> str:
+        """The linked article's title now: from its own saved copy or the list."""
+        own = wa_sidebar.CACHE / f"{article_id}.json"
+        try:
+            return wa_titles.newest(article_id, json.loads(
+                own.read_text(encoding="utf-8")).get("title") or embedded,
+                own.stat().st_mtime)
+        except (OSError, ValueError):
+            return wa_titles.newest(article_id, embedded, 0.0)
+
     plan = wa_sidebar.sidebar_plan(path, template)
     here = {}
     for row in plan["links"]:
@@ -1583,7 +1595,12 @@ def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
         if resolved == ids:
             continue
         held = there if isinstance(there, list) else [there]
-        value = LINK_JOIN.join((v.get("title") or "").strip()
+        # Each linked article by the title the world lists it under now. The
+        # titles inside a saved copy are the ones they had when it was read,
+        # and renaming a linked article does not move this one's date, so a
+        # check answering from that copy went on offering Norland's Notable
+        # Members as "Haverly; Haverly" after one Haverly had been renamed.
+        value = LINK_JOIN.join(current(v.get("id") or "", v.get("title") or "")
                                for v in held if isinstance(v, dict))
         item = {"key": field.key, "label": label, "local": len(written),
                 "live": len(value), "value": value, "link": True}
@@ -1594,7 +1611,17 @@ def _pull_links(path: pathlib.Path, template: str, live: dict) -> list[dict]:
             back = (wa_sidebar.resolve_many(field, value, template) if field.is_multi
                     else [wa_sidebar.resolve(field, value, template)])
             if {b["id"] for b in back} != ids:
-                item["problem"] = "the titles name different articles here than on the site"
+                # Most often a link to an article since archived, whose title
+                # a newer article now carries: Order of Dawn's Capital still
+                # named the old Location "Fortress of Light" after the Landmark
+                # replaced it.
+                gone = [(v.get("title") or "").strip() for v in held
+                        if isinstance(v, dict) and v.get("state") == "archived"]
+                item["problem"] = (
+                    f"World Anvil links the archived {', '.join(gone)}; the title "
+                    "now names a different article, which a row here would link"
+                    if gone else
+                    "the titles name different articles here than on the site")
         except wa_sidebar.Unresolved as exc:
             item["problem"] = str(exc)
         out.append(item)

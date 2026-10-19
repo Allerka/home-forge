@@ -50,8 +50,30 @@ def age() -> float | None:
         return None
 
 
-def save(titles: dict[str, str]) -> None:
-    PATH.write_text(json.dumps({"read": time.time(), "titles": titles},
+def read_at() -> float:
+    """When the list was read, as a timestamp; 0 if it never was."""
+    try:
+        return float(json.loads(PATH.read_text(encoding="utf-8"))["read"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0.0
+
+
+def newest(article_id: str, saved_title: str, saved_at: float) -> str:
+    """An article's title: the list's, unless its saved copy is newer.
+
+    A copy fetched after the list was read knows a rename the list does not,
+    such as one this tool has just pushed. Older than the list, it may hold a
+    title the site has since changed.
+    """
+    listed = load().get(article_id) if saved_at <= read_at() else None
+    return (listed or saved_title or "").strip()
+
+
+def save(titles: dict[str, str], read: float | None = None) -> None:
+    """Keep the list. `read` keeps the time of an earlier reading, for a
+    change to one title that is not a new reading of the whole world."""
+    PATH.write_text(json.dumps({"read": time.time() if read is None else read,
+                                "titles": titles},
                                indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

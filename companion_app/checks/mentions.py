@@ -205,6 +205,29 @@ def titles_follow_the_site() -> None:
             check("a case-only difference is listed too", "five" in found)
             check("equal titles, and articles the site list does not name, are not",
                   "two" not in found and "three" not in found and "four" not in found)
+
+            # A sidebar link is named and found by the same title. Norland's
+            # Notable Members came back as "Haverly; Haverly" after one Haverly
+            # was renamed, from titles saved inside Norland's own copy.
+            import time as _time
+            from wa import sidebar as wa_sidebar
+            wa_titles.PATH = pathlib.Path(scratch) / "_titles.json"
+            wa_titles.save({ident: "Selftest New Name"})
+            check("the list's title wins over a copy saved before it was read",
+                  wa_titles.newest(ident, "Selftest Old Name", 0.0) == "Selftest New Name")
+            check("and a copy fetched after it, such as a push's, wins over the list",
+                  wa_titles.newest(ident, "Pushed Name", _time.time() + 60) == "Pushed Name")
+            sidebar_was = wa_sidebar.CACHE
+            try:
+                wa_sidebar.CACHE = folder
+                wa_sidebar.forget()
+                keys = {title for (_, title) in wa_sidebar._titles()}
+                check("a sidebar row finds the article by its listed title",
+                      "selftest new name" in keys and "selftest old name" not in keys,
+                      ", ".join(sorted(keys)))
+            finally:
+                wa_sidebar.CACHE = sidebar_was
+                wa_sidebar.forget()
         finally:
             autolink.CACHE, wa_titles.PATH = was
 

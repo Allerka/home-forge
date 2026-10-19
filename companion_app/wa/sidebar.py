@@ -43,14 +43,28 @@ CLASS_FAMILIES = {
 
 
 def _titles() -> dict[tuple[str, str], list[dict]]:
-    """(entity class, folded title) -> the articles answering to it."""
+    """(entity class, folded title) -> the articles answering to it.
+
+    The title is the one the world's list gives, where it has been read. A
+    saved copy keeps the title the article had when it was fetched, and a
+    rename made on the site moves nothing here until the article is fetched
+    again, so a row naming the new title found nothing.
+    """
+    from wa import titles as wa_titles
+
+    listed, listed_at = wa_titles.load(), wa_titles.read_at()
     index: dict[tuple[str, str], list[dict]] = {}
     for path in CACHE.glob("*.json"):
         try:
             article = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        title = (article.get("title") or "").strip()
+        # The list's title, unless this copy was fetched after it was read
+        # (`titles.newest`, inlined so the list is read once, not per article).
+        title = article.get("title") or ""
+        if path.stat().st_mtime <= listed_at:
+            title = listed.get(article.get("id") or "") or title
+        title = title.strip()
         if not title:
             continue
         cls = article.get("entityClass") or ""
