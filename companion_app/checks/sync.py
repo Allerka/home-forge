@@ -181,3 +181,60 @@ def a_sync_settles_what_was_picked() -> None:
             pass
     check("and the scratch entity is gone",
           not any(e.slug == slug for e in entities.listing()))
+
+
+def links_in_pairs_are_listed_once() -> None:
+    """A relationship World Anvil shows on both articles is asked about once.
+
+    Stood in for: which articles exist and what their files hold, so the rule
+    is what is checked and not the corpus of the day.
+    """
+    print("\nlinks kept in pairs")
+    from types import SimpleNamespace
+
+    from api import sync
+    from wa import pairs as wa_pairs
+    from wa import sidebar as wa_sidebar
+    from wa import templates as wa_templates
+
+    unknown = [f"{t}.{k}" for pair in wa_pairs.PAIRS for t, k in pair
+               if t in wa_templates.registry()
+               and k not in {f.key for f in wa_templates.sidebar_links(t).values()}]
+    check("every field in a pair is a link field of its template", not unknown,
+          ", ".join(unknown))
+    check("an organization's Notable Members is the end people are shown on",
+          wa_pairs.shows_on("organization", "people")
+          and not wa_pairs.shows_on("person", "organization")
+          and ("person", "organization") in wa_pairs.set_on("organization", "people"))
+    check("a field paired with itself is set on both ends",
+          not wa_pairs.shows_on("organization", "neighbors")
+          and wa_pairs.paired("organization", "neighbors") == [("organization", "neighbors")])
+
+    known = {"org": SimpleNamespace(slug="org", template="organization"),
+             "ann": SimpleNamespace(slug="ann", template="person"),
+             "bob": SimpleNamespace(slug="bob", template="person")}
+    holds = {"ann": {"organization": {"org"}}, "bob": {}}
+    was = wa_sidebar.sidebar_plan, entities.find
+    try:
+        entities.find = lambda slug: slug
+        wa_sidebar.sidebar_plan = lambda slug, _t: {"links": [
+            {"key": key, "targets": [{"id": i} for i in ids]}
+            for key, ids in holds.get(slug, {}).items()]}
+        check("the end it shows on is left when every article named is in the corpus",
+              sync.recorded_elsewhere("organization", "people", {"ann", "bob"}, "org", known))
+        check("but not when one of them is not",
+              not sync.recorded_elsewhere("organization", "people", {"ann", "stranger"},
+                                          "org", known))
+        check("the end it is set on is listed while the other file does not hold it",
+              sync.recorded_elsewhere("person", "organization", {"org"}, "ann",
+                                      {**known, "org": known["org"]})
+              is False)
+        holds["org"] = {"people": {"ann"}}
+        check("which it does once that file names this one",
+              sync.recorded_elsewhere("person", "organization", {"org"}, "ann", known))
+        check("and not for an article that file does not name",
+              not sync.recorded_elsewhere("person", "organization", {"org"}, "bob", known))
+        check("a field in no pair is always listed",
+              not sync.recorded_elsewhere("person", "species", {"org"}, "ann", known))
+    finally:
+        wa_sidebar.sidebar_plan, entities.find = was

@@ -48,13 +48,49 @@ def _state_words(state: str, draft: bool) -> str:
     return (state or "not recorded") + (", Draft" if draft else "")
 
 
+def recorded_elsewhere(template: str, key: str, site_ids: set[str], own_id: str,
+                       known: dict) -> bool:
+    """Whether a link the site holds here is the other end's business.
+
+    Either this is the end the relationship shows on, every article it names
+    is in the corpus, and so each will offer it on the end that sets it; or
+    every article it names already holds this one in the paired field of its
+    own file. `known` is wa_id -> listing row.
+    """
+    from wa import pairs as wa_pairs
+    from wa import sidebar as wa_sidebar
+
+    others = wa_pairs.paired(template, key)
+    if not others or not site_ids:
+        return False
+    if any(i not in known for i in site_ids):
+        return False
+    if wa_pairs.shows_on(template, key):
+        return True
+    for other_id in site_ids:
+        other = known[other_id]
+        keys = {k for t, k in others if t == other.template.lower()}
+        if not keys:
+            return False
+        plan = wa_sidebar.sidebar_plan(entities.find(other.slug), other.template)
+        held = set()
+        for row in plan["links"]:
+            if row["key"] in keys:
+                held |= {t["id"] for t in (row.get("targets")
+                                           or ([row["target"]] if row.get("target") else []))}
+        if own_id not in held:
+            return False
+    return True
+
+
 def compare(slug: str, live: dict, title_listed: str | None = None,
-            listed: dict[str, str] | None = None) -> dict:
+            listed: dict[str, str] | None = None, known: dict | None = None) -> dict:
     """Every way the file and this reading of the article differ.
 
-    -> {items, notes, conflict}. Each item carries both versions and the sides
-    that can be taken, each with the reason when it cannot. `listed` is handed
-    to the push's check so it answers from this same reading.
+    -> {items, notes, conflict, elsewhere}. Each item carries both versions and
+    the sides that can be taken, each with the reason when it cannot. `listed`
+    is handed to the push's check so it answers from this same reading;
+    `known` is the corpus by wa_id, passed by a scan so it is read once.
     """
     push = publish._push_module()
     path = entities.find(slug)
@@ -126,12 +162,21 @@ def compare(slug: str, live: dict, title_listed: str | None = None,
                          "World Anvil; a push leaves it alone.")
 
     # Link fields, compared by the articles they name.
+    elsewhere: list[str] = []
+    if known is None:
+        known = {e.wa_id: e for e in entities.listing() if e.wa_id}
     rows = {row["key"]: row for row in plan["sidebarLinks"]}
     pulled = {item["key"]: item for item in publish._pull_links(path, template, live)}
     labels = {field.key: label for label, field in wa_templates.sidebar_links(template).items()}
     for key in sorted(set(k for k, r in rows.items() if r.get("differs")) | set(pulled),
                       key=lambda k: labels.get(k, k)):
         row, back = rows.get(key), pulled.get(key)
+        # One end of a pair the file has no row for, whose relationship is
+        # held at the other end or will be offered there (`wa/pairs.py`).
+        if row is None and recorded_elsewhere(template, key, publish._link_ids(live.get(key)),
+                                              wa_id, known):
+            elsewhere.append(labels.get(key) or key)
+            continue
         live_titles = (back or {}).get("value") or (row or {}).get("live") or ""
         file_ok = ""
         if row and not (row.get("target") or row.get("targets") or row.get("clear")):
@@ -178,7 +223,10 @@ def compare(slug: str, live: dict, title_listed: str | None = None,
     for item in items:
         item["only"] = "file" if item["kind"] == "panel" else None
         item["leavable"] = item["file"] is None and item["kind"] in ("section", "row", "link")
-    return {"items": items, "notes": notes, "conflict": plan["conflict"]}
+    return {"items": items, "notes": notes, "conflict": plan["conflict"],
+            # Links left to the other end of their pair, named so the page can
+            # say why they are not listed.
+            "elsewhere": elsewhere}
 
 
 def scan(watch: Watch | None = None) -> dict:
@@ -211,6 +259,7 @@ def scan(watch: Watch | None = None) -> dict:
 
     every = entities.listing()
     tracked = [e for e in every if e.wa_id and e.wa_id in by_id]
+    known = {e.wa_id: e for e in every if e.wa_id}
     gone = [{"slug": e.slug, "title": e.title} for e in every
             if e.wa_id and e.wa_id not in by_id]
     claimed = set(publish._claimed())
@@ -219,7 +268,7 @@ def scan(watch: Watch | None = None) -> dict:
     uncreated = [{"slug": e.slug, "title": e.title} for e in every if not e.wa_id]
     listed = {i: (s.get("updateDate") or {}).get("date") for i, s in by_id.items()}
 
-    rows, unreadable, agreeing = [], [], [0]
+    rows, unreadable, agreeing, paired = [], [], [0], [0]
     taken = _now()
     held_back = entities.uncommitted()
 
@@ -227,6 +276,8 @@ def scan(watch: Watch | None = None) -> dict:
         return {"takenAt": taken, "tracked": len(tracked),
                 "considered": len(rows) + len(unreadable) + agreeing[0],
                 "agreeing": agreeing[0],
+                # Links left to the other end of their pair, across the corpus.
+                "paired": paired[0],
                 "articles": sorted(rows, key=lambda r: r["title"].casefold()),
                 "unreadable": list(unreadable), "gone": gone,
                 "untracked": untracked, "uncreated": uncreated,
@@ -241,7 +292,8 @@ def scan(watch: Watch | None = None) -> dict:
         try:
             live, fetched = publish._read_for_check(module, entity.wa_id,
                                                     listed.get(entity.wa_id))
-            found = compare(entity.slug, live, by_id[entity.wa_id].get("title"), listed)
+            found = compare(entity.slug, live, by_id[entity.wa_id].get("title"), listed,
+                            known)
         except PublishError as exc:
             unreadable.append({"slug": entity.slug, "title": entity.title, "reason": str(exc)})
             tries.failed(entity, exc)
@@ -253,6 +305,7 @@ def scan(watch: Watch | None = None) -> dict:
                                "reason": f"{type(exc).__name__}: {exc}"})
             continue
         tries.answered()
+        paired[0] += len(found["elsewhere"])
         if not found["items"] and not found["notes"]:
             agreeing[0] += 1
         else:
@@ -304,9 +357,13 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
     wa_sidebar.forget()
     found = compare(slug, live, live.get("title"))
     items = {item["id"]: item for item in found["items"]}
-    if set(items) != set(choices):
-        raise PublishError("its differences are not the ones the scan found, so the "
+    # A difference gone since the scan needs nothing. One settled a moment
+    # ago at the other end of a pair goes this way: the row that article
+    # now has is the relationship this one was asked about.
+    if not set(items) <= set(choices):
+        raise PublishError("it has differences the scan did not find, so the "
                            "file or the site changed since; scan again")
+    choices = {i: s for i, s in choices.items() if i in items}
     for ident, side in choices.items():
         if side == LEAVE:
             if not items[ident]["leavable"]:
