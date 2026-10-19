@@ -98,10 +98,12 @@ describe("the page as a whole", () => {
     expect(screen.getByText("The Five Elements")).toBeDefined();
   });
 
-  test("and is left out entirely when there are none", async () => {
+  test("and stays when there are none, so the first entry can be added", async () => {
     mounted(tasks({ notes: [] }));
     await waitFor(() => expect(screen.getByText("Norland")).toBeDefined());
-    expect(screen.queryByText(/open-questions/)).toBeNull();
+    expect(screen.getByText(/open-questions/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.getByLabelText("New entry")).toBeDefined();
   });
 });
 
@@ -233,5 +235,54 @@ describe("titles that differ from World Anvil", () => {
       expect(posted).toBeDefined();
       expect(JSON.parse(String((posted![1] as RequestInit).body))).toEqual({ side: "file" });
     });
+  });
+});
+
+describe("the working notes", () => {
+  function withNotes() {
+    const sent: { url: string; init?: RequestInit }[] = [];
+    let notes = [{ heading: "The Five Elements", gist: "no reference file yet" }];
+    const fetcher = vi.fn((url: string, init?: RequestInit) => {
+      if (url.startsWith("/api/todo/notes")) {
+        sent.push({ url, init });
+        notes = init?.method === "DELETE"
+          ? []
+          : [...notes, { heading: "Rename Haverly", gist: "the older one" }];
+        return Promise.resolve(new Response(JSON.stringify({ notes })));
+      }
+      return Promise.resolve(new Response(JSON.stringify(
+        url.includes("/api/titles") ? NO_DRIFT : tasks())));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(<Todo onOpen={() => {}} onClose={() => {}} />);
+    return sent;
+  }
+
+  test("an entry is added with a heading and details", async () => {
+    const sent = withNotes();
+    await screen.findByText("The Five Elements");
+    await userEvent.type(screen.getByLabelText("New entry"), "Rename Haverly");
+    await userEvent.type(screen.getByLabelText("Details"), "the older one");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("Rename Haverly")).toBeTruthy();
+    expect(JSON.parse(String(sent[0].init?.body)))
+      .toEqual({ heading: "Rename Haverly", text: "the older one" });
+    expect((screen.getByLabelText("New entry") as HTMLInputElement).value).toBe("");
+  });
+
+  test("an entry marked done leaves the list", async () => {
+    const sent = withNotes();
+    await screen.findByText("The Five Elements");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByText("The Five Elements")).toBeNull());
+    expect(sent[0].url).toBe("/api/todo/notes?heading=The%20Five%20Elements");
+    expect(sent[0].init?.method).toBe("DELETE");
+  });
+
+  test("Add waits for a heading", async () => {
+    withNotes();
+    await screen.findByText("The Five Elements");
+    expect((screen.getByRole("button", { name: "Add" }) as HTMLButtonElement).disabled)
+      .toBe(true);
   });
 });

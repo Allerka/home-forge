@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { TitleDrift, WritingTasks } from "./api";
-import { listTitleDrift, listWritingTasks, readable, useTitle } from "./api";
+import {
+  addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, useTitle,
+} from "./api";
 
 /**
  * What is left to write, worked out from the corpus rather than kept by hand.
@@ -54,6 +56,35 @@ export default function Todo({
       setDriftNote(readable(e));
     } finally {
       setDriftBusy(false);
+    }
+  }
+
+  // Entries written here go into the same notes file as the ones written by
+  // hand, as `##` sections, and leave it when marked done.
+  const [heading, setHeading] = useState("");
+  const [detail, setDetail] = useState("");
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+
+  async function changeNotes(act: () => Promise<{ notes: WritingTasks["notes"] }>) {
+    setNoteBusy(true);
+    setNoteError(null);
+    try {
+      const { notes } = await act();
+      setTasks((t) => t && { ...t, notes });
+      return true;
+    } catch (e) {
+      setNoteError(readable(e));
+      return false;
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
+  async function addNote() {
+    if (await changeNotes(() => addTodoNote(heading, detail))) {
+      setHeading("");
+      setDetail("");
     }
   }
 
@@ -218,21 +249,59 @@ export default function Todo({
       </header>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {tasks.notes.length > 0 && (
-          <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Notes · {tasks.notesPath}
-            </p>
-            <ul className="mt-1 space-y-1 text-xs">
-              {tasks.notes.map((n) => (
-                <li key={n.heading}>
+        <div aria-label="Notes" className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+            Notes · {tasks.notesPath}
+          </p>
+          <ul className="mt-1 space-y-1 text-xs">
+            {tasks.notes.map((n) => (
+              <li key={n.heading} className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1">
                   <span className="font-medium">{n.heading}</span>
                   {n.gist && <span className="text-slate-500"> — {n.gist}</span>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+                </span>
+                <button
+                  onClick={() => void changeNotes(() => removeTodoNote(n.heading))}
+                  disabled={noteBusy}
+                  title="Take this entry out of the notes file; the history keeps it"
+                  className="shrink-0 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] disabled:opacity-50"
+                >
+                  Done
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void addNote();
+            }}
+            className="mt-2 flex flex-wrap gap-2"
+          >
+            <input
+              value={heading}
+              onChange={(e) => setHeading(e.target.value)}
+              placeholder="New entry"
+              aria-label="New entry"
+              className="w-56 rounded border border-slate-300 px-2 py-0.5 text-xs"
+            />
+            <input
+              value={detail}
+              onChange={(e) => setDetail(e.target.value)}
+              placeholder="Details, if any"
+              aria-label="Details"
+              className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-0.5 text-xs"
+            />
+            <button
+              type="submit"
+              disabled={noteBusy || !heading.trim()}
+              className="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-40"
+            >
+              Add
+            </button>
+          </form>
+          {noteError && <p className="mt-1 text-[11px] text-red-700">{noteError}</p>}
+        </div>
 
         {drift && drift.differ.length > 0 && (
           <div

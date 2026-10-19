@@ -65,6 +65,61 @@ def notes() -> list[dict]:
     return out
 
 
+def _sections() -> tuple[str, list[tuple[str, str]]]:
+    """The notes file as its preamble and (heading, whole section text) pairs."""
+    text = NOTES.read_text(encoding="utf-8") if NOTES.is_file() else ""
+    parts = re.split(r"(?m)^(?=## )", text)
+    head, rest = (parts[0], parts[1:]) if parts and not parts[0].startswith("## ") else ("", parts)
+    return head, [(s.split("\n", 1)[0][3:].strip(), s) for s in rest]
+
+
+def _write(head: str, sections: list[tuple[str, str]], done: str) -> None:
+    from api import records
+
+    body = "".join(s if s.endswith("\n") else s + "\n" for _, s in sections)
+    if body and head and not head.endswith("\n\n"):
+        head = head.rstrip("\n") + "\n\n"
+    NOTES.parent.mkdir(parents=True, exist_ok=True)
+    entities.save_text(NOTES, (head + body).rstrip("\n") + "\n")
+    records.touch(done, NOTES)
+
+
+def add_note(heading: str, text: str = "") -> list[dict]:
+    """Add an entry to the working notes, at the end. -> the notes as listed.
+
+    One `##` section, the same shape as the entries written by hand, so the
+    file stays readable on its own and a hand-written entry and one added here
+    are the same thing.
+    """
+    heading = " ".join(heading.split())
+    if not heading:
+        raise ValueError("an entry needs a heading")
+    head, sections = _sections()
+    if any(h == heading for h, _ in sections):
+        raise ValueError(f"there is already an entry called {heading!r}")
+    if not NOTES.is_file():
+        head = "# Open corpus work\n\n"
+    section = f"## {heading}\n" + (f"\n{text.strip()}\n" if text.strip() else "")
+    if sections:
+        last_heading, last = sections[-1]
+        sections[-1] = (last_heading, last.rstrip("\n") + "\n\n")
+    _write(head, sections + [(heading, section)], f"Add {heading} to the working notes")
+    return notes()
+
+
+def remove_note(heading: str) -> list[dict]:
+    """Take an entry out of the working notes once it is done. The history keeps it."""
+    head, sections = _sections()
+    kept = [(h, s) for h, s in sections if h != heading]
+    if len(kept) == len(sections):
+        raise KeyError(heading)
+    if kept:
+        last_heading, last = kept[-1]
+        kept[-1] = (last_heading, last.rstrip("\n") + "\n")
+    _write(head, kept, f"Mark {heading} done in the working notes")
+    return notes()
+
+
 def survey() -> dict:
     """Every writing task the corpus can be asked about, grouped by kind."""
     empty, thin, uncompiled, decisions, untracked = [], [], [], [], []

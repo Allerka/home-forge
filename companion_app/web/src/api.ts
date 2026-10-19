@@ -1360,6 +1360,21 @@ export function listWritingTasks() {
   return json<WritingTasks>("/api/todo");
 }
 
+/** Add an entry to the working notes. -> the notes as now listed. */
+export function addTodoNote(heading: string, text: string) {
+  return json<{ notes: WritingTasks["notes"] }>("/api/todo/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ heading, text }),
+  });
+}
+
+/** Take a finished entry out of the working notes. The history keeps it. */
+export function removeTodoNote(heading: string) {
+  return json<{ notes: WritingTasks["notes"] }>(
+    `/api/todo/notes?heading=${encodeURIComponent(heading)}`, { method: "DELETE" });
+}
+
 /** Articles whose file heading and World Anvil title differ. */
 export type TitleDrift = {
   differ: { slug: string; wa_id: string; file: string; site: string }[];
