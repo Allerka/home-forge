@@ -46,6 +46,9 @@ PAIRS: tuple[tuple[tuple[str, str], tuple[str, str]], ...] = (
     (("landmark", "person"), ("person", "locations")),
     (("vehicle", "owner"), ("person", "vehicles")),
     (("vehicle", "vehicleLocation"), ("landmark", "vehiclesPresent")),
+    # Seen once in the saved copies; World Anvil confirmed it by refusing a
+    # write to the organization's end (see INVERSE in wa/sidebar.py).
+    (("person", "church"), ("organization", "divines")),
     # The same field on both ends: neither is the one it shows on.
     (("organization", "neighbors"), ("organization", "neighbors")),
 )
