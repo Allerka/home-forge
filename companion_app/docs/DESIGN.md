@@ -774,7 +774,9 @@ delete. `PUT /todo` with `title`, `description`, `priority`, `isCompleted`,
 value reads back as sent; `PATCH /todo?id=` changes `description`, `priority`
 and `isCompleted` the same way. Setting `isCompleted` to 3 left
 `completionDate` empty. The listing carries `description`, so the page needs
-no read per item. No reading at any granularity has a field for Archive.
+no read per item. Archive is not a field: it is a fifth status, 4, which the
+site's menu lists apart from the other four, and its Open and Archived tabs
+are the list filtered on it. Unlinking an article is `article: null`.
 
 ## 10. Open questions
 

@@ -112,6 +112,7 @@ def main() -> int:
     sync.links_in_pairs_are_listed_once()
     todo.notes_are_added_and_marked_done()
     todo.the_world_todo_list_reads_as_shown()
+    todo.a_todo_item_is_written_and_read_back()
     converter.the_converter_on_invented_input()
     surface.the_http_surface_answers_for_everything()
     contract.the_contract_reader_holds()

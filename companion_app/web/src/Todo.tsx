@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import type { TitleDrift, TodoNote, WorldTodo, WritingTasks } from "./api";
+import type { TitleDrift, TodoNote, WritingTasks } from "./api";
+import WorldTodoList from "./WorldTodoList";
 import {
-  addTodoNote, listTitleDrift, listWorldTodos, listWritingTasks, readable, removeTodoNote,
-  useTitle,
+  addTodoNote, listTitleDrift, listWritingTasks, readable, removeTodoNote, useTitle,
 } from "./api";
 
 /**
@@ -35,12 +35,6 @@ export default function Todo({
     listTitleDrift().then(setDrift).catch(() => {});
   }, []);
 
-  // The world's own TODO list, read from the site. Left out when it cannot be
-  // read, which on a desktop in offline mode is always.
-  const [online, setOnline] = useState<WorldTodo[] | null>(null);
-  useEffect(() => {
-    listWorldTodos().then((r) => setOnline(r.todos)).catch(() => {});
-  }, []);
 
   async function refreshDrift() {
     setDriftBusy(true);
@@ -257,48 +251,7 @@ export default function Todo({
       </header>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {online && online.length > 0 && (
-          <div aria-label="World Anvil TODO list" className="mb-4 rounded border border-slate-200 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              World Anvil&apos;s TODO list · {online.length}
-            </p>
-            <table className="mt-1 w-full text-left text-xs">
-              <thead className="text-[11px] text-slate-500">
-                <tr>
-                  <th className="w-16 py-0.5 pr-2 font-medium">Priority</th>
-                  <th className="w-24 py-0.5 pr-2 font-medium">Status</th>
-                  <th className="py-0.5 pr-2 font-medium">Item</th>
-                  <th className="py-0.5 pr-2 font-medium">Description</th>
-                  <th className="py-0.5 font-medium">Article</th>
-                </tr>
-              </thead>
-              <tbody>
-                {online.map((t) => (
-                  <tr key={t.id} className="border-t border-slate-100 align-top">
-                    <td className="py-1 pr-2 text-slate-600">{t.priorityName || "–"}</td>
-                    <td className="py-1 pr-2 text-slate-600">{t.statusName || "–"}</td>
-                    <td className="py-1 pr-2 font-medium">{t.title}</td>
-                    <td className="py-1 pr-2 whitespace-pre-wrap text-slate-600">
-                      {t.description || <span className="text-slate-400">none</span>}
-                    </td>
-                    <td className="py-1">
-                      {t.article?.slug ? (
-                        <button onClick={() => onOpen(t.article!.slug!)}
-                          className="text-sky-700 hover:underline">
-                          {t.article.title}
-                        </button>
-                      ) : t.article ? (
-                        <span>{t.article.title}</span>
-                      ) : (
-                        <span className="text-slate-400">none</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <WorldTodoList onOpen={onOpen} />
 
         <div aria-label="Notes" className="mb-4 rounded border border-slate-200 bg-slate-50 p-3">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">

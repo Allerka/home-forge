@@ -88,3 +88,62 @@ def the_world_todo_list_reads_as_shown() -> None:
           and by["d"]["article"] is None)
     check("unfinished come first, highest priority first, none counting as Normal",
           [t["id"] for t in shown] == ["b", "c", "d", "a"], str([t["id"] for t in shown]))
+
+
+def a_todo_item_is_written_and_read_back() -> None:
+    """Adding and changing an item: what is sent, and what is believed.
+
+    The site is stood in for. World Anvil answers a write it ignored with the
+    same success as one it kept, so each is read back before it is reported.
+    """
+    print("\nwriting World Anvil's TODO list")
+    from wa import todos
+
+    held: dict[str, dict] = {}
+    sent: list[tuple[str, dict]] = []
+    keeps = [True]
+
+    def write(method, params, payload):  # noqa: ANN001, ANN202
+        sent.append((method, dict(payload)))
+        ident = (params or {}).get("id") or f"made-{len(held)}"
+        item = held.setdefault(ident, {"id": ident})
+        if keeps[0]:
+            for key, value in payload.items():
+                item[key] = value
+        return {"success": True, "id": ident}
+
+    was = todos._write, todos.read
+    try:
+        todos._write = write
+        todos.read = lambda ident: dict(held[ident])
+        made = todos.create(" Write the Bastion ", "who built it", 2, 0, "art-1")
+        check("an item is made with every value, its title trimmed",
+              sent[-1] == ("PUT", {"title": "Write the Bastion", "description": "who built it",
+                                   "priority": 2, "isCompleted": 0,
+                                   "world": {"id": todos.wa_categories.WORLD},
+                                   "article": {"id": "art-1"}}), str(sent[-1]))
+        check("and comes back as read", made["title"] == "Write the Bastion")
+
+        todos.update(made["id"], {"isCompleted": todos.ARCHIVED, "article": ""})
+        check("a change sends only what changed, an empty article as none",
+              sent[-1] == ("PATCH", {"isCompleted": 4, "article": None}), str(sent[-1]))
+
+        for bad, why in (({"isCompleted": 9}, "a status the menu does not offer"),
+                         ({"priority": 5}, "a priority the menu does not offer"),
+                         ({"title": "  "}, "an empty title"),
+                         ({"colour": "red"}, "a field an item does not have")):
+            count = len(sent)
+            try:
+                todos.update(made["id"], bad)
+                check(f"refuses {why}", False)
+            except ValueError:
+                check(f"refuses {why}, sending nothing", len(sent) == count)
+
+        keeps[0] = False
+        try:
+            todos.update(made["id"], {"priority": -2})
+            check("a change the site did not keep is said", False)
+        except RuntimeError as exc:
+            check("a change the site did not keep is said", "priority" in str(exc), str(exc))
+    finally:
+        todos._write, todos.read = was
