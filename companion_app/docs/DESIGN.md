@@ -763,9 +763,11 @@ position, not a flag: the panel offers Incomplete, In Progress, In Review and
 Complete, and with Dustfall Desert set to In Review it read 2 while Constitution
 Class, In Progress, read 1. Incomplete as 0 and Complete as 3 follow from the
 order and have not been seen yet. Archive sits apart from the four in the menu
-and is not yet seen in a reading either. Changing Constitution Class's priority
-made `priority` -1, so it runs either side of zero; the menu's options are not
-yet matched. Neither creating (`PUT /todo`) nor updating has been tried.
+and is not yet seen in a reading either. `priority` runs either side of zero
+down the menu's Critical, High, Normal, Low, Trivial: Dustfall Desert at High
+read 1 and Constitution Class at Low read -1, so Critical is 2, Normal 0 and
+Trivial -2 by the same order. `wa/todos.py` names both. Neither creating
+(`PUT /todo`) nor updating has been tried.
 
 ## 10. Open questions
 
