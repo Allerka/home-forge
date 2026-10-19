@@ -768,8 +768,8 @@ down the menu's Critical, High, Normal, Low, Trivial: Dustfall Desert at High
 read 1 and Constitution Class at Low read -1, so Critical is 2, Normal 0 and
 Trivial -2 by the same order. `wa/todos.py` names both.
 
-Writing works, tried 19 October 2026 on three test items the author then
-deleted. `PUT /todo` with `title`, `description`, `priority`, `isCompleted`,
+Writing works, tried 19 October 2026 on three test items made for the author to
+delete. `PUT /todo` with `title`, `description`, `priority`, `isCompleted`,
 `world: {id}` and optionally `article: {id}` creates one, private, and each
 value reads back as sent; `PATCH /todo?id=` changes `description`, `priority`
 and `isCompleted` the same way. Setting `isCompleted` to 3 left
