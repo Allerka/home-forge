@@ -766,8 +766,15 @@ order and have not been seen yet. Archive sits apart from the four in the menu
 and is not yet seen in a reading either. `priority` runs either side of zero
 down the menu's Critical, High, Normal, Low, Trivial: Dustfall Desert at High
 read 1 and Constitution Class at Low read -1, so Critical is 2, Normal 0 and
-Trivial -2 by the same order. `wa/todos.py` names both. Neither creating
-(`PUT /todo`) nor updating has been tried.
+Trivial -2 by the same order. `wa/todos.py` names both.
+
+Writing works, tried 19 October 2026 on three test items the author then
+deleted. `PUT /todo` with `title`, `description`, `priority`, `isCompleted`,
+`world: {id}` and optionally `article: {id}` creates one, private, and each
+value reads back as sent; `PATCH /todo?id=` changes `description`, `priority`
+and `isCompleted` the same way. Setting `isCompleted` to 3 left
+`completionDate` empty. The listing carries `description`, so the page needs
+no read per item. No reading at any granularity has a field for Archive.
 
 ## 10. Open questions
 

@@ -303,6 +303,10 @@ describe("World Anvil's TODO list", () => {
     expect(await screen.findByText(/World Anvil's TODO list/)).toBeDefined();
     expect(screen.getByText("In Review")).toBeDefined();
     expect(screen.getByText("High")).toBeDefined();
+    for (const heading of ["Priority", "Status", "Item", "Description", "Article"]) {
+      expect(screen.getByRole("columnheader", { name: heading })).toBeDefined();
+    }
+    expect(screen.getByText("check the dunes")).toBeDefined();
     await userEvent.click(screen.getByRole("button", { name: "Dustfall Desert" }));
     expect(onOpen).toHaveBeenCalledWith("dustfall-desert");
   });
