@@ -330,8 +330,8 @@ Icon, Title, Pronunciation, Subheading, Credits, Storyteller Seeds.
 | Education | `education` | textarea |
 | Infrastructure | `infrastructure` | textarea |
 | Mythology | `mythos` | textarea |
-| origins | `origins` | textarea |
-| cosmology | `cosmology` | textarea |
+| Divine Origins | `origins` | textarea |
+| Cosmological Views | `cosmology` | textarea |
 | Tenets of Faith | `tenets` | textarea |
 | Ethics | `ethics` | textarea |
 | Worship | `worship` | textarea |

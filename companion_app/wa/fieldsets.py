@@ -31,7 +31,7 @@ _DIVINE = ("Divine Domains", "Artifacts", "Holy Books & Codes", "Divine Symbols 
            "Tenets of Faith", "Holidays", "Divine Goals", "Classification")
 
 # Organization's faith fields, the Religion preset's share of the template.
-_FAITH = ("Mythology", "origins", "cosmology", "Tenets of Faith", "Ethics", "Worship",
+_FAITH = ("Mythology", "Divine Origins", "Cosmological Views", "Tenets of Faith", "Ethics", "Worship",
           "Priesthood", "Granted Divine Powers", "Sects", "Deities", "Divines")
 
 # Organization's Military preset: the fields a formation fills in.
