@@ -70,15 +70,14 @@ it sits in the Footer.
 
 Points where the editor disagrees with what the corpus records:
 
-- **Organization has no Wildlife field.** The nations' field list in CLAUDE.md includes
-  one. The Organization template's body runs Structure, Culture, Public Agenda, Assets,
-  History, Disbandment, Demography and Population, Territories, Military, Technological
-  Level, Religion, Foreign Relations, Laws, Agriculture & Industry, Trade & Transport,
-  Education, Infrastructure, then the faith fields. Wildlife text in a nation article is
-  sitting in some other field and needs tracing.
+- **Organization has no Wildlife field.** The nations' field list in CLAUDE.md included
+  one. Wildlife is written inside Territory. The template's labels are those in the
+  Organization table below: Organization structure, Demography & Population, Territory,
+  Technological and Scientific Level, Political Intrigue & Influence and so on. Older
+  notes gave Structure, Demography and Population, Territories and Technological Level.
 - **The label mismatch flagged for Religion does not exist.** Religion is the Organization
-  template unchanged, so the labels are Demography and Population, Territories, and
-  Technological Level in both. The variant adds nothing and removes nothing.
+  template unchanged, so a nation and a faith carry the same labels. The variant adds
+  nothing and removes nothing.
 - **Settlement's geography field is labelled "Settlement" in the editor**, not "Geography",
   though its prompt text asks for the location's geographic features. Its key is
   `geography`.
