@@ -288,6 +288,11 @@ INVERSE = {
     # World Anvil refused a push of Order of Dawn's Divines with 422, "Tried to
     # update association from owned side (divines)", on 20 October 2026.
     "organization.divines": "each person's Church/Cult",
+    # Refused for Wei Han Lu with 422, "Tried to update association from owned
+    # side (locations)", on 23 October 2026. Other ends a relationship shows on
+    # do take writes (an ethnicity's Related Locations, a language's Related
+    # Ethnicities), so only an end World Anvil has refused is listed here.
+    "person.locations": "each settlement's or landmark's Ruler / Owner",
 }
 
 # Fields marked in the reference as filled in from other articles, and the
