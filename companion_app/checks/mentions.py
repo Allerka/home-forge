@@ -185,6 +185,26 @@ def titles_follow_the_site() -> None:
                   ", ".join(found))
             check("the target is still the article",
                   found.get("selftest new name", [{}])[0].get("target") == f"location:{ident}")
+
+            # A rename pushed from here lands in the saved copy first; the list,
+            # read up to five minutes before, still has the old title. Wei Li
+            # Zhen was offered as "Wei Li" that way after his rename was pushed.
+            import os as _os
+            import time as _t
+            copy = folder / f"{ident}.json"
+            copy.write_text(json.dumps({"id": ident, "title": "Selftest Pushed Name",
+                                        "templateType": "location"}), encoding="utf-8")
+            later = _t.time() + 60
+            _os.utime(copy, (later, later))
+            found = autolink._catalogue()
+            check("a copy saved after the list was read wins over the list",
+                  "selftest pushed name" in found and "selftest new name" not in found,
+                  ", ".join(found))
+            # Put the copy back as it was: older than the list, under its old title.
+            copy.write_text(json.dumps({"id": ident, "title": "Selftest Old Name",
+                                        "templateType": "location"}), encoding="utf-8")
+            earlier = _t.time() - 120
+            _os.utime(copy, (earlier, earlier))
             check("a list read a moment ago is fresh and one never read is not",
                   wa_titles.age() is not None and wa_titles.age() < 5)
             wa_titles.PATH = pathlib.Path(scratch) / "_none.json"

@@ -67,10 +67,10 @@ def build_index() -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
     it links like any unambiguous name.
     """
     candidates: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
-    listed = wa_titles.load()
+    listed, listed_at = wa_titles.load(), wa_titles.read_at()
     for path in sorted(CACHE.glob("*.json")):
         article = json.loads(path.read_text(encoding="utf-8"))
-        title = (listed.get(article.get("id")) or article.get("title") or "").strip()
+        title = _title(article, path, listed, listed_at)
         kind = article.get("templateType") or ""
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
@@ -287,18 +287,36 @@ CONTEXT = 70          # characters of the sentence shown either side of a name
 _INDEX: dict = {}
 
 
+def _title(article: dict, path: pathlib.Path, listed: dict[str, str],
+           listed_at: float) -> str:
+    """An article's title now: the world list's, unless this copy is newer.
+
+    The cached article holds the title it had when it was last pushed or pulled,
+    so a rename made on the site is in the list and not in the copy. A rename
+    pushed from here is the other way round: the push reads the article back
+    into the copy, and the list, read up to five minutes earlier, still has the
+    old title. Taking the list's every time left Wei Li Zhen offered as "Wei
+    Li" after his rename was pushed.
+    """
+    try:
+        newer = path.stat().st_mtime > listed_at
+    except OSError:
+        newer = False
+    if newer:
+        return (article.get("title") or listed.get(article.get("id")) or "").strip()
+    return (listed.get(article.get("id")) or article.get("title") or "").strip()
+
+
 def _catalogue() -> dict[str, list[dict]]:
     """Every article on World Anvil by lower-cased title, all that hold it."""
     found: dict[str, list[dict]] = collections.defaultdict(list)
-    listed = wa_titles.load()
+    listed, listed_at = wa_titles.load(), wa_titles.read_at()
     for path in sorted(CACHE.glob("*.json")):
         try:
             article = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        # The title the site lists now wins over the cached article's, which
-        # holds the title it had when it was last pushed or pulled.
-        title = (listed.get(article.get("id")) or article.get("title") or "").strip()
+        title = _title(article, path, listed, listed_at)
         kind = article.get("templateType") or ""
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
