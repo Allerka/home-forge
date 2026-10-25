@@ -119,6 +119,20 @@ HEADING_TO_BB = {v: k for k, v in HEADING_TO_MD.items()}
 HEADING_BB_RE = re.compile(r"^\[(h[1-4])\](.*)\[/\1\]$")
 HEADING_MD_RE = re.compile(r"^(#{3,6}) (.*)$")
 
+# Spoilers are written as Discord writes them, ||hidden||. The pair is matched
+# across the whole field, so a spoiler may run over several lines or paragraphs.
+SPOILER_MD_RE = re.compile(r"\|\|(.+?)\|\|", re.S)
+SPOILER_BB_RE = re.compile(r"\[spoiler\](.*?)\[/spoiler\]", re.S | re.I)
+
+
+def spoilers_to_bb(text):
+    return SPOILER_MD_RE.sub(r"[spoiler]\1[/spoiler]", text)
+
+
+def spoilers_to_md(text):
+    return SPOILER_BB_RE.sub(r"||\1||", text)
+
+
 # Tags carrying an id or a payload have no markdown equivalent and pass through
 # untouched in both directions: [familytree:uuid], [img:uuid], [block:uuid].
 PASSTHROUGH_RE = re.compile(r"^\[[a-zA-Z][a-zA-Z0-9]*:[^\]]*\]$")
@@ -168,6 +182,7 @@ def bb_to_md(text):
     # return at the end of every line of a canon file, which is invisible in a
     # diff and leaves the corpus mixed.
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = spoilers_to_md(text)
     if "[row]" in text:
         text = re.sub(r"\s*\[(/?(?:row|col3))\]\s*", r"\n[\1]\n", text)
         text = split_inline_lists(text).strip("\n")
@@ -277,7 +292,7 @@ def md_to_bb(text):
             continue
         out.append(inline_to_bb(line))
         i += 1
-    return "\n".join(out)
+    return spoilers_to_bb("\n".join(out))
 
 
 # --------------------------------------------------------------------------
