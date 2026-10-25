@@ -113,6 +113,13 @@ def converter_handles_the_corpus() -> None:
           "[/ul]After." in bb.replace("\n", ""), bb[-40:])
     check("and gets it back on the way in", W.md_to_bb(W.bb_to_md(bb)) == bb)
 
+    md = "He ||dies in the end||.\n\n||Two\n\nparagraphs.||"
+    bb = W.md_to_bb(md)
+    check("a ||spoiler|| goes out as a spoiler tag",
+          "He [spoiler]dies in the end[/spoiler]." in bb
+          and "[spoiler]Two\n\nparagraphs.[/spoiler]" in bb, bb)
+    check("and comes back as pipes", W.bb_to_md(bb) == md, W.bb_to_md(bb))
+
     for level, hashes in ((1, "###"), (2, "####"), (3, "#####"), (4, "######")):
         tag = f"[h{level}]Deep[/h{level}]"
         check(f"h{level} maps to {hashes}",
