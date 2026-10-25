@@ -810,7 +810,10 @@ The five gaps this section previously listed are closed:
 3. Round-trip coverage: 47 entities have a derived copy and every one
    regenerates byte for byte.
 4. The converter handles the whole markup set in the corpus, headings, ordered
-   lists and id-carrying blocks included.
+   lists and id-carrying blocks included. Spoilers are `||text||` in canon
+   and `[spoiler]text[/spoiler]` on the site, the form read back on 25 October
+   2026 from a Durandal Character article, where the tag sits mid-sentence
+   inside a field.
 5. The manifest exists, and a push updates it.
 
 `selftest.py` holds the invariants and runs without credentials or network.
