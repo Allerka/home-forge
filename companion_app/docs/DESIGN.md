@@ -151,7 +151,10 @@ file never ran. The author had published and the article had not moved.
 
 **Clearing a sidebar value.** A Vital Statistics row written with nothing after
 its label (`- **Given Name:**`) clears that field: a text field is sent empty,
-a link to one article is sent as `null`, and a link to several as `[]`. A row
+a link to one article is sent as `null`, and a link to several as `[]`. A
+number is sent as `null` too: the years and Age sit in numeric columns, and an
+empty string for one was refused whole with a 422 quoting the database update
+(`UPDATE people SET dod = ?, age = ?`). Every empty one reads back as `null`. A row
 taken out of the block says nothing about the field, and the site keeps what it
 holds, the same difference an empty body heading and a missing one make.
 Removing rows from Tai Tzu-Lan's sidebar changed nothing on the article, which

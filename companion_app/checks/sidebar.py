@@ -571,3 +571,14 @@ def an_emptied_row_clears_its_field() -> None:
             {"key": "gone", "clear": True, "multi": False, "differs": False}]})
     check("a cleared link goes as null, several as an empty list, and an empty one not at all",
           payload == {"one": None, "many": []}, str(payload))
+
+    # A number goes empty as null: an empty string for Age or a year was
+    # refused whole, with a 422 naming the database update.
+    person = pick("a Person article", lambda e: e.template == "person")
+    if person:
+        payload = publish._payload(
+            {"slug": person.slug, "changed": [{"key": "age"}, {"key": "dod"}, {"key": "firstname"}],
+             "sidebarLinks": [], "sidebarPanel": None, "metadata": []},
+            {"age": "", "dod": "", "firstname": ""})
+        check("Age and the years clear with null, and a name with an empty string",
+              payload == {"age": None, "dod": None, "firstname": ""}, str(payload))
