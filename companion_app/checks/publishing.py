@@ -1969,6 +1969,12 @@ def a_job_outlives_its_page() -> None:
     from api import main as routes
     from api import publish
 
+    # The throttle below is switched off by replacing time.sleep, which is the
+    # one time module everything shares, so these waits keep the real one.
+    # Without it they spun flat out against the job's thread, and the check
+    # took twenty to thirty seconds where it needs one.
+    pause = clock.sleep
+
     # Generous, because reading the corpus listing off OneDrive has taken
     # longer than five seconds on a bad run.
     def settled(limit: float = 60.0) -> dict:
@@ -1977,7 +1983,7 @@ def a_job_outlives_its_page() -> None:
             now = jobs.current()
             if not now["running"]:
                 return now
-            clock.sleep(0.02)
+            pause(0.02)
         return jobs.current()
 
     # Held at the second article until released, so the job can be looked at
@@ -2013,7 +2019,7 @@ def a_job_outlives_its_page() -> None:
 
         ends = clock.monotonic() + 60
         while clock.monotonic() < ends and jobs.current()["now"] != "Norland":
-            clock.sleep(0.02)
+            pause(0.02)
         midway = jobs.current()
         check("while it runs it says how far it has got and which is in hand",
               midway["done"] == 1 and midway["total"] == 3
