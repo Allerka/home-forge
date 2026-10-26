@@ -1051,7 +1051,9 @@ def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
     path = find(slug)
     text = _read(path)
     span = _section_span(text, SIDEBAR_SECTION)
-    lines = ["- **%s:** %s" % (r.get("label", "").strip(), r.get("value", "").strip())
+    # An emptied row ends at its colon, with no space after it to show in a
+    # diff or trip a comparison.
+    lines = [("- **%s:** %s" % (r.get("label", "").strip(), r.get("value", "").strip())).rstrip()
              for r in rows if r.get("label", "").strip()]
     block = "\n".join(lines)
 

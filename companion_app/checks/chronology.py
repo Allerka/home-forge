@@ -324,6 +324,34 @@ def the_legacy_chronology_holds() -> None:
     check("one linked to another calendar is taken",
           not refused(lambda: ad.check_calendar({"calendar": {"id": 100999}})))
 
+    # Prose is rewritten in a scratch copy of the markdown, never the corpus's.
+    was = ad.SOURCE
+    scratch = pathlib.Path(tempfile.mkdtemp()) / "chronology.md"
+    scratch.write_text(
+        "---\nentity: x\n---\n\n**4100 AD:** First.\n\n**4100 AD:** Second.\n\n"
+        "**4200 AD:** Last dated.\n\n## Undated\n\n**Loose:** No year.\n",
+        encoding="utf-8")
+    ad.SOURCE = scratch
+    try:
+        now = ad.set_text("4100#2", "Second,\nrewritten.")
+        check("an entry's prose is rewritten in the markdown",
+              now["body"] == "Second,\nrewritten." and now["key"] == "4100#2", now["body"])
+        ad.set_text("4200", "Last, rewritten.")
+        held = scratch.read_text(encoding="utf-8")
+        check("its neighbours and the undated section are left as they were",
+              "**4100 AD:** First.\n\n**4100 AD:** Second,\nrewritten.\n\n" in held
+              and "**4200 AD:** Last, rewritten.\n\n## Undated\n\n**Loose:** No year.\n"
+              in held, held)
+        check("an empty text is refused", refused(lambda: ad.set_text("4100", "  ")))
+        try:
+            ad.set_text("3999", "x")
+            missing = False
+        except KeyError:
+            missing = True
+        check("so is a year the file has no entry for", missing)
+    finally:
+        ad.SOURCE = was
+
 
 def an_entry_carries_its_type_and_links() -> None:
     """The Type and the related articles, as World Anvil names them.
