@@ -361,13 +361,15 @@ def a_failed_call_is_said_in_words() -> None:
     # articles answer from their saved copies, and the run of failures this
     # is about never came.
     was = (wa_push.BASE, reading.PAUSES, publish.sync_categories,
-           publish.sync_states, publish._world_article_stubs)
+           publish.sync_states, publish._world_article_stubs, publish.pending_histories)
 
     def no_listing() -> list[dict]:
         raise publish.PublishError("the world listing could not be reached")
 
     try:
         publish._world_article_stubs = no_listing
+        publish.pending_histories = lambda watch=None: {  # noqa: ARG005
+            "entries": [], "untitled": 0, "unreadable": []}
         wa_push.BASE = "https://not-a-real-host.invalid/api"
         reading.PAUSES = (0, 0)
         publish.sync_categories = lambda commit=True: {  # noqa: ARG005
@@ -377,7 +379,8 @@ def a_failed_call_is_said_in_words() -> None:
         plan = publish.plan_all(only_changed=False)
     finally:
         (wa_push.BASE, reading.PAUSES, publish.sync_categories,
-         publish.sync_states, publish._world_article_stubs) = was
+         publish.sync_states, publish._world_article_stubs,
+         publish.pending_histories) = was
     stops_at = publish.UNANSWERED_IN_A_ROW
     check("a bulk check stops when nothing is answering",
           plan["considered"] == stops_at and len(plan["unreadable"]) == stops_at,

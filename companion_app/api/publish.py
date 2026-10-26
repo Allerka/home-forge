@@ -3044,6 +3044,9 @@ def create_history(key: str, book: str = "ce") -> dict:
             raise _failure(exc, "reading the new entry back") from exc
         failed = [k for k, v in linked.items()
                   if not _chronicle("ce").related_landed(v, after.get(k))]
+    if not failed:
+        # What an update would send now, so a check sees nothing to resend.
+        _remember_sent(wa_id, chronology.update_payload({**entry, "wa_id": wa_id}))
     return {**entry, "wa_id": wa_id, "created": True, "failed": failed}
 
 
@@ -3112,25 +3115,138 @@ def update_history(key: str, book: str = "ce") -> dict:
     # Every field that was sent is read back, the way an article push does it.
     # Checking the title and the significance alone meant the prose could fail
     # to land and the entry still report itself verified.
-    module_normalise = module.normalise
-    landed, failed = {}, []
+    # The Types are the world's, so one read off either timeline is offered on both.
+    _chronicle("ce").remember_type(after.get("category"))
+    failed = _history_differs(payload, after, module)
+    landed = {key: after.get(key) for key in payload}
+    if not failed:
+        _remember_sent(entry["wa_id"], payload)
+    return {**entry, "updated": True, "verified": not failed, "failed": failed,
+            "live": landed}
+
+
+def _history_differs(payload: dict, live: dict, module) -> list[str]:  # noqa: ANN001
+    """The fields of an entry's update that the live copy does not hold."""
     linked = {"category", *chronology_links()}
-    if book != "ad":
-        _chronicle(book).remember_type(after.get("category"))
+    out = []
     for key, sent in payload.items():
-        got = after.get(key)
-        landed[key] = got
+        got = live.get(key)
         if key in linked:
             # Sent as an id; read back as the whole linked article.
             if not _chronicle("ce").related_landed(sent, got):
-                failed.append(key)
+                out.append(key)
         elif isinstance(sent, str):
-            if module_normalise(got or "") != module_normalise(sent):
-                failed.append(key)
+            if module.normalise(got or "") != module.normalise(sent):
+                out.append(key)
         elif str(got) != str(sent):
-            failed.append(key)
-    return {**entry, "updated": True, "verified": not failed, "failed": failed,
-            "live": landed}
+            out.append(key)
+    return out
+
+
+# What each live timeline entry was last sent, by its World Anvil id, which a
+# date change does not move. Per machine, like the ids beside it: the server
+# is the one that pushes. A check compares an entry's update with this and
+# reads the site only for one with nothing recorded.
+HISTORY_SENT = APP / "state" / "history-sent.json"
+
+
+def _sent_histories() -> dict:
+    if not HISTORY_SENT.is_file():
+        return {}
+    return json.loads(HISTORY_SENT.read_text(encoding="utf-8"))
+
+
+def _remember_sent(wa_id: str, payload: dict) -> None:
+    held = _sent_histories()
+    held[wa_id] = payload
+    HISTORY_SENT.write_text(json.dumps(dict(sorted(held.items())), indent=2,
+                                       ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def pending_histories(watch: Watch | None = None) -> dict:
+    """The timeline entries a push would send, on both timelines.
+
+    New titled entries are created; a live one whose update differs from what
+    it was last sent is sent again, naming the fields. A live entry with
+    nothing recorded is read from World Anvil once: matching, it is recorded
+    and drops out, so after the first check only edited entries are read.
+    """
+    module = _push_module()
+    sent = _sent_histories()
+    out, unreadable, untitled = [], [], 0
+    unanswered = 0
+    if watch:
+        watch(0, 0, "the timelines", None)
+    for book in ("ce", "ad"):
+        for entry in _chronicle(book).entries():
+            row = {"book": book, "key": entry["key"], "heading": entry["heading"],
+                   "title": entry["title"]}
+            if not entry["wa_id"]:
+                if entry["titled"]:
+                    out.append({**row, "kind": "new", "fields": []})
+                else:
+                    untitled += 1
+                continue
+            payload = _chronicle(book).update_payload(entry)
+            if entry["wa_id"] in sent:
+                was = sent[entry["wa_id"]]
+                fields = sorted(k for k in payload if payload[k] != was.get(k))
+                if fields:
+                    out.append({**row, "kind": "update", "fields": fields})
+                continue
+            if unanswered >= UNANSWERED_IN_A_ROW:
+                continue
+            try:
+                live = module.fetch_history(entry["wa_id"])
+                time.sleep(module.THROTTLE)
+            except Exception as exc:  # noqa: BLE001 - said, and the rest read
+                unanswered += 1
+                unreadable.append({**row, "reason": str(_failure(exc, "reading the entry"))})
+                continue
+            unanswered = 0
+            fields = _history_differs(payload, live, module)
+            if fields:
+                out.append({**row, "kind": "update", "fields": sorted(fields)})
+            else:
+                _remember_sent(entry["wa_id"], payload)
+                sent[entry["wa_id"]] = payload
+    return {"entries": out, "untitled": untitled, "unreadable": unreadable}
+
+
+def push_histories(items: list[dict], watch: Watch | None = None) -> dict:
+    """Create or update the named timeline entries, one at a time.
+
+    `items` are {book, key}. A live entry is updated and read back; a new one
+    is created. Throttled, and stopped when several in a row go unanswered.
+    """
+    module = _push_module()
+    done, failed = [], []
+    for at, item in enumerate(items):
+        book, key = item.get("book") or "ce", item.get("key") or ""
+        if watch and watch(at, len(items), f"{book.upper()} {key}",
+                           {"sent": done, "failed": failed}):
+            break
+        if at:
+            time.sleep(module.THROTTLE)
+        try:
+            entry = next((e for e in _chronicle(book).entries() if e["key"] == key), None)
+            if entry is None:
+                raise KeyError(key)
+            result = (update_history(key, book) if entry["wa_id"]
+                      else create_history(key, book))
+            if result.get("failed"):
+                failed.append({**item, "heading": entry["heading"],
+                               "reason": "did not land: " + ", ".join(result["failed"])})
+            else:
+                done.append({**item, "heading": entry["heading"]})
+        except KeyError:
+            failed.append({**item, "heading": key, "reason": "no such entry"})
+        except PublishError as exc:
+            failed.append({**item, "heading": key, "reason": str(exc)})
+    found = {"sent": done, "failed": failed}
+    if watch:
+        watch(len(done) + len(failed), len(items), "", found)
+    return found
 
 
 def _pending(plan: dict) -> int:
@@ -3434,6 +3550,16 @@ def plan_all(slugs: list[str] | None = None, only_changed: bool = True,
         time.sleep(module.THROTTLE)
 
     found = answer()
+    # The timelines go with any check not narrowed to named articles, so a run
+    # of edits to entries goes out from here instead of one by one.
+    stopped = found["considered"] < tries.total
+    found["histories"] = None
+    if slugs is None and not stopped:
+        try:
+            found["histories"] = pending_histories(watch)
+        except PublishError as exc:
+            found["histories"] = {"entries": [], "untitled": 0, "unreadable": [],
+                                  "error": str(exc)}
     if watch:
         watch(found["considered"], tries.total, "", found)
     return found

@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type {
   BulkEntry, BulkPlan, BulkPullPlan, BulkPullResult, BulkResult, CreatedAll,
-  JobKind, PublishJob, Uncreated,
+  HistoriesSent, JobKind, PendingHistory, PublishJob, Uncreated,
 } from "./api";
 import {
   categoriesToMake, confirmCategories, ensureCategory, publishJob, readable,
@@ -12,6 +12,7 @@ import { HomepageNote } from "./HomepageList";
 import { homepageWords } from "./homepageWords";
 import PendingParentLinks from "./PendingParentLinks";
 import CoverSettings from "./CoverSettings";
+import Timelines from "./Timelines";
 
 /**
  * What a check found, kept so that opening an article does not throw it away.
@@ -69,11 +70,15 @@ type Busy = "" | "checking" | "pushing" | "creating" | "reading" | "pulling" | "
 const BUSY: Record<JobKind, Busy> = {
   check: "checking", look: "reading", pull: "pulling", push: "pushing",
   create: "creating", parents: "linking", covers: "covering",
-  sync: "reading", settle: "pushing",
+  sync: "reading", settle: "pushing", histories: "pushing",
 };
 
 /** What the progress line says a job is doing, counted and in hand. */
-const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> = {
+const COUNTING: Record<JobKind, {
+  done: string; doing: string; note: string;
+  /** What is being counted, where it is not articles. */
+  unit?: string; units?: string;
+}> = {
   check: {
     done: "Read", doing: "reading",
     note: "One request per article, a moment apiece. What has been read so far is listed below as it arrives.",
@@ -110,6 +115,10 @@ const COUNTING: Record<JobKind, { done: string; doing: string; note: string }> =
   settle: {
     done: "Settled", doing: "settling",
     note: "Differences picked on the Sync page, being applied. Its results are shown there.",
+  },
+  histories: {
+    done: "Sent", doing: "sending", unit: "timeline entry", units: "timeline entries",
+    note: "Each live entry is updated and read back; each new one is created, public.",
   },
 };
 
@@ -153,6 +162,9 @@ export default function PublishAll({
   const [was] = useState<Kept>(() => ({ ...NOTHING, ...stored<Kept>(KEPT, NOTHING) }));
   const [plan, setPlan] = useState<BulkPlan | null>(was.plan);
   const [chosen, setChosen] = useState<Set<string>>(new Set(was.chosen));
+  // Timeline entries unticked in the check. Everything found is sent unless
+  // taken out, as `book:key`.
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
   // When the kept check was taken, so the page can say rather than imply.
   const [taken, setTaken] = useState(was.at);
   const [result, setResult] = useState<BulkResult | null>(was.result);
@@ -301,6 +313,20 @@ export default function PublishAll({
       const queued = then.current;
       then.current = null;
       if (queued?.length && !j.stopped) void begin("create", { slugs: queued });
+    } else if (j.kind === "histories") {
+      const done = j.result as HistoriesSent;
+      const gone = new Set(done.sent.map((s) => `${s.book}:${s.key}`));
+      if (done.failed.length) {
+        setError(done.failed.map((f) => `${f.heading}: ${f.reason}`).join("; "));
+      }
+      setNote(`Sent ${done.sent.length} timeline entr${done.sent.length === 1 ? "y" : "ies"}.`);
+      setPlan((was) => was?.histories ? {
+        ...was,
+        histories: {
+          ...was.histories,
+          entries: was.histories.entries.filter((e) => !gone.has(`${e.book}:${e.key}`)),
+        },
+      } : was);
     } else if (j.kind === "create") {
       const done = j.result as CreatedAll;
       if (done.failed.length > 0) setError(done.failed[0].reason);
@@ -373,7 +399,8 @@ export default function PublishAll({
   }, [watching, every]);
 
   async function begin(kind: JobKind,
-                       options: { slugs?: string[]; onlyChanged?: boolean; fresh?: boolean }) {
+                       options: { slugs?: string[]; onlyChanged?: boolean; fresh?: boolean;
+                                  entries?: { book: string; key: string }[] }) {
     setError(null);
     setNote("");
     starting.current = true;
@@ -438,6 +465,7 @@ export default function PublishAll({
     forget(KEPT);
     offered.current = new Set();
     setChosen(new Set());
+    setSkipped(new Set());
     setResult(null);
     setPlan(null);
     setBack(null);
@@ -483,6 +511,19 @@ export default function PublishAll({
     }
     setResult(null);
     await begin("push", { slugs });
+  }
+
+  /** Create and update the ticked timeline entries, on both timelines. */
+  async function sendTimelines(entries: PendingHistory[]) {
+    const fresh = entries.filter((e) => e.kind === "new").length;
+    const plural = (n: number) => (n === 1 ? "y" : "ies");
+    if (!window.confirm(
+      `Send ${entries.length} timeline entr${plural(entries.length)} to World Anvil?` +
+        (fresh ? `\n\n${fresh} of them are new, and are created public.` : ""),
+    )) {
+      return;
+    }
+    await begin("histories", { entries: entries.map(({ book, key }) => ({ book, key })) });
   }
 
   async function make() {
@@ -619,8 +660,8 @@ export default function PublishAll({
                     ? job.now
                       ? `Reading ${job.now} again…`
                       : "Working out which articles to read…"
-                    : `${words.done} ${job.done} of ${job.total} article${
-                        job.total === 1 ? "" : "s"
+                    : `${words.done} ${job.done} of ${job.total} ${
+                        job.total === 1 ? words.unit ?? "article" : words.units ?? "articles"
                       }${
                         job.stopping
                           ? " · stopping after this one"
@@ -983,6 +1024,22 @@ export default function PublishAll({
               <div className="mt-3 rounded border border-red-200 bg-red-50 p-2 text-[11px] text-red-800">
                 Could not read: {plan.unreadable.map((u) => `${u.title} (${u.reason})`).join("; ")}
               </div>
+            )}
+
+            {plan.histories && (
+              <Timelines
+                found={plan.histories}
+                skipped={skipped}
+                busy={busy !== ""}
+                onToggle={(id) =>
+                  setSkipped((was) => {
+                    const next = new Set(was);
+                    if (next.has(id)) next.delete(id);
+                    else next.add(id);
+                    return next;
+                  })}
+                onSend={(entries) => void sendTimelines(entries)}
+              />
             )}
           </>
         )}

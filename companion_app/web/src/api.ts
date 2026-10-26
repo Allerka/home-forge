@@ -1608,6 +1608,8 @@ export type LegacyChronologyEntry = {
   titled: boolean;
   significance: number;
   wa_id: string | null;
+  /** The Type and linked articles, as an Common Era entry carries them. */
+  related?: EntryRelated;
 };
 
 export type LegacyChronologySurvey = {
@@ -1633,7 +1635,7 @@ export function listLegacyChronology() {
 
 export function editLegacyChronology(
   key: string,
-  patch: { title?: string; significance?: number; body?: string },
+  patch: { title?: string; significance?: number; body?: string; related?: EntryRelated },
 ) {
   return json<LegacyChronologyEntry>(
     `/api/legacy-chronology/${encodeURIComponent(key)}`,
@@ -1685,8 +1687,36 @@ export type BulkEntry = {
   settled: boolean;
 };
 
+/** A timeline entry a push would send: a new one to create, or a live one
+ *  whose update differs from what it was last sent. */
+export type PendingHistory = {
+  book: "ce" | "ad";
+  key: string;
+  heading: string;
+  title: string;
+  kind: "new" | "update";
+  fields: string[];
+};
+
+export type PendingHistories = {
+  entries: PendingHistory[];
+  /** New entries left out because they have no title yet. */
+  untitled: number;
+  unreadable: { book: string; key: string; heading: string; reason: string }[];
+  error?: string;
+};
+
+/** What sending timeline entries did. */
+export type HistoriesSent = {
+  sent: { book: string; key: string; heading: string }[];
+  failed: { book: string; key: string; heading: string; reason: string }[];
+};
+
 export type BulkPlan = {
   scope: "named" | "changed" | "everything";
+  /** The timeline entries to send, on both timelines; null when the check was
+   *  narrowed to named articles or stopped part way. */
+  histories?: PendingHistories | null;
   considered: number;
   /** How many of those were read from the site; the rest answered from a copy
    *  the world listing showed was still current. */
@@ -1807,7 +1837,7 @@ export type CreatedAll = {
 /** Which loop a job runs: a check, reading back what moved on the site,
  *  pulling it in, pushing, creating. */
 export type JobKind = "check" | "look" | "pull" | "push" | "create" | "parents" | "covers"
-  | "sync" | "settle";
+  | "sync" | "settle" | "histories";
 
 /** Which version of a difference to keep. */
 export type SyncSide = "file" | "site";
@@ -1943,6 +1973,7 @@ export type PublishJob = {
   /** The article in hand. */
   now: string;
   result: BulkPlan | BulkPullPlan | BulkResult | BulkPullResult | CreatedAll | QueuedParentsResult | CoversResult
+    | HistoriesSent
     | SyncReport | SettleResult | null;
   error: string;
   startedAt: string;
@@ -1990,7 +2021,8 @@ export function saveCovers(byTemplate: Record<string, number | null>) {
 
 export function startJob(kind: JobKind,
                          options: { slugs?: string[]; onlyChanged?: boolean;
-                                    fresh?: boolean; decisions?: SyncDecision[] } = {}) {
+                                    fresh?: boolean; decisions?: SyncDecision[];
+                                    entries?: { book: string; key: string }[] } = {}) {
   return json<PublishJob>("/api/publish/job", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

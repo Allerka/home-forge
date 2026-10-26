@@ -74,6 +74,8 @@ def main() -> int:
     chronology.the_legacy_chronology_holds()
     chronology.an_entry_carries_its_type_and_links()
     chronology.pushing_every_entry_holds()
+    chronology.a_check_finds_the_timeline_entries_to_send()
+    chronology.an_ad_entry_carries_its_links()
     publishing.what_a_push_would_send()
     publishing.publishing_commits_its_own_files()
     records.the_sweep_commits_what_publishing_does_not()
