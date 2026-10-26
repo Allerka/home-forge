@@ -1115,13 +1115,13 @@ def status(slug: str, listed: dict[str, str] | None = None) -> dict:
         plan.update(conflict=None, settled=conflict)
         conflict = None
         if not _payload(plan):
-            record(slug)
+            _record_as_read(slug)
             plan["recorded"] = True
     elif not conflict and not _payload(plan):
         from wa import manifest as wa_manifest
         known = wa_manifest.load().get(slug) or {}
         if known.get("hash") != wa_manifest.describe(path)["hash"]:
-            record(slug)
+            _record_as_read(slug)
             plan["recorded"] = True
     return plan
 
@@ -1645,7 +1645,7 @@ def pull(slug: str, commit: bool = True, keep: bool = True) -> dict:
         # The read that established this is also proof the two agree. Record it,
         # or an entity the site already matches keeps its changed mark for good.
         _cache(module, plan["wa_id"])
-        record(slug)
+        _record_as_read(slug)
         return {**plan, "pulled": [], "failed": [], "kept": None, "commit": None}
 
     # `keep` is off for a file an import has only just written, which holds
@@ -1772,6 +1772,25 @@ def _cached_title(wa_id: str) -> str | None:
     if not cached.is_file():
         return None
     return (json.loads(cached.read_text(encoding="utf-8")).get("title") or "").strip()
+
+
+def _record_as_read(slug: str) -> None:
+    """Record an entity a reading has just found matching the site, and have
+    the manifest row committed.
+
+    No publish follows to commit it, and the sweep leaves the manifest alone
+    unless something asks for it, so the row sat uncommitted on the server and
+    every deploy touching the manifest was refused: Aldwin I, after a check
+    on 25 October 2026. The sweep is woken here because a check runs as a job,
+    after the request that started it has been swept.
+    """
+    from wa import manifest as wa_manifest
+    from api import records
+
+    record(slug)
+    records.touch(f"Record {entities.summarise(entities.find(slug)).title} "
+                  "as matching World Anvil", wa_manifest.MANIFEST)
+    records.nudge(f"a reading of {slug}")
 
 
 def record(slug: str) -> None:

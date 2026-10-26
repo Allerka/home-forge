@@ -315,6 +315,26 @@ def what_a_push_would_send() -> None:
     check("a push with nothing to send still records the entity",
           recorded == [EASTMARCH] and sent["pushed"] == [], str(recorded))
 
+    # What a reading records has no publish behind it to commit it, so it asks
+    # the sweep. Left out, Aldwin I's row sat uncommitted on the server and
+    # every deploy was refused. record, touch and nudge are all replaced, so
+    # nothing is written or committed.
+    from api import records
+    from wa import manifest as wa_manifest
+    asked: list[tuple] = []
+    nudged: list[str] = []
+    was = publish.record, records.touch, records.nudge
+    try:
+        publish.record = lambda slug: None
+        records.touch = lambda done, *paths: asked.append((done, *paths))
+        records.nudge = nudged.append
+        publish._record_as_read(EASTMARCH)
+    finally:
+        publish.record, records.touch, records.nudge = was
+    check("what a reading records is committed with the manifest",
+          len(asked) == 1 and asked[0][1:] == (wa_manifest.MANIFEST,)
+          and "matching World Anvil" in asked[0][0] and len(nudged) == 1, str(asked))
+
     from api import chronology
     ranged = {"key": "1-Primo-1", "year": 277, "month": "Tertio", "day_start": 8,
               "day_end": 10, "title": "T", "body": "text", "significance": 2}
