@@ -1312,7 +1312,7 @@ def _tidy_clears(slug: str) -> list[str]:
     done = wa_sidebar.sent_clears(path, entities.summarise(path).template)
     if done:
         rows = entities.detail(slug)["sidebar"]
-        entities.rewrite_sidebar(slug, [r for r in rows
+        entities.rewrite_sidebar(slug, keep_cleared=False, rows=[r for r in rows
                                         if r["label"] not in done or r["value"].strip()])
     return done
 

@@ -159,10 +159,14 @@ is what prompted this. `null` is the clear World Anvil takes for a parent link;
 for the other sidebar links it is the same shape and the read-back confirms it,
 the first push of one being its test.
 
-Deleting a row in the editor writes it empty when the field is one a push
-sends, and the push takes the row out once the site is confirmed empty there
-(`_tidy_clears`, before the hash is recorded), so the file ends as though the
-row had simply been deleted. A missing row is never read as a clear on its
+Deleting a row writes it empty when the field is one a push sends and the
+article is on World Anvil, and the push takes the row out once the site is
+confirmed empty there (`_tidy_clears`, before the hash is recorded), so the
+file ends as though the row had simply been deleted. The save does this
+itself (`entities.rewrite_sidebar`): the editor empties the row too, but a
+value deleted first and the row removed after still dropped it, and Aldwin
+I's Given Name and Family Name went on showing on the site. Only the push's
+tidying and a sync that takes the site's empty side remove such a row. A missing row is never read as a clear on its
 own: many articles hold sidebar values on the site that were never rows in the
 file, and a check would offer to wipe them all.
 

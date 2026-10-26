@@ -1040,15 +1040,45 @@ def rename(slug: str, title: str | None = None,
     return detail(target_slug)
 
 
-def rewrite_sidebar(slug: str, rows: list[dict[str, str]]) -> dict:
+def _keep_removed(path: pathlib.Path, rows: list[dict[str, str]]) -> list[dict[str, str]]:
+    """These rows, with any sent field the file held and they leave out put back empty.
+
+    Each goes back where it stood, so the block keeps its order.
+    """
+    from wa import sidebar as wa_sidebar
+    template = summarise(path).template
+    sends = {r["label"].lower() for r in wa_sidebar.field_choices(template)
+             if not r.get("composed") and not r.get("inverse")}
+    given = {r.get("label", "").strip().lower() for r in rows}
+    out = list(rows)
+    for at, row in enumerate(detail_at(path)["sidebar"]):
+        label = row["label"].strip()
+        if label.lower() in sends and label.lower() not in given:
+            out.insert(min(at, len(out)), {"label": label, "value": ""})
+            given.add(label.lower())
+    return out
+
+
+def rewrite_sidebar(slug: str, rows: list[dict[str, str]],
+                    keep_cleared: bool = True) -> dict:
     """Replace the Vital Statistics block with these label/value pairs.
 
     The block feeds World Anvil's sidebar, whose fields are short values rather
     than prose, so it is written as a bullet list and edited as a table. Rows
     with an empty label are dropped; a row with an empty value is kept, and a
     push clears that field on World Anvil (`sidebar.cleared_rows`).
+
+    A row the save leaves out is kept, emptied, when its field is one a push
+    sends and the article is on World Anvil: taking a row out means the value
+    should go, and a row that simply vanished told the push nothing. The editor
+    empties such a row itself, but a value deleted first and the row removed
+    after, or a second press, still dropped it, and Given Name and Family Name
+    went on showing on Aldwin I. The push takes the emptied row out once the
+    site is clear (`publish._tidy_clears`, which passes `keep_cleared=False`).
     """
     path = find(slug)
+    if keep_cleared and summarise(path).wa_id:
+        rows = _keep_removed(path, rows)
     text = _read(path)
     span = _section_span(text, SIDEBAR_SECTION)
     # An emptied row ends at its colon, with no space after it to show in a

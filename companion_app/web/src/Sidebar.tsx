@@ -236,7 +236,9 @@ export default function Sidebar({
 
   /** Whether × on this row clears the field on World Anvil. */
   function clears(row: Row) {
-    return Boolean(row.value.trim()) && sends(row.label);
+    // Only a row the file holds: one added in this edit and never saved has
+    // nothing on the site to clear, and goes outright.
+    return sends(row.label) && rows.some((r) => r.label === row.label);
   }
 
   /** Where a row belongs on the published article. Anything the template does
@@ -424,32 +426,34 @@ export default function Sidebar({
                   />
                 );
               })()}
-              <button
-                onClick={() =>
-                  // A field a push sends is emptied rather than dropped, which
-                  // is what clears it on World Anvil; the push then takes the
-                  // row out. Pressed again on the empty row, it goes outright
-                  // and the site keeps what it holds.
-                  clears(row)
-                    ? edit(i, { value: "" })
-                    : setDraft(current.filter((_, j) => j !== i))
-                }
-                title={
-                  clears(row)
-                    ? "Remove this row. The next push clears it on World Anvil."
-                    : row.value.trim()
-                      ? "Remove this row"
-                      : "Remove this row. World Anvil keeps what it holds."
-                }
-                className="rounded border border-slate-300 bg-white px-2 text-xs text-slate-500 hover:bg-slate-100"
-              >
-                ×
-              </button>
+              {/* A saved row on a field a push sends is emptied, which is what
+                  clears it on World Anvil; the push then takes the row out.
+                  The save keeps it that way whatever the editor sends, so an
+                  emptied one has nothing more to remove. */}
+              {clears(row) && !row.value.trim() ? (
+                <span className="w-[26px] shrink-0" />
+              ) : (
+                <button
+                  onClick={() =>
+                    clears(row)
+                      ? edit(i, { value: "" })
+                      : setDraft(current.filter((_, j) => j !== i))
+                  }
+                  title={
+                    clears(row)
+                      ? "Remove this row. The next push clears it on World Anvil."
+                      : "Remove this row"
+                  }
+                  className="rounded border border-slate-300 bg-white px-2 text-xs text-slate-500 hover:bg-slate-100"
+                >
+                  ×
+                </button>
+              )}
             </div>
-            {!row.value.trim() && sends(row.label) && (
+            {!row.value.trim() && clears(row) && (
               <p className="ml-[14.5rem] mt-0.5 mb-1 text-[11px] leading-snug text-amber-700">
                 Removed · the next push clears {row.label} on World Anvil, then
-                takes this row out. × again to leave the site as it is.
+                takes this row out.
               </p>
             )}
             {focused === i && spec(row.label)?.hint && (
