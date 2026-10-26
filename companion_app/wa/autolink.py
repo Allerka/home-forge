@@ -36,6 +36,7 @@ sys.path.insert(0, str(REPO / "tools"))
 
 import wa_bbcode as W  # noqa: E402
 
+from wa import manifest as wa_manifest  # noqa: E402
 from wa import titles as wa_titles  # noqa: E402
 from wa.mentions import LABEL_TO_KEY  # noqa: E402
 
@@ -311,6 +312,10 @@ def _catalogue() -> dict[str, list[dict]]:
     """Every article on World Anvil by lower-cased title, all that hold it."""
     found: dict[str, list[dict]] = collections.defaultdict(list)
     listed, listed_at = wa_titles.load(), wa_titles.read_at()
+    # The corpus folder of each article, which tells two of one title apart
+    # where the title and template cannot: the two Felicias, Adrian I's sister
+    # and Ashlynn I's daughter, both read "Felicia (person)".
+    folders = {row.get("wa_id"): slug for slug, row in wa_manifest.load().items()}
     for path in sorted(CACHE.glob("*.json")):
         try:
             article = json.loads(path.read_text(encoding="utf-8"))
@@ -321,7 +326,8 @@ def _catalogue() -> dict[str, list[dict]]:
         if not title or not kind or title.lower() in SKIP_TITLES:
             continue
         found[title.lower()].append(
-            {"title": title, "kind": kind, "target": f"{kind}:{article['id']}"})
+            {"title": title, "kind": kind, "target": f"{kind}:{article['id']}",
+             "folder": folders.get(article["id"], "")})
     return dict(found)
 
 
@@ -337,7 +343,12 @@ def _index() -> dict:
         titled = wa_titles.PATH.stat().st_mtime
     except OSError:
         titled = 0
-    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0), titled)
+    try:
+        # A folder renamed here moves the manifest, and the folders shown with it.
+        filed = wa_manifest.MANIFEST.stat().st_mtime
+    except OSError:
+        filed = 0
+    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0), titled, filed)
     if _INDEX.get("stamp") != stamp:
         catalogue = _catalogue()
         first = {k: (v[0]["title"], v[0]["target"]) for k, v in catalogue.items()}
