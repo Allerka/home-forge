@@ -14,6 +14,7 @@ checks here write to the corpus and put it back.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import sys
 import time
@@ -34,7 +35,13 @@ from checks.report import FAILURES, WARNINGS  # noqa: E402
 # minutes again; a run over this names its slowest groups as a warning, so a
 # check that makes it slower is seen when it lands. Never a failure: a slow
 # run is no reason to refuse a deploy.
-BUDGET = 360.0
+#
+# The budget is the server's, where the suite holds up every deploy: about
+# 95 seconds there on 26 October 2026, with room above it. A desktop ran the
+# same suite in 230, slower at writing the corpus, so the budget applies only
+# when a deploy runs the suite, which sets MERIDIA_DEPLOY; elsewhere the
+# timing is printed and nothing is judged.
+BUDGET = 150.0
 SLOWEST = 8
 
 _took: list[tuple[float, str]] = []
@@ -56,7 +63,7 @@ def _timing() -> None:
     print(f"\ntook {total:.0f}s; slowest:")
     for took, name in slow:
         print(f"  {took:6.1f}s  {name}")
-    if total > BUDGET:
+    if os.environ.get("MERIDIA_DEPLOY") and total > BUDGET:
         WARNINGS.append(f"the suite took {total:.0f}s, over its budget of {BUDGET:.0f}s; "
                         f"slowest {slow[0][1]} at {slow[0][0]:.0f}s")
 

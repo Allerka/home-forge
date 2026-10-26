@@ -78,8 +78,10 @@ def run(args: list[str], cwd: pathlib.Path, what: str, *, quiet: bool = False) -
     """Run one step. Quiet steps show their output only when they fail."""
     print(f"  {what}...", flush=True)
     # UTF-8 from the child, so the suite's dashes survive being read back.
+    # MERIDIA_DEPLOY has the suite hold itself to its time budget, which is
+    # set for this machine.
     done = subprocess.run(args, cwd=str(cwd), capture_output=quiet,
-                          env={**os.environ, "PYTHONUTF8": "1"},
+                          env={**os.environ, "PYTHONUTF8": "1", "MERIDIA_DEPLOY": "1"},
                           text=True, encoding="utf-8", errors="replace")
     if done.returncode == 0:
         # A passing run can still have something to say: the suite's warnings
