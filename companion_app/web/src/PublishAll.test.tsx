@@ -23,6 +23,8 @@ type Script = {
   holdAt?: string;
   /** What reading the categories again found, for a check of everything. */
   categories?: unknown;
+  /** The timeline entries the check finds to send. */
+  histories?: unknown;
 };
 
 const entry = (slug: string, over: Record<string, unknown> = {}) => ({
@@ -53,7 +55,9 @@ function backend(script: Script) {
       scope: "changed", considered: 0, tracked: script.slugs.length,
       changedLocally: script.slugs.length, entries: [], unreadable: [],
       uncreated: script.uncreated ?? [], categories: script.categories ?? null,
+      histories: script.histories ?? null,
     },
+    histories: { sent: [], failed: [] },
     look: { considered: 0, asked: slugs.length, entries: [], unreadable: [], coming: 0 },
     pull: { pulled: [], failed: [], quiet: [], verified: false },
     push: { pushed: [], failed: [], skipped: [], verified: false },
@@ -98,6 +102,9 @@ function backend(script: Script) {
         r.pushed.push(said.row);
       }
       r.verified = r.pushed.length > 0 && r.pushed.every((p: any) => p.verified);
+    } else if (kind === "histories") {
+      const [book, key] = slug.split(":");
+      r.sent.push({ book, key, heading: key });
     } else if (kind === "create") {
       r.created.push({ slug, wa_id: `new-${slug}`, state: "private" });
     }
@@ -140,11 +147,15 @@ function backend(script: Script) {
     const method = init?.method ?? "GET";
     asked.push({ url: `${method} ${url}`, body });
     if (url === "/api/publish/job" && method === "POST") {
-      const { kind, slugs } = body as { kind: string; slugs?: string[] };
+      const { kind, slugs, entries } = body as {
+        kind: string; slugs?: string[]; entries?: { book: string; key: string }[];
+      };
       if (job.running) {
         return answer({ detail: "A check is still going on the publish page" }, 409);
       }
-      queue = kind === "check" ? script.slugs : slugs ?? [];
+      queue = kind === "check" ? script.slugs
+        : kind === "histories" ? (entries ?? []).map((e) => `${e.book}:${e.key}`)
+        : slugs ?? [];
       n += 1;
       job = {
         id: `${kind}-${n}`, kind, running: true, stopping: false,
@@ -550,6 +561,53 @@ describe("articles that are not on World Anvil yet", () => {
     ]);
     expect(asked).toHaveBeenCalledTimes(1);
     expect(String(asked.mock.calls[0][0])).toMatch(/Push 2 articles and create 1 new one/);
+  });
+
+  test("send all sends the timeline entries last, on the same question", async () => {
+    const histories = {
+      entries: [
+        { book: "ce", key: "0492-219", heading: "23 Octavo, CE 492", title: "The Joining",
+          kind: "update", fields: ["content"] },
+        { book: "ad", key: "4306", heading: "4306 AD", title: "The Fall",
+          kind: "new", fields: [] },
+      ],
+      untitled: 0, unreadable: [],
+    };
+    const { started } = await serve({ slugs: ["a"], uncreated: gravelmaw, histories });
+    const asked = vi.fn((_message?: string) => true);
+    vi.stubGlobal("confirm", asked);
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Send all: push 1, create 1, timeline 2" }));
+    await waitFor(() => expect(started()).toHaveLength(4));
+    expect(started().map((a) => a.body)).toEqual([
+      { kind: "check", onlyChanged: true },
+      { kind: "push", slugs: ["a"] },
+      { kind: "create", slugs: ["gravelmaw"] },
+      { kind: "histories",
+        entries: [{ book: "ce", key: "0492-219" }, { book: "ad", key: "4306" }] },
+    ]);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(String(asked.mock.calls[0][0])).toMatch(
+      /Push 1 article, create 1 new one and send 2 timeline entries/);
+    expect(String(asked.mock.calls[0][0])).toMatch(/1 of the entries are new/);
+  });
+
+  test("send all is offered for timeline entries and one other kind", async () => {
+    const histories = {
+      entries: [{ book: "ce", key: "0492-219", heading: "23 Octavo, CE 492",
+                  title: "The Joining", kind: "update", fields: ["content"] }],
+      untitled: 0, unreadable: [],
+    };
+    const { started } = await serve({ slugs: ["a"], uncreated: [], histories });
+    page();
+    await userEvent.click(screen.getByRole("button", { name: "Check" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Send all: push 1, timeline 1" }));
+    await waitFor(() => expect(started()).toHaveLength(3));
+    expect(started()[2].body).toEqual(
+      { kind: "histories", entries: [{ book: "ce", key: "0492-219" }] });
   });
 
   test("send all is only offered when there is both to do", async () => {
