@@ -197,10 +197,19 @@ export default function PublishAll({
   // left alone.
   const offered = useRef(new Set<string>());
 
-  // The articles to create once a push finishes, when both were asked for at
-  // once. Creating after pushing, so a new article's links to ones just
-  // updated land on articles that already say what they now say.
-  const then = useRef<string[] | null>(null);
+  // What Send all still has to start once the job in hand finishes: the new
+  // articles after the pushes, then the timeline entries. Creating after
+  // pushing, so a new article's links to ones just updated land on articles
+  // that already say what they now say; the entries last, so their links can
+  // name the articles just made.
+  const then = useRef<{ kind: JobKind; options: Parameters<typeof startJob>[1] }[]>([]);
+
+  // The next of those, unless the run was stopped, which stops the rest too.
+  function carryOn(stopped: boolean) {
+    const next = then.current.shift();
+    if (stopped) then.current = [];
+    else if (next) void begin(next.kind, next.options ?? {});
+  }
 
   // The jobs this page started, and whether it is starting one now. A poll
   // still in flight for the push can come back with the create the page has
@@ -310,9 +319,7 @@ export default function PublishAll({
       setPlan(null);
       setTaken("");
       onPushed();
-      const queued = then.current;
-      then.current = null;
-      if (queued?.length && !j.stopped) void begin("create", { slugs: queued });
+      carryOn(Boolean(j.stopped));
     } else if (j.kind === "histories") {
       const done = j.result as HistoriesSent;
       const gone = new Set(done.sent.map((s) => `${s.book}:${s.key}`));
@@ -335,6 +342,7 @@ export default function PublishAll({
         was.filter((u) => !done.created.some((c) => c.slug === u.slug)));
       setMaking(new Set());
       onPushed();
+      carryOn(Boolean(j.stopped));
     }
   }
 
@@ -546,21 +554,30 @@ export default function PublishAll({
     await begin("create", { slugs });
   }
 
-  /** Push the ticked updates and create the ticked new articles, one after
-   *  the other, on one confirmation. Doing them separately meant checking
-   *  again in between, since a push puts the check away. */
+  /** Push the ticked updates, create the ticked new articles and send the
+   *  ticked timeline entries, one after the other, on one confirmation. Doing
+   *  them separately meant checking again in between, since a push puts the
+   *  check away, and the timeline entries with it. */
   async function sendAll() {
     const pushing = [...chosen];
     const creating = [...making];
-    const plural = (n: number) => (n === 1 ? "" : "s");
+    const entries = timelineTicked.map(({ book, key }) => ({ book, key }));
+    const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+    const parts = [
+      pushing.length ? `push ${pushing.length} article${plural(pushing.length, "", "s")}` : "",
+      creating.length
+        ? `create ${creating.length} new one${plural(creating.length, "", "s")}` : "",
+      entries.length
+        ? `send ${entries.length} timeline entr${plural(entries.length, "y", "ies")}` : "",
+    ].filter(Boolean);
+    const said = parts.join(", ").replace(/, ([^,]*)$/, " and $1");
+    const fresh = timelineTicked.filter((e) => e.kind === "new").length;
     if (
       !window.confirm(
-        `Push ${pushing.length} article${plural(pushing.length)} and create ` +
-          `${creating.length} new one${plural(creating.length)} on World Anvil?
-
-` +
+        `${said.charAt(0).toUpperCase()}${said.slice(1)} on World Anvil?\n\n` +
           "The pushes go first, then the new articles, each arriving as its " +
-          "file says." +
+          "file says, then the timeline entries." +
+          (fresh ? ` ${fresh} of the entries are new, and are created public.` : "") +
           categoriesToMake(uncreated
             .filter((u) => making.has(u.slug))
             .flatMap((u) => u.newCategories ?? [])),
@@ -568,13 +585,15 @@ export default function PublishAll({
     ) {
       return;
     }
-    if (pushing.length === 0) {
-      await begin("create", { slugs: creating });
-      return;
-    }
-    then.current = creating;
-    setResult(null);
-    await begin("push", { slugs: pushing });
+    const steps: { kind: JobKind; options: Parameters<typeof startJob>[1] }[] = [];
+    if (pushing.length) steps.push({ kind: "push", options: { slugs: pushing } });
+    if (creating.length) steps.push({ kind: "create", options: { slugs: creating } });
+    if (entries.length) steps.push({ kind: "histories", options: { entries } });
+    const [first, ...rest] = steps;
+    if (!first) return;
+    then.current = rest;
+    if (first.kind === "push") setResult(null);
+    await begin(first.kind, first.options ?? {});
   }
 
   function toggle(slug: string) {
@@ -585,6 +604,12 @@ export default function PublishAll({
       return next;
     });
   }
+
+  // The timeline entries the check found and nobody has unticked.
+  const timelineTicked = (plan?.histories?.entries ?? [])
+    .filter((e) => !skipped.has(`${e.book}:${e.key}`));
+  // Send all is offered when there are two or more kinds of thing to send.
+  const kinds = [chosen.size, making.size, timelineTicked.length].filter((n) => n > 0).length;
 
   const sendable = plan?.entries.filter(publishable) ?? [];
   const quiet = plan?.entries.filter((e) => !publishable(e)) ?? [];
@@ -692,18 +717,22 @@ export default function PublishAll({
           );
         })()}
 
-        {chosen.size > 0 && making.size > 0 && plan && (
+        {kinds >= 2 && plan && (
           <div className="mb-3 flex items-center gap-3 rounded border border-slate-300 bg-white p-2">
             <button
               onClick={() => void sendAll()}
               disabled={busy !== ""}
               className="rounded bg-emerald-800 px-3 py-1 text-sm font-medium text-white disabled:bg-slate-300"
             >
-              {`Send all: push ${chosen.size}, create ${making.size}`}
+              {"Send all: " + [
+                chosen.size ? `push ${chosen.size}` : "",
+                making.size ? `create ${making.size}` : "",
+                timelineTicked.length ? `timeline ${timelineTicked.length}` : "",
+              ].filter(Boolean).join(", ")}
             </button>
             <span className="text-[11px] text-slate-500">
-              the ticked updates below, then the ticked new articles, without
-              checking again in between
+              the ticked updates below, then the ticked new articles, then the
+              ticked timeline entries, without checking again in between
             </span>
           </div>
         )}
