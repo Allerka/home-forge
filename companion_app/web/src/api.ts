@@ -1633,7 +1633,7 @@ export function listLegacyChronology() {
 
 export function editLegacyChronology(
   key: string,
-  patch: { title?: string; significance?: number },
+  patch: { title?: string; significance?: number; body?: string },
 ) {
   return json<LegacyChronologyEntry>(
     `/api/legacy-chronology/${encodeURIComponent(key)}`,

@@ -178,6 +178,26 @@ def set_overlay(key: str, title: str | None = None,
     return next(e for e in entries() if e["key"] == key)
 
 
+def set_text(key: str, body: str) -> dict:
+    """Rewrite one entry's prose in the markdown. -> the entry as it now reads."""
+    body = " ".join(body.split()) if "\n" not in body.strip() else body.strip()
+    if not body:
+        raise ValueError("an entry with no text is not an entry")
+    text = SOURCE.read_text(encoding="utf-8")
+    marks = list(HEADING.finditer(text))
+    keys = [e["key"] for e in parse()]
+    if key not in keys:
+        raise KeyError(key)
+    i = keys.index(key)
+    m = marks[i]
+    stop = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+    section = SECTION.search(text, m.end(), stop)
+    end = section.start() if section else stop
+    tail = "\n\n" if end < len(text) else "\n"
+    SOURCE.write_text(text[:m.end()] + body + tail + text[end:], encoding="utf-8")
+    return next(e for e in entries() if e["key"] == key)
+
+
 def payload_for(entry: dict, timeline_id: str, state: str = "public") -> dict:
     """The historical entry World Anvil wants. A year and nothing finer."""
     return {

@@ -517,6 +517,7 @@ def chronology_update(key: str) -> dict:
 class LegacyChronologyEdit(BaseModel):
     title: str | None = None
     significance: int | None = None
+    body: str | None = None
 
 
 @app.get("/api/legacy-chronology")
@@ -527,11 +528,19 @@ def legacy_chronology_survey() -> dict:
 
 @app.patch("/api/legacy-chronology/{key}")
 def legacy_chronology_edit(key: str, body: LegacyChronologyEdit) -> dict:
-    """Set an AD entry's title or significance. Local only.
+    """Set an AD entry's prose, title or significance. Local only.
 
-    Its year and prose live in the markdown and are edited there.
+    The prose rewrites the markdown; the title and significance go to the
+    overlay.
     """
     try:
+        if body.body is not None:
+            legacy_chronology.set_text(key, body.body)
+        if body.title is None and body.significance is None:
+            held = next((e for e in legacy_chronology.entries() if e["key"] == key), None)
+            if held is None:
+                raise KeyError(key)
+            return held
         return legacy_chronology.set_overlay(key, body.title, body.significance)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")

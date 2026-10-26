@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { LegacyChronologyEntry, LegacyChronologySurvey } from "./api";
 import {
   editLegacyChronology,
@@ -9,15 +9,16 @@ import {
   readable,
   updateLegacyChronology,
 } from "./api";
+import { useBoxSize } from "./boxSize";
 
 /**
  * The Legacy of Meridia chronology, dated in AD. Its entries go to a
  * timeline of their own on World Anvil, linked to the AD calendar there,
  * since an entry is read in whatever calendar its timeline carries.
  *
- * Years and prose live in the markdown and are edited there. The title and
- * significance are the timeline's own and are set here, as they are for the
- * Common Era chronology.
+ * Years and prose live in the markdown, and the prose is edited here into it.
+ * The title and significance are the timeline's own and are set here, as they
+ * are for the Common Era chronology.
  */
 
 const LEVELS = [
@@ -37,11 +38,24 @@ export default function LegacyChronology() {
   const [draft, setDraft] = useState("");
   const [sent, setSent] = useState<string | null>(null);
   const [summary, setSummary] = useState("");
+  const [filter, setFilter] = useState<"all" | "unpushed" | "untitled">("all");
+  // The entry whose prose is open, and what it is being changed to. The box
+  // shares its size with the Common Era one.
+  const [writing, setWriting] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const entryBox = useBoxSize("chronologyEntryText", 6);
 
   function load() {
     listLegacyChronology().then(setData).catch((e) => setError(readable(e)));
   }
   useEffect(load, []);
+
+  const shown = useMemo(() => {
+    const rows = data?.entries ?? [];
+    if (filter === "unpushed") return rows.filter((e) => !e.wa_id);
+    if (filter === "untitled") return rows.filter((e) => !e.titled);
+    return rows;
+  }, [data, filter]);
 
   function replace(next: LegacyChronologyEntry) {
     setData((d) =>
@@ -58,6 +72,19 @@ export default function LegacyChronology() {
     try {
       replace(await editLegacyChronology(entry.key, patch));
       if (patch.title !== undefined) setOpen(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveText(entry: LegacyChronologyEntry) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      replace(await editLegacyChronology(entry.key, { body: text }));
+      setWriting(null);
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -138,7 +165,8 @@ export default function LegacyChronology() {
         {data.counts.unpushed > 0 && (
           <span className="text-amber-700"> · {data.counts.unpushed} not pushed</span>
         )}
-        {" · "}years and prose live in <span className="font-mono">{data.source}</span>.
+        {" · "}years and prose live in <span className="font-mono">{data.source}</span>, and
+        the prose is edited here.
         Entries go to the <strong>{data.timeline}</strong> timeline, which has to exist on
         World Anvil and be linked to the AD calendar there
         {data.timelineId ? " — found." : "; the first push looks for it."}
@@ -147,25 +175,40 @@ export default function LegacyChronology() {
             "timeline entry needs a year."}
       </p>
 
-      {ready > 0 && (
-        <div className="flex items-center gap-3 border-b border-slate-200 px-6 py-2">
+      <div className="flex items-center gap-2 border-b border-slate-200 px-6 py-2">
+        {(["all", "unpushed", "untitled"] as const).map((f) => (
           <button
-            onClick={() => void sendAll(ready)}
-            disabled={busy !== null}
-            className="rounded bg-amber-700 px-2 py-0.5 text-xs font-medium text-white disabled:bg-slate-300"
+            key={f}
+            onClick={() => setFilter(f)}
+            className={`rounded border px-2 py-0.5 text-xs font-medium ${
+              filter === f
+                ? "border-slate-800 bg-slate-800 text-white"
+                : "border-slate-300 bg-white hover:bg-slate-100"
+            }`}
           >
-            {busy === "all" ? "Pushing…" : `Push all (${ready})`}
+            {f}
           </button>
-          <span className="text-[11px] text-slate-500">
-            every titled entry not yet on World Anvil, public
-          </span>
-        </div>
-      )}
+        ))}
+        {ready > 0 && (
+          <>
+            <button
+              onClick={() => void sendAll(ready)}
+              disabled={busy !== null}
+              className="ml-3 rounded bg-amber-700 px-2 py-0.5 text-xs font-medium text-white disabled:bg-slate-300"
+            >
+              {busy === "all" ? "Pushing…" : `Push all (${ready})`}
+            </button>
+            <span className="text-[11px] text-slate-500">
+              every titled entry not yet on World Anvil, public
+            </span>
+          </>
+        )}
+      </div>
       {summary && <p className="bg-emerald-50 px-6 py-2 text-xs text-emerald-800">{summary}</p>}
       {error && <p className="bg-red-50 px-6 py-2 text-xs text-red-700">{error}</p>}
 
       <div className="flex-1 overflow-y-auto">
-        {data.entries.map((e) => (
+        {shown.map((e) => (
           <div key={e.key} className="border-b border-slate-100 px-6 py-2">
             <div className="flex items-baseline gap-3">
               <span className="w-24 shrink-0 font-mono text-[11px] text-slate-500">
@@ -230,11 +273,55 @@ export default function LegacyChronology() {
                 </button>
               )}
             </div>
-            <p className="ml-24 truncate pl-3 text-[11px] text-slate-500" title={e.body}>
-              {e.body}
-            </p>
+            <div className="ml-24 flex items-baseline gap-3 pl-3">
+              <button
+                onClick={() => {
+                  setWriting(writing === e.key ? null : e.key);
+                  setText(e.body);
+                }}
+                className="shrink-0 text-[11px] text-slate-500 underline"
+              >
+                {writing === e.key ? "close" : "text"}
+              </button>
+              {writing !== e.key && (
+                <p className="truncate text-[11px] text-slate-500" title={e.body}>
+                  {e.body}
+                </p>
+              )}
+              <span className="ml-auto shrink-0 text-[11px] text-slate-400">
+                {e.words} words
+              </span>
+            </div>
+
+            {writing === e.key && (
+              <div className="ml-24 space-y-2 pl-3 pt-1">
+                <textarea
+                  autoFocus
+                  {...entryBox}
+                  value={text}
+                  onChange={(ev) => setText(ev.target.value)}
+                  className="w-full rounded border border-slate-400 px-2 py-1 text-sm outline-none"
+                />
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    onClick={() => void saveText(e)}
+                    disabled={busy === e.key || !text.trim() || text === e.body}
+                    className="rounded bg-slate-800 px-2 py-1 font-medium text-white disabled:opacity-50"
+                  >
+                    {busy === e.key ? "Saving…" : "Save the text"}
+                  </button>
+                  <span className="text-slate-400">
+                    · written into {data.source}
+                    {e.wa_id ? "; Update site sends it to World Anvil" : ""}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         ))}
+        {shown.length === 0 && (
+          <p className="p-6 text-sm text-slate-400">Nothing matches that filter.</p>
+        )}
       </div>
     </div>
   );
