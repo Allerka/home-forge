@@ -1439,6 +1439,22 @@ this tool. Uploading stays a thing to do in the editor.
 
   So the app shows parents and says it cannot edit them. Spouses it cannot show
   at all, and the reason is not something this tool can fix.
+
+  **The editor's own internal API does hold them** (read 26 October 2026 from a
+  signed-in browser; not Boromir, and not reachable with the application key).
+  `GET /api/world/<world id>/relationships.json` returns `characters` and
+  `relations`: every relationship in the world, 32 then, each with
+  `character1`, `character2`, `type1`, `type2` ("spouse", "wife", "husband",
+  "Friend" and so on), `isHidden` and `showActual`. One relationship is shared
+  by both people, so a marriage is one row. `GET /api/internal/aboleth/
+  relationship_character?id=<n>&granularity=2` reads one in full, its text
+  fields among it (`history`, `reasoning`, `commonalities`, `sharedSecrets`,
+  `sharedAcquaintance`, `nicknames`, `legalstatus`, `authorNotes`) and the
+  drop-downs `honestyTowards1/2` and `importance1/2`. `PATCH` on the same path
+  with `{"isHidden": true}` is the editor's "Hide Relationship Block" box, and
+  changes nothing else: 23 of the 24 marriages were hidden that way on 26
+  October 2026, read back field by field. Viana Brackley and Malthus Galloway
+  were left showing at the author's choice.
 - **Parents can be written.** Established on an article created for the
   question, so nothing real was written to. `PATCH /article` with
   `{"parentBiological1": {"id": "<uuid>"}}` sets a parent where there was none,
