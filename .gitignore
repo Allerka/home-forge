@@ -46,5 +46,6 @@ __pycache__/
 *.pyc
 companion_app/state/chronology-state.json
 companion_app/state/legacy-chronology-state.json
+companion_app/state/history-sent.json
 companion_app/web/node_modules/
 companion_app/web/dist/

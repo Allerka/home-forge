@@ -12,8 +12,10 @@ calendar. So the AD entries go to a timeline of their own, linked to the AD
 calendar, and are found there by its title.
 
 The shape follows the Common Era chronology: the markdown owns the dates and
-the prose, and an overlay holds what belongs to the timeline alone, the title
-and the significance.
+the prose, and an overlay holds what belongs to the timeline alone, the title,
+the significance, and the Type and articles an entry links to. The links work
+exactly as the Common Era ones do, and use its functions: an entry on either
+timeline is the same kind of World Anvil object.
 """
 
 from __future__ import annotations
@@ -102,6 +104,7 @@ def entries() -> list[dict]:
     overlay = _load(OVERLAY)
     titles = overlay.get("titles", {})
     levels = overlay.get("significance", {})
+    related = overlay.get("related", {})
     state = _load(STATE).get("entries", {})
     return [{
         **entry,
@@ -109,6 +112,7 @@ def entries() -> list[dict]:
         "significance": levels.get(entry["key"], SIGNIFICANCE_DEFAULT),
         "wa_id": state.get(entry["key"]),
         "titled": entry["key"] in titles,
+        "related": related.get(entry["key"], {}),
     } for entry in parse()]
 
 
@@ -171,10 +175,43 @@ def set_overlay(key: str, title: str | None = None,
         if not 0 <= significance <= 5:
             raise ValueError("significance runs 0 to 5")
         overlay["significance"][key] = significance
-    overlay["titles"] = dict(sorted(overlay["titles"].items()))
-    overlay["significance"] = dict(sorted(overlay["significance"].items()))
-    OVERLAY.write_text(json.dumps(overlay, indent=2, ensure_ascii=False) + "\n",
+    _save_overlay(overlay)
+    return next(e for e in entries() if e["key"] == key)
+
+
+def _save_overlay(overlay: dict) -> None:
+    """Write the overlay with each part sorted by entry, so a diff reads."""
+    tidy = {name: dict(sorted(part.items())) if isinstance(part, dict) else part
+            for name, part in overlay.items()}
+    OVERLAY.write_text(json.dumps(tidy, indent=2, ensure_ascii=False) + "\n",
                        encoding="utf-8")
+
+
+def set_related(key: str, related: dict) -> dict:
+    """Record an entry's Type and links. Local only; the site is told on update.
+
+    The Common Era rules: only the fields given change, a field set to nothing
+    is sent as nothing and comes off the site, and one never touched is not
+    sent, so a link made in World Anvil's editor stays.
+    """
+    from api import chronology as ce
+    if key not in {e["key"] for e in parse()}:
+        raise KeyError(key)
+    unknown = set(related) - set(ce.RELATED)
+    if unknown:
+        raise ValueError(f"not a link an entry carries: {', '.join(sorted(unknown))}")
+    overlay = _load(OVERLAY) or {"titles": {}, "significance": {}}
+    held = dict(overlay.setdefault("related", {}).get(key, {}))
+    for field, value in related.items():
+        if field in ce.RELATED_MANY:
+            seen: dict[str, dict] = {}
+            for item in (ce._link(v, field) for v in (value or [])):
+                seen.setdefault(item["id"], item)
+            held[field] = list(seen.values())
+        else:
+            held[field] = ce._link(value, field)
+    overlay["related"][key] = held
+    _save_overlay(overlay)
     return next(e for e in entries() if e["key"] == key)
 
 
@@ -199,8 +236,12 @@ def set_text(key: str, body: str) -> dict:
 
 
 def payload_for(entry: dict, timeline_id: str, state: str = "public") -> dict:
-    """The historical entry World Anvil wants. A year and nothing finer."""
-    return {
+    """The historical entry World Anvil wants. A year and nothing finer.
+
+    A new entry goes with the links it has, as an Common Era one does.
+    """
+    from api import chronology as ce
+    body = {
         "title": entry["title"],
         "content": W.md_to_bb(entry["body"]),
         "type": "historical",
@@ -210,6 +251,9 @@ def payload_for(entry: dict, timeline_id: str, state: str = "public") -> dict:
         "timelines": [{"id": timeline_id}],
         "state": state,
     }
+    body.update({k: v for k, v in ce.related_payload(entry.get("related") or {}).items()
+                 if v})
+    return body
 
 
 # The same fields the Common Era chronology leaves out of an update, for the
@@ -219,7 +263,11 @@ NOT_RESENT = ("type", "world", "timelines", "state")
 
 
 def update_payload(entry: dict) -> dict:
-    return {k: v for k, v in payload_for(entry, "").items() if k not in NOT_RESENT}
+    """What an update sends; a link taken off goes as nothing, and comes off."""
+    from api import chronology as ce
+    body = {k: v for k, v in payload_for(entry, "").items() if k not in NOT_RESENT}
+    body.update(ce.related_payload(entry.get("related") or {}))
+    return body
 
 
 def pick_timeline(timelines: list[dict]) -> dict:

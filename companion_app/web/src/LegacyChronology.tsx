@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import type { LegacyChronologyEntry, LegacyChronologySurvey } from "./api";
+import type {
+  ChronologyLinks, Entity, EntryRelated, LegacyChronologyEntry, LegacyChronologySurvey,
+} from "./api";
 import {
   editLegacyChronology,
   listLegacyChronology,
@@ -10,6 +12,8 @@ import {
   updateLegacyChronology,
 } from "./api";
 import { useBoxSize } from "./boxSize";
+import EntryLinks from "./EntryLinks";
+import { linkSummary } from "./linkSummary";
 
 /**
  * The Legacy of Meridia chronology, dated in AD. Its entries go to a
@@ -17,8 +21,9 @@ import { useBoxSize } from "./boxSize";
  * since an entry is read in whatever calendar its timeline carries.
  *
  * Years and prose live in the markdown, and the prose is edited here into it.
- * The title and significance are the timeline's own and are set here, as they
- * are for the Common Era chronology.
+ * The title, the significance, the Type and the linked articles are the
+ * timeline's own and are set here, as they are for the Common Era chronology,
+ * which hands down what the link editor offers.
  */
 
 const LEVELS = [
@@ -30,7 +35,16 @@ const LEVELS = [
   "Not significant",
 ];
 
-export default function LegacyChronology() {
+export default function LegacyChronology({
+  links = null,
+  articles = [],
+  onLinked,
+}: {
+  links?: ChronologyLinks | null;
+  articles?: Entity[];
+  /** A Type set here is offered on both timelines from then on. */
+  onLinked?: () => void;
+}) {
   const [data, setData] = useState<LegacyChronologySurvey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -42,6 +56,7 @@ export default function LegacyChronology() {
   // The entry whose prose is open, and what it is being changed to. The box
   // shares its size with the Common Era one.
   const [writing, setWriting] = useState<string | null>(null);
+  const [linking, setLinking] = useState<string | null>(null);
   const [text, setText] = useState("");
   const entryBox = useBoxSize("chronologyEntryText", 6);
 
@@ -85,6 +100,20 @@ export default function LegacyChronology() {
     try {
       replace(await editLegacyChronology(entry.key, { body: text }));
       setWriting(null);
+    } catch (e) {
+      setError(readable(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function saveLinks(entry: LegacyChronologyEntry, related: EntryRelated) {
+    setBusy(entry.key);
+    setError(null);
+    try {
+      replace(await editLegacyChronology(entry.key, { related }));
+      setLinking(null);
+      onLinked?.();
     } catch (e) {
       setError(readable(e));
     } finally {
@@ -257,7 +286,7 @@ export default function LegacyChronology() {
                 <button
                   onClick={() => void resend(e)}
                   disabled={busy === e.key}
-                  title="Send this entry's title, significance and text to World Anvil again"
+                  title="Send this entry's title, significance, text and links to World Anvil again"
                   className="w-24 shrink-0 rounded border border-slate-300 px-2 py-0.5 text-[11px] hover:bg-slate-100 disabled:opacity-50"
                 >
                   {busy === e.key ? "Sending…" : sent === e.key ? "Sent" : "Update site"}
@@ -283,8 +312,18 @@ export default function LegacyChronology() {
               >
                 {writing === e.key ? "close" : "text"}
               </button>
+              <button
+                onClick={() => setLinking(linking === e.key ? null : e.key)}
+                disabled={!links}
+                className="shrink-0 text-[11px] text-slate-500 underline disabled:opacity-50"
+              >
+                {linking === e.key ? "close links" : "links"}
+              </button>
               {writing !== e.key && (
                 <p className="truncate text-[11px] text-slate-500" title={e.body}>
+                  {linkSummary(e.related ?? {}) && (
+                    <span className="mr-2 text-sky-800">{linkSummary(e.related ?? {})} ·</span>
+                  )}
                   {e.body}
                 </p>
               )}
@@ -315,6 +354,17 @@ export default function LegacyChronology() {
                     {e.wa_id ? "; Update site sends it to World Anvil" : ""}
                   </span>
                 </div>
+              </div>
+            )}
+            {linking === e.key && links && (
+              <div className="ml-24 pl-3 pt-1">
+                <EntryLinks
+                  related={e.related ?? {}}
+                  links={links}
+                  articles={articles}
+                  saving={busy === e.key}
+                  onSave={(changed) => void saveLinks(e, changed)}
+                />
               </div>
             )}
           </div>

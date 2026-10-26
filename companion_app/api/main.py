@@ -518,6 +518,8 @@ class LegacyChronologyEdit(BaseModel):
     title: str | None = None
     significance: int | None = None
     body: str | None = None
+    # The Type and linked articles, as the Common Era entries carry them.
+    related: dict | None = None
 
 
 @app.get("/api/legacy-chronology")
@@ -536,6 +538,8 @@ def legacy_chronology_edit(key: str, body: LegacyChronologyEdit) -> dict:
     try:
         if body.body is not None:
             legacy_chronology.set_text(key, body.body)
+        if body.related is not None:
+            legacy_chronology.set_related(key, body.related)
         if body.title is None and body.significance is None:
             held = next((e for e in legacy_chronology.entries() if e["key"] == key), None)
             if held is None:
@@ -578,6 +582,8 @@ class JobRequest(BaseModel):
     fresh: bool = False
     # A sync's picks: [{slug, updateDate, choices: {item id: "file" | "site"}}].
     decisions: list[dict] | None = None
+    # Timeline entries to send: [{book: "ce" | "ad", key}].
+    entries: list[dict] | None = None
 
 
 # What each kind of job runs. The check is the only one that works out its own
@@ -593,6 +599,7 @@ _JOB_WORK = {
     "covers": lambda body: lambda watch: publish.apply_covers(watch),
     "sync": lambda body: lambda watch: sync.scan(watch),
     "settle": lambda body: lambda watch: sync.settle(body.decisions or [], watch),
+    "histories": lambda body: lambda watch: publish.push_histories(body.entries or [], watch),
 }
 
 
@@ -608,6 +615,9 @@ def publish_job_start(body: JobRequest) -> dict:
     if body.kind == "settle":
         if not body.decisions:
             raise HTTPException(status_code=400, detail="choose a side for at least one article")
+    elif body.kind == "histories":
+        if not body.entries:
+            raise HTTPException(status_code=400, detail="name at least one timeline entry")
     elif body.kind not in ("check", "parents", "covers", "sync") and not body.slugs:
         raise HTTPException(status_code=400, detail="name at least one entity")
     # Credentials are checked here, where the answer can reach the page as an

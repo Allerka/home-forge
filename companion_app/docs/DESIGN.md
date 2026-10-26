@@ -667,6 +667,21 @@ it is set here. A link taken off is sent as null or [], and the read-back
 compares ids. The first update carrying links is the first test of that write
 shape. Before it, the shape was known only from reading.
 
+The AD entries carry the same Type and links, in their own overlay under the
+same `related` key, and use the Common Era functions to build and check them:
+an entry on either timeline is the same kind of object.
+
+**A publish check finds the timeline entries to send.** Any check not narrowed
+to named articles ends with both timelines (`publish.pending_histories`): new
+titled entries to create, and live ones whose update differs from what they
+were last sent. What each live entry was last sent is kept by its World Anvil
+id in `state/history-sent.json`, which a date change does not move; per
+machine, like the ids beside it, since the server pushes. A live entry with
+nothing recorded is read from the site once and recorded if it matches, so the
+first check reads every live entry and later ones read none that were not
+edited. The page sends the ticked ones as one job (`push_histories`), each
+created or updated as the chronology page would, and read back.
+
 Moving an entry's date left its title and significance behind. The overlay is
 keyed by part (titles, significance, now related) and then by entry, and the
 move looked for the entry at the top level. Only the article id in the state

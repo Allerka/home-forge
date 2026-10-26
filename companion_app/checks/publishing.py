@@ -1602,11 +1602,14 @@ def a_full_check_follows_the_categories() -> None:
 
     # The world listing too: this is about the order things are read in, and
     # reaching the site for it only made the check slow.
+    # The timelines too, read at the end of a check: these are about articles.
+    histories = {"entries": [], "untitled": 0, "unreadable": []}
     was = (publish.sync_categories, publish.status, publish.sync_states,
-           publish._world_article_stubs)
+           publish._world_article_stubs, publish.pending_histories)
     try:
         publish.sync_categories, publish.status, publish.sync_states = sync, status, states
         publish._world_article_stubs = list
+        publish.pending_histories = lambda watch=None: histories  # noqa: ARG005
         found = publish.plan_all(only_changed=False)
         check("the categories, then who can see each article, are read before any article",
               order[:2] == ["categories", "states"] and len(order) > 2, str(order[:3]))
@@ -1632,7 +1635,7 @@ def a_full_check_follows_the_categories() -> None:
               and len(order) > 1, str(failed["categories"]))
     finally:
         (publish.sync_categories, publish.status, publish.sync_states,
-         publish._world_article_stubs) = was
+         publish._world_article_stubs, publish.pending_histories) = was
 
     # The file takes what the site lists, and a file that already agrees is
     # left alone. One article stands in, its state turned over and put back.

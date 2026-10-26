@@ -530,3 +530,144 @@ def pushing_every_entry_holds() -> None:
               sent == ["1", "2", "3"], str(sent))
     finally:
         publish._chronicle, publish.create_history, publish._push_module = was
+
+
+def a_check_finds_the_timeline_entries_to_send() -> None:
+    """Timeline entries go out from the publish page, both timelines at once.
+
+    New titled entries are created; a live one is sent again only when its
+    update differs from what it was last sent, and one with nothing recorded is
+    read from the site once and recorded if it matches. Everything here is
+    stood in for: the entries, the site and the record.
+    """
+    print("\ntimeline entries in a publish check")
+    import types
+    from api import publish
+
+    def entry(key, wa_id, titled=True, body="Text."):  # noqa: ANN001, ANN202
+        return {"key": key, "heading": key, "title": f"T {key}", "titled": titled,
+                "wa_id": wa_id, "body": body}
+
+    def payload(e):  # noqa: ANN001, ANN202
+        return {"title": e["title"], "content": e["body"]}
+
+    books = {
+        "ce": [entry("new", None), entry("untitled", None, titled=False),
+               entry("same", "w1"), entry("edited", "w2", body="Changed."),
+               entry("unknown-same", "w3"), entry("unknown-edited", "w4", body="Mine.")],
+        "ad": [entry("4279", None)],
+    }
+    fakes = {b: types.SimpleNamespace(entries=lambda b=b: books[b], update_payload=payload)
+             for b in books}
+    site = {"w3": {"title": "T unknown-same", "content": "Text."},
+            "w4": {"title": "T unknown-edited", "content": "Theirs."}}
+    read: list[str] = []
+
+    def fetch(wa_id):  # noqa: ANN001, ANN202
+        read.append(wa_id)
+        return site[wa_id]
+
+    fake_push = types.SimpleNamespace(fetch_history=fetch, THROTTLE=0,
+                                      normalise=lambda t: " ".join(str(t).split()))
+    with tempfile.TemporaryDirectory() as folder:
+        record = pathlib.Path(folder) / "history-sent.json"
+        record.write_text(json.dumps({
+            "w1": {"title": "T same", "content": "Text."},
+            "w2": {"title": "T edited", "content": "Text."}}), encoding="utf-8")
+        was = (publish._chronicle, publish._push_module, publish.HISTORY_SENT)
+        try:
+            publish._chronicle = lambda book: fakes[book]
+            publish._push_module = lambda: fake_push
+            publish.HISTORY_SENT = record
+            found = publish.pending_histories()
+            again = publish.pending_histories()
+        finally:
+            publish._chronicle, publish._push_module, publish.HISTORY_SENT = was
+        rows = {(r["book"], r["key"]): r for r in found["entries"]}
+        check("new titled entries on both timelines are to be created",
+              rows.get(("ce", "new"), {}).get("kind") == "new"
+              and rows.get(("ad", "4279"), {}).get("kind") == "new", str(sorted(rows)))
+        check("an untitled one is counted and not offered",
+              ("ce", "untitled") not in rows and found["untitled"] == 1)
+        check("a live entry unchanged since it was sent is left alone, unread",
+              ("ce", "same") not in rows and "w1" not in read)
+        check("an edited one is sent again, naming the field, unread",
+              rows.get(("ce", "edited"), {}).get("fields") == ["content"] and "w2" not in read)
+        check("one with nothing recorded is read once, and matching, recorded",
+              ("ce", "unknown-same") not in rows
+              and "w3" in json.loads(record.read_text(encoding="utf-8")))
+        check("and differing, offered with what differs",
+              rows.get(("ce", "unknown-edited"), {}).get("fields") == ["content"])
+        check("a second check reads only what is still unrecorded",
+              read.count("w3") == 1 and read.count("w4") == 2, str(read))
+        check("and finds the same entries to send",
+              {(r["book"], r["key"]) for r in again["entries"]} == set(rows))
+
+    # Sending: a live entry is updated, a new one created, a failure said.
+    calls: list[tuple[str, str, str]] = []
+
+    def update(key, book="ce"):  # noqa: ANN001, ANN202
+        calls.append(("update", book, key))
+        return {"failed": ["content"] if key == "edited" else []}
+
+    def create(key, book="ce"):  # noqa: ANN001, ANN202
+        calls.append(("create", book, key))
+        return {"failed": []}
+
+    was = (publish._chronicle, publish._push_module, publish.update_history,
+           publish.create_history)
+    try:
+        publish._chronicle = lambda book: fakes[book]
+        publish._push_module = lambda: fake_push
+        publish.update_history, publish.create_history = update, create
+        sent = publish.push_histories([{"book": "ce", "key": "same"},
+                                       {"book": "ce", "key": "edited"},
+                                       {"book": "ad", "key": "4279"},
+                                       {"book": "ce", "key": "gone"}])
+    finally:
+        (publish._chronicle, publish._push_module, publish.update_history,
+         publish.create_history) = was
+    check("a live entry is updated and a new one created, each on its own timeline",
+          ("update", "ce", "same") in calls and ("create", "ad", "4279") in calls, str(calls))
+    check("one that did not land, and one that does not exist, are said",
+          {f["key"] for f in sent["failed"]} == {"edited", "gone"}
+          and [s["key"] for s in sent["sent"]] == ["same", "4279"], str(sent))
+
+
+def an_ad_entry_carries_its_links() -> None:
+    """An AD entry takes a Type and articles the way an Common Era one does."""
+    print("\nan AD entry's links")
+    from api import legacy_chronology as ad
+    rows = ad.parse()
+    if not rows:
+        warn("an AD entry to link", False, "the AD chronology has no dated entries")
+        return
+    key = rows[0]["key"]
+    with tempfile.TemporaryDirectory() as folder:
+        overlay = pathlib.Path(folder) / "overlay.json"
+        if ad.OVERLAY.is_file():
+            shutil.copy(ad.OVERLAY, overlay)
+        was = ad.OVERLAY
+        try:
+            ad.OVERLAY = overlay
+            held = ad.set_related(key, {"location": {"id": "loc-1", "title": "Somewhere"},
+                                        "characters": [{"id": "p-1", "title": "Someone"},
+                                                       {"id": "p-1", "title": "Someone"}]})
+            check("the links are kept for the entry, a repeat once",
+                  held["related"]["location"]["id"] == "loc-1"
+                  and len(held["related"]["characters"]) == 1, str(held["related"]))
+            sent = ad.update_payload(held)
+            check("and an update sends them by id",
+                  sent.get("location") == {"id": "loc-1"}
+                  and sent.get("characters") == [{"id": "p-1"}], str(sent)[:200])
+            cleared = ad.set_related(key, {"location": None})
+            check("a link taken off goes as nothing, and comes off",
+                  "location" in ad.update_payload(cleared)
+                  and ad.update_payload(cleared)["location"] is None)
+            try:
+                ad.set_related(key, {"report": None})
+                check("a field no entry carries is refused", False)
+            except ValueError:
+                check("a field no entry carries is refused", True)
+        finally:
+            ad.OVERLAY = was

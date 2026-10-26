@@ -298,7 +298,11 @@ export default function Chronology({ onClose }: { onClose: () => void }) {
             back to the editor
           </button>
         </header>
-        <LegacyChronology />
+        <LegacyChronology
+          links={links}
+          articles={articles}
+          onLinked={() => chronologyLinks().then(setLinks).catch(() => {})}
+        />
       </div>
     );
   }

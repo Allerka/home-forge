@@ -37,7 +37,8 @@ _SAID = {"check": "A check", "look": "A reading of what moved on World Anvil",
          "pull": "A pull", "push": "A push", "create": "Creating articles",
          "parents": "Setting parent links", "covers": "Setting covers",
          "sync": "A full comparison with World Anvil",
-         "settle": "Settling the differences found"}
+         "settle": "Settling the differences found",
+         "histories": "Sending timeline entries"}
 
 
 class Busy(RuntimeError):
