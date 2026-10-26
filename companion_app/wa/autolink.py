@@ -322,7 +322,67 @@ def _catalogue() -> dict[str, list[dict]]:
             continue
         found[title.lower()].append(
             {"title": title, "kind": kind, "target": f"{kind}:{article['id']}"})
+    for held in found.values():
+        _tell_apart(held)
     return dict(found)
+
+
+def _person_details(wa_id: str, rows: dict, lineage: dict) -> list[str]:
+    """What tells one person from another of the same name, best first.
+
+    Their years, then their parents, then their category, then the opening
+    words of the article. Empty where the file has no such thing.
+    """
+    slug = next((s for s, r in rows.items() if r.get("wa_id") == wa_id), None)
+    path = REPO / rows[slug]["path"] if slug and rows[slug].get("path") else None
+    try:
+        text = path.read_text(encoding="utf-8") if path else ""
+    except OSError:
+        text = ""
+
+    def row(label: str) -> str:
+        found = re.search(r"^- \*\*%s:\*\* *(.*)$" % re.escape(label), text, re.M)
+        return found.group(1).strip() if found else ""
+
+    born, died = row("Year of Birth"), row("Year of Death")
+    years = (f"{born}–{died}" if born and died else f"born {born}" if born
+             else f"died {died}" if died else "")
+
+    parents = [p.get("title") for p in
+               ((lineage.get(slug) or {}).get("parents") or {}).values() if p.get("title")]
+    child = {"female": "daughter", "male": "son"}.get(row("Sex").lower(), "child")
+    of = f"{child} of {' and '.join(parents)}" if parents else ""
+
+    category = re.search(r"^wa_category: *(.+)$", text, re.M)
+    opening = ""
+    content = re.search(r"^## Article Content\n+(.+)$", text, re.M)
+    if content:
+        words = MENTION_FULL.sub(r"\1", content.group(1)).split()
+        opening = " ".join(words[:6]) + ("…" if len(words) > 6 else "")
+    return [years, of, category.group(1).strip() if category else "", opening]
+
+
+def _tell_apart(held: list[dict]) -> None:
+    """Give people who share a title a detail that says which is which.
+
+    Two people of one title read the same in the link list, the two Felicias
+    among them, so each gets the first of their details that differs between
+    them all and that every one of them has.
+    """
+    people = [c for c in held if c["kind"] == "person"]
+    if len(people) < 2:
+        return
+    from wa import lineage as wa_lineage
+    from wa import manifest as wa_manifest
+    rows = wa_manifest.load()
+    lineage = wa_lineage.load().get("people") or {}
+    details = [_person_details(c["target"].split(":", 1)[1], rows, lineage) for c in people]
+    for level in range(4):
+        said = [d[level] for d in details]
+        if all(said) and len(set(said)) == len(said):
+            for c, detail in zip(people, said):
+                c["detail"] = detail
+            return
 
 
 def _index() -> dict:
