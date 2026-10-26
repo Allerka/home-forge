@@ -190,6 +190,13 @@ export default function PublishAll({
   // updated land on articles that already say what they now say.
   const then = useRef<string[] | null>(null);
 
+  // The jobs this page started, and whether it is starting one now. A poll
+  // still in flight for the push can come back with the create the page has
+  // just started in its place, already finished; that is not a restart, and
+  // the watch on the new job reports it.
+  const mine = useRef(new Set<string>());
+  const starting = useRef(false);
+
   const running = Boolean(job?.running);
   const busy: Busy = running && job?.kind ? BUSY[job.kind] : "";
 
@@ -337,6 +344,7 @@ export default function PublishAll({
         show(j);
         return;
       }
+      if (starting.current || mine.current.has(j.id)) return;
       setJob(null);
       setError(
         "The backend was restarted while this was running. What it " +
@@ -368,11 +376,15 @@ export default function PublishAll({
                        options: { slugs?: string[]; onlyChanged?: boolean; fresh?: boolean }) {
     setError(null);
     setNote("");
+    starting.current = true;
     try {
       const j = await startJob(kind, options);
+      mine.current.add(j.id);
       setJob(j);
     } catch (e) {
       setError(readable(e));
+    } finally {
+      starting.current = false;
     }
   }
 
