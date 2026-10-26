@@ -2942,6 +2942,12 @@ def _chronicle(book: str):  # noqa: ANN202 - one of two modules
     return chronology
 
 
+def _timeline_for(book: str) -> str:
+    """The timeline a chronology's entries go to: Common Era's is fixed, and the
+    AD one is found on World Anvil the first time and remembered."""
+    return _legacy_timeline() if book == "ad" else _chronicle(book).TIMELINE
+
+
 def _legacy_timeline() -> str:
     """The AD timeline's id, found on World Anvil by its title the first time.
 
@@ -3013,9 +3019,8 @@ def create_history(key: str, book: str = "ce") -> dict:
             "its first sentence, and would be published exactly as it reads.")
 
     module = _push_module()
-    # The AD entries go to their own timeline, whose calendar they are read in.
-    payload = (chronology.payload_for(entry, _legacy_timeline()) if book == "ad"
-               else chronology.payload_for(entry))
+    # Each chronology goes to its own timeline, whose calendar it is read in.
+    payload = chronology.payload_for(entry, _timeline_for(book))
     import requests
     try:
         response = requests.put(

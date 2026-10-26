@@ -27,7 +27,7 @@ for path in (str(APP), str(APP.parent / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api import (changes, chronology, entities, jobs, legacy_chronology,  # noqa: E402
+from api import (changes, chronology, entities, jobs,  # noqa: E402
                  publish, records, sync, todo)
 from wa import env as wa_env  # noqa: E402
 from wa import templates as wa_templates  # noqa: E402
@@ -380,7 +380,8 @@ class ChronologyEdit(BaseModel):
     # the title. Only the fields named change; null or [] takes one off.
     related: dict | None = None
     # The prose and the date belong to the markdown, and editing either
-    # rewrites it. A date change moves the entry, and its key with it.
+    # rewrites it. A date change moves the entry, and its key with it. An AD
+    # entry carries a year alone, so its month and days stay null.
     body: str | None = None
     year: int | None = None
     month: str | None = None
@@ -390,9 +391,11 @@ class ChronologyEdit(BaseModel):
 
 class NewChronologyEntry(BaseModel):
     year: int
-    month: str
-    day_start: int
-    # Three entries in the file span two or three days, so a range is a thing
+    # The Common Era calendar's month and days; null for an AD entry, which
+    # carries a year and nothing finer.
+    month: str | None = None
+    day_start: int | None = None
+    # Three Common Era entries span two or three days, so a range is a thing
     # an author writes rather than an accident of the parser.
     day_end: int | None = None
     body: str
@@ -402,37 +405,49 @@ class NewChronologyEntry(BaseModel):
     significance: int | None = None
 
 
-@app.get("/api/chronology")
-def chronology_survey() -> dict:
-    """Every entry the markdown holds, and which are live. Local only."""
-    return chronology.survey()
+# The two chronologies, Common Era and the AD one for Legacy of Meridia. Every
+# route below serves both the same way; only the entries differ.
+BOOKS = ("ce", "ad")
+
+
+def _book(book: str):  # noqa: ANN202 - the chronology's module
+    if book not in BOOKS:
+        raise HTTPException(status_code=404, detail=f"no chronology called {book!r}")
+    return publish._chronicle(book)
 
 
 @app.get("/api/chronology/links")
 def chronology_links() -> dict:
     """What an entry can be linked to: the Types known, and which templates
-    each link field offers. Local only."""
+    each link field offers. The same for both chronologies. Local only."""
     return {"types": chronology.types(),
             "offered": {k: list(v) if v else None for k, v in chronology.OFFERED.items()}}
 
 
-@app.patch("/api/chronology/{key}")
-def chronology_edit(key: str, body: ChronologyEdit) -> dict:
+@app.get("/api/chronology/{book}")
+def chronology_survey(book: str) -> dict:
+    """Every entry the markdown holds, and which are live. Local only."""
+    return _book(book).survey()
+
+
+@app.patch("/api/chronology/{book}/{key}")
+def chronology_edit(book: str, key: str, body: ChronologyEdit) -> dict:
     """Change an entry. Local only; World Anvil is told separately.
 
-    The prose and the date live in the markdown and rewrite it. The title and
-    the significance are the editor's own and live in the overlay. A date
-    change gives the entry a new key, so the overlay is written against the
-    key the entry ends up with.
+    The prose and the date live in the markdown and rewrite it. The title, the
+    significance and the links are the timeline's own and live in the overlay.
+    A date change gives the entry a new key, so the overlay is written against
+    the key the entry ends up with.
     """
+    chronicle = _book(book)
     try:
         if body.body is not None:
-            chronology.set_text(key, body.body)
+            chronicle.set_text(key, body.body)
         # The last day counts as a date change on its own. Without it in this
         # test, sending only a day_end was accepted and did nothing.
         dated = {"month", "year", "day_start", "day_end"} & body.model_fields_set
         if dated:
-            held = next((e for e in chronology.entries() if e["key"] == key), None)
+            held = next((e for e in chronicle.entries() if e["key"] == key), None)
             if held is None:
                 raise KeyError(key)
             # Absent and null are different here. A caller that says nothing
@@ -441,7 +456,7 @@ def chronology_edit(key: str, body: ChronologyEdit) -> dict:
             # moving 8-10 Tertio by a day flattened it to 9 Tertio.
             day_end = (body.day_end if "day_end" in body.model_fields_set
                        else held["day_end"])
-            moved = chronology.set_date(
+            moved = chronicle.set_date(
                 key,
                 body.year if body.year is not None else held["year"],
                 body.month or held["month"],
@@ -450,124 +465,62 @@ def chronology_edit(key: str, body: ChronologyEdit) -> dict:
             )
             key = moved["key"]
         if body.related is not None:
-            chronology.set_related(key, body.related)
+            chronicle.set_related(key, body.related)
         if body.title is not None or body.significance is not None:
-            return chronology.set_overlay(key, body.title, body.significance)
-        return next(e for e in chronology.entries() if e["key"] == key)
+            return chronicle.set_overlay(key, body.title, body.significance)
+        held = next((e for e in chronicle.entries() if e["key"] == key), None)
+        if held is None:
+            raise KeyError(key)
+        return held
     except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
+        raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.post("/api/chronology")
-def chronology_add(body: NewChronologyEntry) -> dict:
+@app.post("/api/chronology/{book}")
+def chronology_add(book: str, body: NewChronologyEntry) -> dict:
     """Write a new entry into the markdown, where its date puts it."""
+    chronicle = _book(book)
     try:
-        made = chronology.add(body.year, body.month, body.day_start,
-                              body.body, body.day_end)
+        made = chronicle.add(body.year, body.month, body.day_start,
+                             body.body, body.day_end)
         if body.title or body.significance is not None:
-            return chronology.set_overlay(made["key"], body.title or None,
-                                          body.significance)
+            return chronicle.set_overlay(made["key"], body.title or None,
+                                         body.significance)
         return made
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.post("/api/chronology/publish-all")
-def chronology_publish_all() -> dict:
-    """Create every titled entry not yet on World Anvil."""
+@app.post("/api/chronology/{book}/publish-all")
+def chronology_publish_all(book: str) -> dict:
+    """Create every titled entry not yet on its timeline."""
+    _book(book)
     try:
-        return publish.create_histories("ce")
+        return publish.create_histories(book)
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-@app.post("/api/legacy-chronology/publish-all")
-def legacy_chronology_publish_all() -> dict:
-    """Create every titled AD entry not yet on its timeline."""
+@app.post("/api/chronology/{book}/{key}/publish")
+def chronology_publish(book: str, key: str) -> dict:
+    """Create the entry on its timeline, public."""
+    _book(book)
     try:
-        return publish.create_histories("ad")
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
-@app.post("/api/chronology/{key}/publish")
-def chronology_publish(key: str) -> dict:
-    """Create the entry on World Anvil as a private draft."""
-    try:
-        return publish.create_history(key)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
-@app.patch("/api/chronology/{key}/publish")
-def chronology_update(key: str) -> dict:
-    """Send a live entry's title, significance and text to World Anvil again."""
-    try:
-        return publish.update_history(key)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entry dated {key!r}")
-    except publish.PublishError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
-
-
-class LegacyChronologyEdit(BaseModel):
-    title: str | None = None
-    significance: int | None = None
-    body: str | None = None
-    # The Type and linked articles, as the Common Era entries carry them.
-    related: dict | None = None
-
-
-@app.get("/api/legacy-chronology")
-def legacy_chronology_survey() -> dict:
-    """The AD entries of the Legacy of Meridia chronology. Local only."""
-    return legacy_chronology.survey()
-
-
-@app.patch("/api/legacy-chronology/{key}")
-def legacy_chronology_edit(key: str, body: LegacyChronologyEdit) -> dict:
-    """Set an AD entry's prose, title or significance. Local only.
-
-    The prose rewrites the markdown; the title and significance go to the
-    overlay.
-    """
-    try:
-        if body.body is not None:
-            legacy_chronology.set_text(key, body.body)
-        if body.related is not None:
-            legacy_chronology.set_related(key, body.related)
-        if body.title is None and body.significance is None:
-            held = next((e for e in legacy_chronology.entries() if e["key"] == key), None)
-            if held is None:
-                raise KeyError(key)
-            return held
-        return legacy_chronology.set_overlay(key, body.title, body.significance)
-    except KeyError:
-        raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-@app.post("/api/legacy-chronology/{key}/publish")
-def legacy_chronology_publish(key: str) -> dict:
-    """Create the AD entry on its own timeline as a private draft."""
-    try:
-        return publish.create_history(key, book="ad")
+        return publish.create_history(key, book)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
     except publish.PublishError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
 
 
-@app.patch("/api/legacy-chronology/{key}/publish")
-def legacy_chronology_update(key: str) -> dict:
-    """Send a live AD entry's title, significance and text again."""
+@app.patch("/api/chronology/{book}/{key}/publish")
+def chronology_update(book: str, key: str) -> dict:
+    """Send a live entry's title, significance, text, date and links again."""
+    _book(book)
     try:
-        return publish.update_history(key, book="ad")
+        return publish.update_history(key, book)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"no entry keyed {key!r}")
     except publish.PublishError as exc:

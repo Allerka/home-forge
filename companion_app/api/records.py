@@ -62,9 +62,11 @@ QUIET = 3.0
 
 MANIFEST = "companion_app/state/manifest.json"
 CHRONOLOGY = ("meridia/_world/World_Chronology.md",
-              "companion_app/state/chronology-overlay.json")
+              "companion_app/state/chronology-overlay.json",
+              "companion_app/state/chronology-moves.json")
 LEGACY = ("starverse/_world/Legacy_of_Meridia_chronology.md",
-          "companion_app/state/legacy-chronology-overlay.json")
+          "companion_app/state/legacy-chronology-overlay.json",
+          "companion_app/state/legacy-chronology-moves.json")
 
 _lock = threading.Lock()
 _touched: dict[str, list[str]] = {}   # what was done -> the paths it moved

@@ -1457,13 +1457,19 @@ export function settleTitle(slug: string, side: "file" | "site") {
   );
 }
 
+/** Which chronology: Common Era, or the AD one for Legacy of Meridia. Both
+ *  behave the same; only their entries and how a date is written differ. */
+export type Book = "ce" | "ad";
+
 export type ChronologyEntry = {
   key: string;
   year: number;
-  month: string;
-  day_start: number;
+  /** The Common Era month and days; null on an AD entry, which carries a year
+   *  and nothing finer. */
+  month: string | null;
+  day_start: number | null;
   day_end: number | null;
-  day_of_year: number;
+  day_of_year: number | null;
   heading: string;
   body: string;
   words: number;
@@ -1500,22 +1506,43 @@ export function chronologyLinks() {
   return json<ChronologyLinks>("/api/chronology/links");
 }
 
+/** How a chronology writes a date: its era, and its months and their length
+ *  where it has them. The AD entries carry a year alone. */
+export type ChronologyCalendar = {
+  era: string;
+  months: string[] | null;
+  days: number | null;
+};
+
 export type ChronologySurvey = {
-  counts: { entries: number; live: number; unpushed: number; years: string };
+  counts: {
+    entries: number;
+    live: number;
+    unpushed: number;
+    /** Entries the file holds with no date, which a timeline cannot take. */
+    undated: number;
+    years: string;
+  };
   source: string;
+  calendar: ChronologyCalendar;
+  /** The title the timeline is found by on World Anvil, where it is looked
+   *  up rather than fixed. */
+  timeline: string | null;
+  /** Its id, once known. */
+  timelineId: string | null;
   entries: ChronologyEntry[];
 };
 
-export function listChronology() {
-  return json<ChronologySurvey>("/api/chronology");
+export function listChronology(book: Book) {
+  return json<ChronologySurvey>(`/api/chronology/${book}`);
 }
 
 /** What can be changed about an entry.
  *
- * `body` and the date parts live in the markdown and rewrite it; the title and
- * significance are the timeline's own. Changing the date moves the entry, so
- * the answer carries the key it ends up with, which may not be the one asked
- * about.
+ * `body` and the date parts live in the markdown and rewrite it; the title,
+ * significance and links are the timeline's own. Changing the date moves the
+ * entry, so the answer carries the key it ends up with, which may not be the
+ * one asked about.
  */
 export type ChronologyPatch = {
   title?: string;
@@ -1528,46 +1555,41 @@ export type ChronologyPatch = {
   related?: EntryRelated;
 };
 
-export function addChronology(entry: {
+export function addChronology(book: Book, entry: {
   year: number;
-  month: string;
-  day_start: number;
+  month?: string | null;
+  day_start?: number | null;
   /** An entry can span days: "8-10 Tertio, CE 277". */
   day_end?: number | null;
   body: string;
   title?: string;
   significance?: number;
 }) {
-  return json<ChronologyEntry>("/api/chronology", {
+  return json<ChronologyEntry>(`/api/chronology/${book}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(entry),
   });
 }
 
-export function editChronology(
-  key: string,
-  patch: ChronologyPatch,
-) {
-  return json<ChronologyEntry>(`/api/chronology/${encodeURIComponent(key)}`, {
+export function editChronology(book: Book, key: string, patch: ChronologyPatch) {
+  return json<ChronologyEntry>(`/api/chronology/${book}/${encodeURIComponent(key)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
 }
 
-export function updateChronology(key: string) {
+export function updateChronology(book: Book, key: string) {
   return json<ChronologyEntry & { verified: boolean; failed: string[] }>(
-    `/api/chronology/${encodeURIComponent(key)}/publish`,
+    `/api/chronology/${book}/${encodeURIComponent(key)}/publish`,
     { method: "PATCH" },
   );
 }
 
-export function publishChronology(key: string) {
-  return json<ChronologyEntry>(
-    `/api/chronology/${encodeURIComponent(key)}/publish`,
-    { method: "POST" },
-  );
+export function publishChronology(book: Book, key: string) {
+  return json<ChronologyEntry>(`/api/chronology/${book}/${encodeURIComponent(key)}/publish`,
+    { method: "POST" });
 }
 
 /** What pushing every entry did. */
@@ -1578,12 +1600,8 @@ export type PushedAll = {
   untitled: string[];
 };
 
-export function publishAllChronology() {
-  return json<PushedAll>("/api/chronology/publish-all", { method: "POST" });
-}
-
-export function publishAllLegacyChronology() {
-  return json<PushedAll>("/api/legacy-chronology/publish-all", { method: "POST" });
+export function publishAllChronology(book: Book) {
+  return json<PushedAll>(`/api/chronology/${book}/publish-all`, { method: "POST" });
 }
 
 /** What a push-all run says once it is done. */
@@ -1595,70 +1613,6 @@ export function pushedAllSummary(done: PushedAll): string {
   }
   if (done.untitled.length) parts.push(`${done.untitled.length} left out with no title`);
   return parts.join(" · ");
-}
-
-/** An entry of the Legacy of Meridia chronology, dated by AD year alone. */
-export type LegacyChronologyEntry = {
-  key: string;
-  year: number;
-  heading: string;
-  body: string;
-  words: number;
-  title: string;
-  titled: boolean;
-  significance: number;
-  wa_id: string | null;
-  /** The Type and linked articles, as an Common Era entry carries them. */
-  related?: EntryRelated;
-};
-
-export type LegacyChronologySurvey = {
-  counts: {
-    entries: number;
-    live: number;
-    unpushed: number;
-    /** Entries the file holds with no year, which a timeline cannot take. */
-    undated: number;
-    years: string;
-  };
-  source: string;
-  /** The title the AD timeline is found by on World Anvil. */
-  timeline: string;
-  /** Its id, once a push has found it. */
-  timelineId: string | null;
-  entries: LegacyChronologyEntry[];
-};
-
-export function listLegacyChronology() {
-  return json<LegacyChronologySurvey>("/api/legacy-chronology");
-}
-
-export function editLegacyChronology(
-  key: string,
-  patch: { title?: string; significance?: number; body?: string; related?: EntryRelated },
-) {
-  return json<LegacyChronologyEntry>(
-    `/api/legacy-chronology/${encodeURIComponent(key)}`,
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    },
-  );
-}
-
-export function publishLegacyChronology(key: string) {
-  return json<LegacyChronologyEntry>(
-    `/api/legacy-chronology/${encodeURIComponent(key)}/publish`,
-    { method: "POST" },
-  );
-}
-
-export function updateLegacyChronology(key: string) {
-  return json<LegacyChronologyEntry & { verified: boolean; failed: string[] }>(
-    `/api/legacy-chronology/${encodeURIComponent(key)}/publish`,
-    { method: "PATCH" },
-  );
 }
 
 export type BulkEntry = {
