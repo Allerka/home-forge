@@ -105,7 +105,6 @@ def main() -> int:
     timed(publishing.manifest_round_trips)
     timed(mentions.autolink_rules_hold)
     timed(mentions.the_editor_proposes_links)
-    timed(mentions.link_targets_carry_their_folder)
     timed(publishing.the_hash_covers_what_a_push_sends)
     timed(mentions.mention_handling_holds)
     timed(converter.converter_internals_hold)

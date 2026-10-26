@@ -50,14 +50,6 @@ function Target({
   if (p.choices.length === 0) {
     return <span className="text-slate-800">{p.target!.title} <span className="text-slate-400">({p.target!.kind})</span></span>;
   }
-  // Two choices can share a title and a template, the two Felicias among
-  // them, and then only the folder says which is which.
-  const shared = new Set(p.choices
-    .map((c) => `${c.title}|${c.kind}`)
-    .filter((k, i, all) => all.indexOf(k) !== i));
-  const label = (c: LinkTarget) =>
-    shared.has(`${c.title}|${c.kind}`) && c.folder
-      ? `${c.title} (${c.kind}, ${c.folder})` : `${c.title} (${c.kind})`;
   return (
     <select
       aria-label={`which ${p.matched}`}
@@ -67,7 +59,7 @@ function Target({
     >
       <option value="">which one?</option>
       {p.choices.map((c) => (
-        <option key={c.target} value={c.target}>{label(c)}</option>
+        <option key={c.target} value={c.target}>{c.title} ({c.kind})</option>
       ))}
     </select>
   );
