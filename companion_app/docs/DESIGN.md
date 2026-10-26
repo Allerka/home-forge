@@ -1455,6 +1455,12 @@ this tool. Uploading stays a thing to do in the editor.
   changes nothing else: 23 of the 24 marriages were hidden that way on 26
   October 2026, read back field by field. Viana Brackley and Malthus Galloway
   were left showing at the author's choice.
+
+  A hidden block is still shown to the world's owner, marked "(Hidden)"; a
+  reader does not see it. The article's sidebar names the spouse from the
+  relationship whether the block is hidden or not, but carries no date, so a
+  marriage's start and end years (`startYear`, `endYear`) reach the page only
+  through the prose.
 - **Parents can be written.** Established on an article created for the
   question, so nothing real was written to. `PATCH /article` with
   `{"parentBiological1": {"id": "<uuid>"}}` sets a parent where there was none,
