@@ -59,7 +59,9 @@ function Target({
     >
       <option value="">which one?</option>
       {p.choices.map((c) => (
-        <option key={c.target} value={c.target}>{c.title} ({c.kind})</option>
+        <option key={c.target} value={c.target}>
+          {c.detail ? `${c.title} (${c.kind}, ${c.detail})` : `${c.title} (${c.kind})`}
+        </option>
       ))}
     </select>
   );

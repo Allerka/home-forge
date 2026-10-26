@@ -56,6 +56,70 @@ def autolink_rules_hold() -> None:
           ", ".join(sorted(set(bad_type))[:4]))
 
 
+def people_of_one_title_are_told_apart() -> None:
+    """Two people of one title each carry a detail saying which is which.
+
+    The link list showed both Felicias as "Felicia (person)". The detail is the
+    first of years, parents, category and opening words that every one of them
+    has and that differs between them. Scratch files stand in for the corpus.
+    """
+    print("\npeople of one title")
+    import tempfile
+    from wa import autolink
+    from wa import lineage as wa_lineage
+    from wa import manifest as wa_manifest
+
+    def uid(n: int) -> str:
+        return f"00000000-0000-0000-0000-{n:012d}"
+
+    def person(n: int, rows: str, category: str = "People / Norland",
+               opening: str = "A princess.") -> dict:
+        return {"n": n, "text": f"---\nwa_category: {category}\n---\n\n## Vital Statistics\n\n"
+                f"{rows}\n\n## Article Content\n\n{opening}\n"}
+
+    def details(people: list[dict], lineage: dict | None = None) -> list:
+        with tempfile.TemporaryDirectory() as scratch:
+            rows = {}
+            for p in people:
+                rel = f"p{p['n']}/canon.md"
+                (pathlib.Path(scratch) / f"p{p['n']}").mkdir()
+                (pathlib.Path(scratch) / rel).write_text(p["text"], encoding="utf-8")
+                rows[f"p{p['n']}"] = {"wa_id": uid(p["n"]), "path": rel}
+            held = [{"title": "Mira", "kind": "person", "target": f"person:{uid(p['n'])}"}
+                    for p in people]
+            was = autolink.REPO, wa_manifest.load, wa_lineage.load
+            try:
+                autolink.REPO = pathlib.Path(scratch)
+                wa_manifest.load = lambda: rows
+                wa_lineage.load = lambda: {"people": lineage or {}}
+                autolink._tell_apart(held)
+            finally:
+                autolink.REPO, wa_manifest.load, wa_lineage.load = was
+        return [c.get("detail") for c in held]
+
+    check("people with years are told apart by them",
+          details([person(1, "- **Year of Birth:** 205\n- **Year of Death:** 298"),
+                   person(2, "- **Year of Birth:** 561\n- **Year of Death:** 599")])
+          == ["205–298", "561–599"])
+    parents = {"p1": {"parents": {"a": {"title": "Ashlynn II"}, "b": {"title": "Corvel I"}}},
+               "p2": {"parents": {"a": {"title": "Adrian I"}}}}
+    check("with no years, by their parents",
+          details([person(1, "- **Sex:** Female"), person(2, "- **Sex:** Male")], parents)
+          == ["daughter of Ashlynn II and Corvel I", "son of Adrian I"])
+    check("with neither, by their category",
+          details([person(1, "- **Sex:** Female", "People / Southmere"),
+                   person(2, "- **Sex:** Female", "Legacy of Meridia / Civilians")])
+          == ["People / Southmere", "Legacy of Meridia / Civilians"])
+    check("and failing that, by how their articles open",
+          details([person(1, "- **Sex:** Female", opening="A princess of the old line."),
+                   person(2, "- **Sex:** Female", opening="A smuggler.")])
+          == ["A princess of the old line.", "A smuggler."])
+    held = [{"title": "Norland", "kind": "organization", "target": f"organization:{uid(1)}"},
+            {"title": "Norland", "kind": "person", "target": f"person:{uid(2)}"}]
+    autolink._tell_apart(held)
+    check("one of each template needs no detail", not any("detail" in c for c in held))
+
+
 def the_editor_proposes_links() -> None:
     """Finding links across a whole article, for the author to accept.
 

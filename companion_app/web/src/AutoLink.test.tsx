@@ -97,6 +97,20 @@ describe("finding links across the article", () => {
     expect(applied(asked).accepted[0].target).toEqual(FOUNDER);
   });
 
+  test("people of one title are told apart by the detail sent with them", async () => {
+    serving({
+      first: [proposal("7", "Felicia", null, { choices: [
+        { ...art("Felicia", "person", 4), detail: "205–298" },
+        { ...art("Felicia", "person", 5), detail: "561–599" },
+      ] })],
+      every: [],
+    });
+    opened();
+    const which = await screen.findByRole("combobox", { name: "which Felicia" });
+    expect([...which.querySelectorAll("option")].map((o) => o.textContent)).toEqual(
+      ["which one?", "Felicia (person, 205–298)", "Felicia (person, 561–599)"]);
+  });
+
   test("every mention is there, said to be against the house rule", async () => {
     const asked = serving({
       first: [],

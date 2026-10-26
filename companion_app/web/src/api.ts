@@ -232,7 +232,14 @@ export function previewField(slug: string, label: string, value: string) {
 }
 
 /** An article a name in the text could link to. */
-export type LinkTarget = { title: string; kind: string; target: string };
+export type LinkTarget = {
+  title: string;
+  kind: string;
+  target: string;
+  /** For people who share a title: their years, parents, category or opening
+   *  words, whichever first tells them apart. */
+  detail?: string;
+};
 
 /** One place the text could take a link, found and not yet applied. */
 export type LinkProposal = {
