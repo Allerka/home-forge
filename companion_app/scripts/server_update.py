@@ -78,10 +78,17 @@ def run(args: list[str], cwd: pathlib.Path, what: str, *, quiet: bool = False) -
                           text=True, encoding="utf-8", errors="replace")
     if done.returncode == 0:
         # A passing run can still have something to say: the suite's warnings
-        # are the author's to see, and they do not stop a deploy.
+        # are the author's to see, and they do not stop a deploy. So is how
+        # long it took, the "took" line and the slowest groups under it, which
+        # is how a suite growing slower is seen.
         if quiet:
+            timing = False
             for line in (done.stdout or "").splitlines():
-                if line.startswith("warning: "):
+                if line.startswith("took "):
+                    timing = True
+                elif timing and not line.startswith("  "):
+                    timing = False
+                if timing or line.startswith("warning: "):
                     print(f"    {line}")
         return
     if quiet:
