@@ -97,6 +97,33 @@ describe("finding links across the article", () => {
     expect(applied(asked).accepted[0].target).toEqual(FOUNDER);
   });
 
+  test("two choices of one title and template are told apart by their folders", async () => {
+    const SISTER = { ...art("Felicia", "person", 4), folder: "felicia-person" };
+    const GRANDDAUGHTER = { ...art("Felicia", "person", 5), folder: "felicia" };
+    serving({
+      first: [proposal("7", "Felicia", null, { choices: [SISTER, GRANDDAUGHTER] })],
+      every: [],
+    });
+    opened();
+    const which = await screen.findByRole("combobox", { name: "which Felicia" });
+    const offered = [...which.querySelectorAll("option")].map((o) => o.textContent);
+    expect(offered).toEqual(
+      ["which one?", "Felicia (person, felicia-person)", "Felicia (person, felicia)"]);
+  });
+
+  test("a folder is shown only where the title and template are not enough", async () => {
+    serving({
+      first: [proposal("12", "Norland", null, {
+        choices: [{ ...NORLAND, folder: "norland" }, { ...FOUNDER, folder: "norland-person" }],
+      })],
+      every: [],
+    });
+    opened();
+    const which = await screen.findByRole("combobox", { name: "which Norland" });
+    expect([...which.querySelectorAll("option")].map((o) => o.textContent))
+      .toEqual(["which one?", "Norland (organization)", "Norland (person)"]);
+  });
+
   test("every mention is there, said to be against the house rule", async () => {
     const asked = serving({
       first: [],

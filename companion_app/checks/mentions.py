@@ -56,6 +56,44 @@ def autolink_rules_hold() -> None:
           ", ".join(sorted(set(bad_type))[:4]))
 
 
+def link_targets_carry_their_folder() -> None:
+    """Each article a link could go to says which corpus folder it is.
+
+    Two articles can share a title and a template, the two Felicias, and the
+    link list showed both as "Felicia (person)". The folder comes from the
+    manifest. A scratch cache and manifest stand in for the world's.
+    """
+    print("\nlink targets and their folders")
+    import json
+    import tempfile
+    from wa import autolink
+    from wa import manifest as wa_manifest
+
+    def uid(n: int) -> str:
+        return f"00000000-0000-0000-0000-{n:012d}"
+
+    with tempfile.TemporaryDirectory() as scratch:
+        cache = pathlib.Path(scratch)
+        for n in (1, 2, 3):
+            (cache / f"{uid(n)}.json").write_text(json.dumps(
+                {"id": uid(n), "title": "Felicia" if n < 3 else "Tracked Nowhere",
+                 "templateType": "person"}), encoding="utf-8")
+        was = autolink.CACHE, wa_manifest.load
+        try:
+            autolink.CACHE = cache
+            wa_manifest.load = lambda: {"felicia-person": {"wa_id": uid(1)},
+                                        "felicia": {"wa_id": uid(2)}}
+            found = autolink._catalogue()
+        finally:
+            autolink.CACHE, wa_manifest.load = was
+    felicias = {c["target"]: c["folder"] for c in found.get("felicia", [])}
+    check("two articles of one title each carry their own folder",
+          felicias == {f"person:{uid(1)}": "felicia-person", f"person:{uid(2)}": "felicia"},
+          str(felicias))
+    check("and one with no file carries none",
+          [c["folder"] for c in found.get("tracked nowhere", [])] == [""])
+
+
 def the_editor_proposes_links() -> None:
     """Finding links across a whole article, for the author to accept.
 
