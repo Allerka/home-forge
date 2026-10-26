@@ -1175,6 +1175,20 @@ def _moved_where_it_matters(slug: str, path: pathlib.Path, wa_id: str,
     return sorted(moved & (sending | coming))
 
 
+def _cleared_as_null(template: str) -> set[str]:
+    """The short fields a push empties with null. Every empty one reads back as null.
+
+    The editor's number and date inputs, and Age, which the editor shows as a
+    text box but the site keeps beside the years: the 422 that refused Petros's
+    push named `dod` and `age` together.
+    """
+    from wa import templates as wa_templates
+    keys = {f.key for section in ("header", "sidebar")
+            for f in wa_templates.fields(template, section)
+            if f.input in ("number", "date")}
+    return keys | ({"age"} if template == "person" else set())
+
+
 def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     """Everything a push would send for this plan, keyed as the API wants it.
 
@@ -1187,6 +1201,12 @@ def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     """
     mine = mine or {}
     payload = {row["key"]: mine.get(row["key"], "") for row in plan["changed"]}
+    # A number goes empty as null. World Anvil stores the years and the age in
+    # numeric columns, and an empty string sent to one was refused whole with a
+    # 422 naming the database update: Petros's push, clearing Age.
+    if mine and plan.get("slug"):
+        numeric = _cleared_as_null(entities.summarise(entities.find(plan["slug"])).template)
+        payload = {k: (None if v == "" and k in numeric else v) for k, v in payload.items()}
     # A link field takes the article's id, the same shape as a category. A field
     # holding several takes a list of the same, and the write replaces the whole
     # list rather than adding to it. A row left empty clears the field: null
@@ -1272,7 +1292,8 @@ def push(slug: str, commit: bool = True, force: bool = False,
             if (landed or "").strip() != value.strip():
                 failed.append(key)
         elif value is None:
-            if _link_ids(landed):
+            if _link_ids(landed) or (isinstance(landed, (str, int, float))
+                                     and str(landed).strip()):
                 failed.append(key)
         elif isinstance(value, list):
             held = {v.get("id") for v in (landed or []) if isinstance(v, dict)}
