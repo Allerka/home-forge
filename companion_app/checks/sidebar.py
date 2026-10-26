@@ -547,6 +547,19 @@ def an_emptied_row_clears_its_field() -> None:
                   tidied == [text_label]
                   and entities.detail(entity.slug)["sidebar"] == kept,
                   str(tidied))
+
+            # A row the save leaves out is kept, emptied, so the push still
+            # clears it. Aldwin I lost Given Name and Family Name that way:
+            # the rows went, and the site kept both.
+            entities.rewrite_sidebar(entity.slug, [*kept, {"label": text_label, "value": "x"}])
+            entities.rewrite_sidebar(entity.slug, kept)
+            check("a sent row left out of a save comes back empty, where it stood",
+                  entities.detail(entity.slug)["sidebar"]
+                  == [*kept, {"label": text_label, "value": ""}],
+                  str(entities.detail(entity.slug)["sidebar"])[-120:])
+            entities.rewrite_sidebar(entity.slug, kept, keep_cleared=False)
+            check("unless the caller means it gone",
+                  entities.detail(entity.slug)["sidebar"] == kept)
         finally:
             put_back(path, before)
 

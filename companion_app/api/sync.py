@@ -442,7 +442,8 @@ def _settle_one(slug: str, seen: str, choices: dict[str, str]) -> dict:
     if sections:
         entities.rewrite(slug, sections)
     if sidebar != entities.detail(slug)["sidebar"]:
-        entities.rewrite_sidebar(slug, sidebar)
+        # A row taken out here matches a site that is empty there; nothing to clear.
+        entities.rewrite_sidebar(slug, sidebar, keep_cleared=False)
     if front:
         entities.set_frontmatter(slug, front)
     entities.rebuild(path.parent)

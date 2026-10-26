@@ -285,16 +285,15 @@ describe("removing a row", () => {
     ]);
   });
 
-  test("pressed again, or on a label with no field, the row goes outright", async () => {
+  test("an emptied row stays to be cleared, and a row with no field goes outright", async () => {
     const saved = await shown([
       { label: "Included Organizations", value: "" },
       { label: "Symbol", value: "A ring" },
     ]);
-    // Asked again each time: the rows below a removed one move up.
-    while (screen.queryAllByTitle(/^Remove this row/).length) {
-      await userEvent.click(screen.getAllByTitle(/^Remove this row/)[0]);
-    }
+    // The emptied row offers nothing to press; only Symbol can be removed.
+    expect(screen.getAllByTitle(/^Remove this row/)).toHaveLength(1);
+    await userEvent.click(screen.getByTitle(/^Remove this row/));
     await userEvent.click(screen.getByRole("button", { name: "Save sidebar" }));
-    expect(saved[0]).toEqual([]);
+    expect(saved[0]).toEqual([{ label: "Included Organizations", value: "" }]);
   });
 });
