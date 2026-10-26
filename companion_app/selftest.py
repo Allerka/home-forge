@@ -108,6 +108,7 @@ def main() -> int:
     timed(chronology.pushing_every_entry_holds)
     timed(chronology.a_check_finds_the_timeline_entries_to_send)
     timed(chronology.an_ad_entry_carries_its_links)
+    timed(chronology.the_ad_chronology_can_be_written_back)
     timed(publishing.what_a_push_would_send)
     timed(publishing.publishing_commits_its_own_files)
     timed(records.the_sweep_commits_what_publishing_does_not)

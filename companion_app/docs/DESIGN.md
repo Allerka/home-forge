@@ -667,9 +667,23 @@ it is set here. A link taken off is sent as null or [], and the read-back
 compares ids. The first update carrying links is the first test of that write
 shape. Before it, the shape was known only from reading.
 
-The AD entries carry the same Type and links, in their own overlay under the
-same `related` key, and use the Common Era functions to build and check them:
-an entry on either timeline is the same kind of object.
+**The two chronologies are one piece of code.** `api/chronicle.py` holds a
+`Chronicle`: parsing the file, the overlay of titles, significance, Type and
+links, rewriting the file, moving a date with its sidecars, and what is sent.
+`api/chronology.py` (Common Era) and `api/legacy_chronology.py` (AD) each name
+their files, their timeline and a calendar, which says how a date is written:
+ten months of 28 days for Common Era, a year alone for AD. They had been two
+copies that drifted, so the AD one had no links, no new entries and no moved
+dates. The routes are one set under `/api/chronology/{book}`, `ce` or `ad`, and
+the page is one `ChronologyBook` component drawing its date boxes from the
+calendar the survey carries. Each file keeps its own state and moves file
+(`chronology-moves.json`, `legacy-chronology-moves.json`); the AD state keeps
+its ids under `entries` beside the timeline's id, as it always has.
+
+Moving a date used to leave the id saved under the old key: the move was
+recorded first, and the ids were then read through it, so the old key was
+already gone. It was found again only by way of the moves file. The ids as
+saved are read now, and the move is written into them.
 
 **A publish check finds the timeline entries to send.** Any check not narrowed
 to named articles ends with both timelines (`publish.pending_histories`): new
@@ -705,9 +719,8 @@ calendar there. The first push finds it by title through `POST
 linked or with Common Era linked. Its id is then kept in
 `state/legacy-chronology-state.json`. Creating and updating go through the same
 `create_history` and `update_history` as the Common Era entries, told which
-chronology they are for. Years and prose are edited in the markdown; the AD tab
-sets titles and significance only. The file's undated entries are counted and
-left there.
+chronology they are for. Everything the Common Era tab does, the AD tab does
+too. The file's undated entries are counted and left there.
 
 **Timeline entries are created public.** The author's decision of 29 September
 2026: an entry is a dated line on a timeline already chosen for publishing,

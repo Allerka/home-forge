@@ -271,9 +271,9 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         # read touches no network; `?refresh=true` is the one that would.
         "/api/titles{}": (main.title_drift, [()]),
         "/api/changes": (main.pending_changes, [()]),
-        "/api/chronology": (main.chronology_survey, [()]),
+        # Both chronologies, through the one route.
+        "/api/chronology/{}": (main.chronology_survey, [("ce",), ("ad",)]),
         "/api/chronology/links": (main.chronology_links, [()]),
-        "/api/legacy-chronology": (main.legacy_chronology_survey, [()]),
         "/api/search?q={}": (main.search_corpus,
                              [("eastmarch",), ("basilisk",), ("qqqqzz",)]),
         "/api/templates/{}/sidebar": (main.sidebar_choices, [(n,) for n in names]),

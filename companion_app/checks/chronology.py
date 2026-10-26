@@ -136,12 +136,17 @@ def the_chronology_can_be_written_back() -> None:
     import shutil
     from api import chronology
 
+    # Both files, through the same reading: the AD one keeps its undated
+    # entries below the dated ones, and they have to come back as they were.
+    from api import legacy_chronology
+    for name, book in (("Common Era", chronology), ("AD", legacy_chronology)):
+        text = book.SOURCE.read_text(encoding="utf-8")
+        preamble, rows, tail = book.blocks()
+        check(f"the {name} file splits into its {len(rows)} entries", len(rows) > 0)
+        check("and renders back byte for byte",
+              book.render(preamble, rows, tail) == text,
+              f"{len(book.render(preamble, rows, tail))} against {len(text)}")
     held = chronology.SOURCE.read_text(encoding="utf-8")
-    preamble, rows = chronology.blocks()
-    check(f"the file splits into its {len(rows)} entries", len(rows) > 100)
-    check("and renders back byte for byte",
-          chronology.render(preamble, rows) == held,
-          f"{len(chronology.render(preamble, rows))} against {len(held)}")
 
     was_source, was_overlay, was_state = (
         chronology.SOURCE, chronology.OVERLAY, chronology.STATE)
@@ -245,19 +250,19 @@ def the_chronology_can_be_written_back() -> None:
         # Without that, moving 8-10 Tertio by a day flattened it to 9 Tertio.
         from api import main as routes
         ranged = chronology.add(277, "Tertio", 8, "Over three days.", 10)
-        nudged = routes.chronology_edit(
+        nudged = routes.chronology_edit("ce", 
             ranged["key"], routes.ChronologyEdit(day_start=9))
         check("moving an entry that spans days keeps the range",
               nudged["heading"] == "9-10 Tertio, CE 277", nudged["heading"])
-        wider = routes.chronology_edit(
+        wider = routes.chronology_edit("ce", 
             nudged["key"], routes.ChronologyEdit(day_end=14))
         check("the last day can be changed on its own",
               wider["heading"] == "9-14 Tertio, CE 277", wider["heading"])
-        flat = routes.chronology_edit(
+        flat = routes.chronology_edit("ce", 
             wider["key"], routes.ChronologyEdit(day_end=None))
         check("and cleared on purpose, which is what null means",
               flat["heading"] == "9 Tertio, CE 277", flat["heading"])
-        named = routes.chronology_edit(
+        named = routes.chronology_edit("ce", 
             flat["key"], routes.ChronologyEdit(title="Named"))
         check("while an edit that mentions no date moves nothing",
               named["heading"] == "9 Tertio, CE 277" and named["title"] == "Named",
@@ -671,3 +676,55 @@ def an_ad_entry_carries_its_links() -> None:
                 check("a field no entry carries is refused", True)
         finally:
             ad.OVERLAY = was
+
+
+def the_ad_chronology_can_be_written_back() -> None:
+    """The AD chronology is written the way the Common Era one is.
+
+    An entry added where its year puts it, its prose rewritten and its year
+    moved, its title and article id going with it, and the undated entries
+    below the dated ones left exactly as they were. A scratch copy throughout.
+    """
+    print("\nwriting back into the AD chronology")
+    from api import legacy_chronology as ad
+
+    real = ad.SOURCE.read_text(encoding="utf-8")
+    was = (ad.SOURCE, ad.OVERLAY, ad.STATE)
+    scratch = pathlib.Path(tempfile.mkdtemp())
+    try:
+        ad.SOURCE = scratch / "legacy.md"
+        ad.SOURCE.write_text(real, encoding="utf-8", newline="\n")
+        ad.OVERLAY = scratch / "overlay.json"
+        ad.STATE = scratch / "state.json"
+        ad.STATE.write_text('{"timeline": "tl", "entries": {}}', encoding="utf-8")
+        _, _, tail = ad.blocks()
+
+        made = ad.add(4300, None, None, "A sentence the check wrote.")
+        check("a new AD entry lands under its year",
+              made["key"] == "4300" and made["heading"] == "4300 AD", str(made["heading"]))
+        years = [e["year"] for e in ad.parse()]
+        check("and in the file's order", years == sorted(years))
+        try:
+            ad.add(4300, "Tertio", 3, "Too fine.")
+            check("a month or a day is refused on an AD entry", False, "it was written")
+        except ValueError:
+            check("a month or a day is refused on an AD entry", True)
+
+        ad.set_overlay(made["key"], title="Checked")
+        ad.remember(made["key"], "ad-id")
+        ad.set_text(made["key"], "Rewritten by the check.")
+        moved = ad.set_date(made["key"], 4301)
+        check("its year can be moved, and its title and id go with it",
+              moved["key"] == "4301" and moved["title"] == "Checked"
+              and moved["wa_id"] == "ad-id" and moved["body"] == "Rewritten by the check.",
+              str({k: moved[k] for k in ("key", "title", "wa_id")}))
+        check("the id is kept beside the timeline's, as the file holds it",
+              json.loads(ad.STATE.read_text(encoding="utf-8")) ==
+              {"timeline": "tl", "entries": {"4301": "ad-id"}})
+        check("and the undated entries are left as they were",
+              ad.blocks()[2] == tail and ad.undated() > 0)
+    finally:
+        ad.SOURCE, ad.OVERLAY, ad.STATE = was
+        shutil.rmtree(scratch, ignore_errors=True)
+    check("the real AD chronology was never opened for writing",
+          ad.SOURCE.read_text(encoding="utf-8") == real)

@@ -41,7 +41,9 @@ NAMED = {
     "meridia/_world/World_Chronology.md": "Chronology",
     "companion_app/state/chronology-overlay.json": "Chronology",
     "starverse/_world/Legacy_of_Meridia_chronology.md": "Legacy of Meridia chronology",
+    "companion_app/state/chronology-moves.json": "Chronology",
     "companion_app/state/legacy-chronology-overlay.json": "Legacy of Meridia chronology",
+    "companion_app/state/legacy-chronology-moves.json": "Legacy of Meridia chronology",
     "meridia/_working/todo.md": "To-do list",
 }
 STATES = {"M": "modified", "A": "new", "D": "deleted", "T": "modified"}

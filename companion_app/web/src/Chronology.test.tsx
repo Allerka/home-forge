@@ -75,9 +75,18 @@ function serving(entries: ChronologyEntry[], results: Record<string, unknown> = 
           entries: entries.length,
           live: entries.filter((e) => e.wa_id).length,
           unpushed: entries.filter((e) => !e.wa_id).length,
+          undated: 0,
           years: "CE 1 – CE 1016",
         },
         source: "meridia/_world/World_Chronology.md",
+        calendar: {
+          era: "CE",
+          months: ["Primo", "Secundo", "Tertio", "Quarto", "Quinto",
+                   "Sexto", "Septimo", "Octavo", "Nono", "Decimo"],
+          days: 28,
+        },
+        timeline: null,
+        timelineId: "tl-ce",
         entries,
       });
     }
@@ -347,7 +356,7 @@ describe("writing a new entry", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add it" }));
     await waitFor(() => expect(sent.length).toBeGreaterThan(0));
     expect(sent[0].method).toBe("POST");
-    expect(sent[0].url).toBe("/api/chronology");
+    expect(sent[0].url).toBe("/api/chronology/ce");
     expect(sent[0].body).toEqual({
       year: 1016, month: "Decimo", day_start: 14, day_end: null,
       body: "Something happened.", title: undefined, significance: 2,
@@ -586,5 +595,89 @@ describe("an entry's type and links", () => {
                  organizations: [{ id: "o-1", title: "Norland" }] },
     })]);
     expect(screen.getByText(/Disaster \/ Destruction · Norland ·/)).toBeDefined();
+  });
+});
+
+describe("the AD chronology works the same way", () => {
+  const ad = (over: Partial<ChronologyEntry> = {}) => entry({
+    key: "4279", year: 4279, month: null, day_start: null, day_end: null,
+    day_of_year: null, heading: "4279 AD", title: "Births of Ravello Petros",
+    body: "Births of Ravello Petros, on Dorinda.", wa_id: "ad-1", ...over,
+  });
+
+  async function onAd(entries: ChronologyEntry[]) {
+    const sent: { url: string; method: string; body: unknown }[] = [];
+    const answer = (payload: unknown) =>
+      Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }));
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (method !== "GET") {
+        sent.push({ url, method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+        return answer({ ...entries[0], verified: true, failed: [] });
+      }
+      if (url === "/api/chronology/links") return answer(linkChoices);
+      if (url === "/api/entities") return answer({ entities: articles, folders: [], templates: [] });
+      const isAd = url === "/api/chronology/ad";
+      return answer({
+        counts: { entries: 1, live: 1, unpushed: 0, undated: isAd ? 6 : 0,
+                  years: isAd ? "4279–4279 AD" : "CE 1–1016" },
+        source: isAd ? "starverse/_world/Legacy_of_Meridia_chronology.md"
+                     : "meridia/_world/World_Chronology.md",
+        calendar: isAd ? { era: "AD", months: null, days: null }
+                       : { era: "CE", months: ["Primo"], days: 28 },
+        timeline: isAd ? "Legacy of Meridia" : null,
+        timelineId: isAd ? "tl-ad" : "tl-ce",
+        entries: isAd ? entries : [entry()],
+      });
+    }));
+    render(<Chronology onClose={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Legacy of Meridia (AD)" }));
+    await screen.findByText("Births of Ravello Petros");
+    return sent;
+  }
+
+  test("it lists its own entries, and says where they go and what stays behind", async () => {
+    await onAd([ad()]);
+    expect(screen.getByText("starverse/_world/Legacy_of_Meridia_chronology.md")).toBeDefined();
+    expect(screen.getByText("Legacy of Meridia")).toBeDefined();
+    expect(screen.getByText(/6 undated entries stay in the file/)).toBeDefined();
+  });
+
+  test("an entry takes links there too", async () => {
+    await onAd([ad()]);
+    await userEvent.click(screen.getByRole("button", { name: "links" }));
+    expect(screen.getByText("Characters")).toBeDefined();
+  });
+
+  test("a date is a year alone: moving one sends the year", async () => {
+    const sent = await onAd([ad()]);
+    await userEvent.click(screen.getByRole("button", { name: "text" }));
+    expect(screen.queryByLabelText("month")).toBeNull();
+    const year = screen.getByLabelText("year");
+    await userEvent.clear(year);
+    await userEvent.type(year, "4280");
+    await userEvent.tab();
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].url).toBe("/api/chronology/ad/4279");
+    expect(sent[0].body).toEqual({ year: 4280 });
+  });
+
+  test("a new entry asks for a year and nothing finer", async () => {
+    const sent = await onAd([ad()]);
+    await userEvent.click(screen.getByRole("button", { name: "New entry" }));
+    expect(screen.queryByLabelText("day")).toBeNull();
+    await userEvent.type(screen.getByLabelText("year"), "4300");
+    await userEvent.type(screen.getByLabelText("what happened"), "Something happened.");
+    await userEvent.click(screen.getByRole("button", { name: "Add it" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0].url).toBe("/api/chronology/ad");
+    expect(sent[0].body).toMatchObject({ year: 4300, month: null, day_start: null });
+  });
+
+  test("an update goes to its own timeline's route", async () => {
+    const sent = await onAd([ad()]);
+    await userEvent.click(screen.getByRole("button", { name: "Update site" }));
+    await waitFor(() => expect(sent.length).toBe(1));
+    expect(sent[0]).toMatchObject({ url: "/api/chronology/ad/4279/publish", method: "PATCH" });
   });
 });

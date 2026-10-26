@@ -225,15 +225,20 @@ def the_http_surface_answers() -> None:
           total == len(entities.listing()) - _entities_with_no_bucket(tasks),
           f"{total} bucketed of {len(entities.listing())}")
 
-    chron = main.chronology_survey()
-    check("the chronology answers with its entries",
-          chron["counts"]["entries"] == len(chron["entries"]))
-
+    for book in ("ce", "ad"):
+        chron = main.chronology_survey(book)
+        check(f"the {book} chronology answers with its entries",
+              chron["counts"]["entries"] == len(chron["entries"]))
+        try:
+            main.chronology_edit(book, "not-a-date", main.ChronologyEdit(title="x"))
+            check(f"an unknown {book} chronology date is a 404", False, "no error raised")
+        except HTTPException as exc:
+            check(f"an unknown {book} chronology date is a 404", exc.status_code == 404)
     try:
-        main.chronology_edit("not-a-date", main.ChronologyEdit(title="x"))
-        check("an unknown chronology date is a 404", False, "no error raised")
+        main.chronology_survey("bc")
+        check("a chronology that does not exist is a 404", False, "no error raised")
     except HTTPException as exc:
-        check("an unknown chronology date is a 404", exc.status_code == 404)
+        check("a chronology that does not exist is a 404", exc.status_code == 404)
 
 
 def the_http_surface_answers_for_everything() -> None:
@@ -271,7 +276,8 @@ def the_http_surface_answers_for_everything() -> None:
     # The pages that read the whole corpus at once.
     for name, call in (("the article list", main.list_entities),
                        ("the to-do page", main.writing_tasks),
-                       ("the chronology", main.chronology_survey),
+                       ("the Common Era chronology", lambda: main.chronology_survey("ce")),
+                       ("the AD chronology", lambda: main.chronology_survey("ad")),
                        ("the categories", main.list_categories),
                        ("the folders", main.list_folders)):
         try:
