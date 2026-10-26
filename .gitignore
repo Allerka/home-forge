@@ -37,6 +37,9 @@ companion_app/schemas/*
 !companion_app/schemas/_types.json
 !companion_app/schemas/_hints.json
 !companion_app/schemas/_images.json
+# Read from the editor's internal API in a signed-in browser, which the app
+# cannot reach, so it cannot be fetched again like the rest of schemas/.
+!companion_app/schemas/_relationships.json
 # A copy of an article a force push overwrote. Unlike everything else under
 # schemas/, this cannot be fetched again: the version it holds is gone from the
 # site the moment the push lands.
