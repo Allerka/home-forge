@@ -3,6 +3,12 @@
     companion_app\\deploy.bat          what a deploy would do; changes nothing
     companion_app\\deploy.bat --pull   bring the server's commits here; send nothing
     companion_app\\deploy.bat --go     do it
+    companion_app\\deploy.bat --suite  run the suite on the server; change nothing
+
+--suite runs the suite on the server against the commit the app is on, in the
+throwaway worktree a deploy rehearses in, and prints its result and timing.
+Nothing is fetched, merged, pushed or restarted, and nothing is committed. It
+works once a deploy has put a server_update.py that knows it on the server.
 
 --pull is the half that keeps a desktop current. It merges the server's
 commits here and stops: nothing is pushed, and the server is not touched. Run
@@ -366,12 +372,17 @@ def main() -> int:
     # straight to the console, come out in the order they happened.
     sys.stdout.reconfigure(line_buffering=True, errors="replace")
     args = sys.argv[1:]
-    go, pull = "--go" in args, "--pull" in args
-    if [a for a in args if a not in ("--go", "--pull")] or (go and pull):
+    go, pull, suite = "--go" in args, "--pull" in args, "--suite" in args
+    if [a for a in args if a not in ("--go", "--pull", "--suite")] or go + pull + suite > 1:
         print(__doc__)
         return 1
     try:
         cfg = settings()
+        if suite:
+            # Nothing is fetched, merged or pushed: the server runs the suite
+            # against the commit it is on, in a throwaway worktree.
+            code = ssh(cfg, f"{cfg['run']} companion_app/scripts/server_update.py --suite")
+            return 0 if code == 0 else 1
         incoming, outgoing = survey(cfg)
         state = report(cfg, incoming, outgoing)
         if pull:

@@ -30,6 +30,11 @@ it was and says why. In order:
 
 Exit status: 0, the copy moved and the backend needs a restart; 2, it was
 already at that commit; 1, refused or failed.
+
+    python companion_app/scripts/server_update.py --suite
+
+runs step 4 alone, against the commit the live copy is already at, and moves
+nothing: exit 0 when the suite passes, 1 when it fails.
 """
 
 from __future__ import annotations
@@ -142,8 +147,8 @@ def install_requirements(target: str, changed: list[str]) -> None:
              "--quiet", "-r", str(listing)], REPO, "installing the new Python requirements")
 
 
-def rehearse(target: str) -> None:
-    """Run the suite against the new commit, beside the live copy."""
+def rehearse(target: str, what: str = "running the suite against the new commit") -> None:
+    """Run the suite against a commit, beside the live copy."""
     extra = paths(git("ls-files", "--others", "--ignored", "--exclude-standard", "-z",
                       "--", *UNTRACKED_INPUTS))
     with tempfile.TemporaryDirectory(prefix="meridia-deploy-",
@@ -155,8 +160,7 @@ def rehearse(target: str) -> None:
                 copy = tree / rel
                 copy.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO / rel, copy)
-            run([sys.executable, "companion_app/selftest.py"], tree,
-                "running the suite against the new commit", quiet=True)
+            run([sys.executable, "companion_app/selftest.py"], tree, what, quiet=True)
         finally:
             gone = subprocess.run(("git", "worktree", "remove", "--force", str(tree)),
                                   cwd=str(REPO), capture_output=True, text=True)
@@ -200,14 +204,34 @@ def rebuild_web(changed: list[str]) -> bool:
     return True
 
 
+def suite_only() -> int:
+    """Run the suite against the commit the live copy is at, and nothing else.
+
+    The same throwaway worktree a deploy rehearses in, so nothing here moves,
+    commits or restarts. For seeing the suite pass, and how long it takes,
+    without a commit to ship.
+    """
+    head = git("rev-parse", "HEAD").strip()
+    print(f"Running the suite against {head[:10]}, the commit the app is on.")
+    try:
+        rehearse(head, "running the suite")
+    except Refused as why:
+        print(f"\nThe suite failed: {why}. Nothing was changed.")
+        return REFUSED
+    print("\nThe suite passed. Nothing was changed.")
+    return MOVED
+
+
 def main() -> int:
     # Line by line, so these lines and those of the steps it runs come out in
     # the order they happened. A character the console cannot show is
     # replaced; a report that dies on a dash says nothing.
     sys.stdout.reconfigure(line_buffering=True, errors="replace")
     if len(sys.argv) != 2:
-        print("usage: python companion_app/scripts/server_update.py <full sha>")
+        print("usage: python companion_app/scripts/server_update.py <full sha> | --suite")
         return REFUSED
+    if sys.argv[1] == "--suite":
+        return suite_only()
     try:
         head, target = target_of(sys.argv[1])
         if head == target:

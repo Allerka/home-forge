@@ -22,7 +22,8 @@ Read section 6 before changing anything the list there touches.
   git. The code is never baked into an image.
 - Deploys follow `HOSTING.md` section 2 unchanged: `deploy.bat` on a desktop
   fetches, merges, pushes to `deploy`, runs `server_update.py` over SSH,
-  restarts, and waits for `/api/health`.
+  restarts, and waits for `/api/health`. `deploy.bat --suite` runs only the
+  suite there, against the commit the app is on, and changes nothing.
 - Verified at setup: `selftest.py` passes (about 2 minutes on the server),
   `selftest_live.py` passes, deep-link reload works, a publish from the
   server reached World Anvil, and `deploy.bat` reaches the server.
