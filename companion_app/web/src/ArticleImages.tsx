@@ -67,7 +67,9 @@ export default function ArticleImages({
     return (
       <p className="px-6 pb-2 text-[11px] text-slate-400">
         This template has no image field. A picture here has to be an{" "}
-        <span className="font-mono">[img:id]</span> tag in the text.
+        <span className="font-mono">[img:id|nolink]</span> tag in the text; the
+        world&apos;s pictures are written with <span className="font-mono">nolink</span>, so
+        they do not link to their image page.
       </p>
     );
   }
