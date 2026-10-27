@@ -52,6 +52,10 @@ class WorldCalendar:
     """The Common Era calendar: ten months of 28 days, a day or a span of days."""
 
     era = "CE"
+    # "14 Secundo, CE 180": the era goes before the year.
+    era_first = True
+    # The world's Common Era calendar, as World Anvil numbers it.
+    wa_calendar = 100517
     months = ["Primo", "Secundo", "Tertio", "Quarto", "Quinto",
               "Sexto", "Septimo", "Octavo", "Nono", "Decimo"]
     days = 28
@@ -117,13 +121,19 @@ class WorldCalendar:
         return f"CE {low}–{high}"
 
     def describe(self) -> dict:
-        return {"era": self.era, "months": self.months, "days": self.days}
+        return {"era": self.era, "eraFirst": self.era_first,
+                "months": self.months, "days": self.days}
 
 
 class YearCalendar:
     """The AD calendar as the Legacy of Meridia entries use it: a year alone."""
 
     era = "AD"
+    # "4279 AD": the era follows the year.
+    era_first = False
+    # Made on the site by hand; its id is not recorded here, so its timeline is
+    # held to any calendar but another chronology's.
+    wa_calendar = None
     months = None
     days = None
     heading = re.compile(r"^\*\*(?P<year>\d+) AD:\*\*\s*", re.MULTILINE)
@@ -158,7 +168,12 @@ class YearCalendar:
         return f"{low}–{high} AD"
 
     def describe(self) -> dict:
-        return {"era": self.era, "months": None, "days": None}
+        return {"era": self.era, "eraFirst": self.era_first,
+                "months": None, "days": None}
+
+
+# Every calendar a chronology uses, so a timeline can be held to its own.
+CALENDARS = (WorldCalendar, YearCalendar)
 
 
 # ---------------------------------------------------------------------------
@@ -259,19 +274,22 @@ class Chronicle:
 
     `home` is the module holding SOURCE, OVERLAY and STATE, read each time.
     `moves` names the file beside the overlay where moved dates are kept.
-    `nested` says the state file holds its ids under "entries", with the
-    timeline's id beside them, as the AD one does.
+    `timeline_title` is the World Anvil timeline the entries go to, found by
+    that title the first time and remembered; `timeline` is its id where it is
+    already known, so it need not be looked for.
+
+    The state file holds the entries' ids under "entries", with the timeline's
+    id beside them. The Common Era file once held its ids at the top level,
+    and is still read that way until it is next written.
     """
 
     def __init__(self, home: types.ModuleType, calendar, moves: str,  # noqa: ANN001
-                 nested: bool = False, timeline: str | None = None,
-                 timeline_title: str | None = None) -> None:
+                 timeline_title: str, timeline: str | None = None) -> None:
         self.home = home
         self.calendar = calendar
         self.moves_name = moves
-        self.nested = nested
-        self.timeline_id = timeline
         self.timeline_title = timeline_title
+        self.timeline_id = timeline
 
     # The files, read from the owning module so a check can repoint them.
     @property
@@ -340,16 +358,15 @@ class Chronicle:
         return _load(self.state_path)
 
     def _ids(self, raw: dict) -> dict:
-        return dict(raw.get("entries", {})) if self.nested else dict(raw)
+        if "entries" in raw:
+            return dict(raw["entries"])
+        # The older flat shape: every key an entry's, but for the timeline's.
+        return {k: v for k, v in raw.items() if k != "timeline"}
 
     def _save_ids(self, ids: dict) -> None:
-        ids = dict(sorted(ids.items()))
-        if self.nested:
-            raw = self._raw_state()
-            raw["entries"] = ids
-            _dump(self.state_path, raw)
-        else:
-            _dump(self.state_path, ids)
+        raw = self._raw_state()
+        held = {"timeline": raw["timeline"]} if raw.get("timeline") else {}
+        _dump(self.state_path, {**held, "entries": dict(sorted(ids.items()))})
 
     def _moves_file(self) -> pathlib.Path:
         """Where moved dates are recorded: beside the overlay, and tracked with it."""
@@ -394,15 +411,51 @@ class Chronicle:
         self._save_ids(ids)
 
     def timeline(self) -> str | None:
-        """This chronology's timeline id: fixed, or found once and remembered."""
-        if self.timeline_id:
-            return self.timeline_id
-        return self._raw_state().get("timeline") if self.nested else None
+        """This chronology's timeline id: remembered, or already known."""
+        return self._raw_state().get("timeline") or self.timeline_id
 
     def remember_timeline(self, timeline_id: str) -> None:
         raw = self._raw_state()
-        raw["timeline"] = timeline_id
-        _dump(self.state_path, raw)
+        _dump(self.state_path, {"timeline": timeline_id,
+                                "entries": self._ids(raw)})
+
+    def pick_timeline(self, timelines: list[dict]) -> dict:
+        """This chronology's timeline among the world's, by title.
+        Raises ValueError for none, or for more than one."""
+        named = [t for t in timelines
+                 if (t.get("title") or "").strip() == self.timeline_title]
+        if not named:
+            raise ValueError(
+                f"World Anvil has no timeline titled {self.timeline_title!r}. Make "
+                f"one there, link it to the {self.calendar.era} calendar, then push again.")
+        if len(named) > 1:
+            raise ValueError(
+                f"{len(named)} timelines are titled {self.timeline_title!r}. Rename "
+                f"all but the {self.calendar.era} one on World Anvil, then push again.")
+        return named[0]
+
+    def check_calendar(self, detail: dict) -> None:
+        """Refuse a timeline with no calendar, or with the wrong one.
+
+        A linked timeline carries `calendar: {"id": ...}`; an entry on one with
+        none would be read in no calendar at all. Where this chronology's own
+        calendar is known it must be that one, and it is never another
+        chronology's: an AD year read as Common Era is a date nobody meant.
+        """
+        calendar = detail.get("calendar")
+        calendar_id = calendar.get("id") if isinstance(calendar, dict) else None
+        era = self.calendar.era
+        if calendar_id is None:
+            raise ValueError(
+                f"The {self.timeline_title!r} timeline has no calendar linked. Link it "
+                f"to the {era} calendar on World Anvil, then push again.")
+        own = self.calendar.wa_calendar
+        others = {c.wa_calendar for c in CALENDARS if c is not type(self.calendar)} - {None}
+        if (own is not None and str(calendar_id) != str(own)) or \
+                str(calendar_id) in {str(o) for o in others}:
+            raise ValueError(
+                f"The {self.timeline_title!r} timeline is linked to another calendar. "
+                f"Link it to the {era} calendar on World Anvil, then push again.")
 
     def entries(self) -> list[dict]:
         """The parsed entries with titles, significance, links and ids applied."""
@@ -632,3 +685,20 @@ class Chronicle:
         body = {k: v for k, v in self.payload_for(entry).items() if k not in NOT_RESENT}
         body.update(related_payload(entry.get("related") or {}))
         return body
+
+
+# The names each chronology's module offers, the same for both, so the rest of
+# the app reads either one the same way.
+SURFACE = ("parse", "undated", "entries", "survey", "set_overlay", "set_related",
+           "set_text", "set_date", "add", "blocks", "render", "bbcode", "payload_for",
+           "update_payload", "remember", "record_move", "timeline", "remember_timeline",
+           "pick_timeline", "check_calendar")
+
+
+def expose(book: Chronicle, names: dict) -> None:
+    """Put a chronology's functions into its module's namespace."""
+    for name in SURFACE:
+        names[name] = getattr(book, name)
+    names.update(_state=book.state, _overlay=book.overlay,
+                 _save_overlay=book.save_overlay, _move_sidecars=book._move_sidecars,
+                 _title_from=_title_from)

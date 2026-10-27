@@ -1517,6 +1517,8 @@ export function chronologyLinks() {
  *  where it has them. The AD entries carry a year alone. */
 export type ChronologyCalendar = {
   era: string;
+  /** Whether the era is written before the year ("CE 180") or after ("4279 AD"). */
+  eraFirst: boolean;
   months: string[] | null;
   days: number | null;
 };
@@ -1532,9 +1534,8 @@ export type ChronologySurvey = {
   };
   source: string;
   calendar: ChronologyCalendar;
-  /** The title the timeline is found by on World Anvil, where it is looked
-   *  up rather than fixed. */
-  timeline: string | null;
+  /** The World Anvil timeline the entries go to, by title. */
+  timeline: string;
   /** Its id, once known. */
   timelineId: string | null;
   entries: ChronologyEntry[];
