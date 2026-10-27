@@ -9,6 +9,7 @@ unchanged and was never sent.
 from __future__ import annotations
 
 import collections
+import json
 import pathlib
 import shutil
 import sys
@@ -303,6 +304,31 @@ def what_a_push_would_send() -> None:
                                        "problem": "World Anvil has no category"}]}
     check("a category not yet made sends nothing, and is still owed",
           publish_module._payload(unmade) == {} and publish_module._owed(unmade))
+
+    # A push records the file whatever it sent, so the manifest row has to say
+    # when the category stayed behind. Built from scratch files: a canon file
+    # naming a category and a saved copy filed elsewhere, or nowhere real.
+    known_paths = publish_module._category_by_path()
+    if len(known_paths) >= 2:
+        (here, here_row), (_, there_row) = sorted(known_paths.items())[:2]
+        module = publish_module._push_module()
+        was_cache = module.CACHE
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch = pathlib.Path(tmp)
+            canon = scratch / "canon.md"
+            module.CACHE = scratch
+            try:
+                def owed(local: str, live_id: str) -> bool:
+                    canon.write_text(f"---\nwa_category: {local}\n---\n", encoding="utf-8")
+                    (scratch / "probe.json").write_text(
+                        json.dumps({"category": {"id": live_id}}), encoding="utf-8")
+                    return publish_module._category_owed("probe", canon)
+                check("a push leaves a category owed when the site files it elsewhere",
+                      owed(here, there_row["id"])
+                      and owed("Nowhere / Made / Yet", here_row["id"])
+                      and not owed(here, here_row["id"]))
+            finally:
+                module.CACHE = was_cache
 
     # A push with nothing to send still folds the file into the manifest. An
     # edit landing on something the site already holds sends nothing, and

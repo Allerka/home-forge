@@ -1228,5 +1228,6 @@ def dirty() -> dict[str, bool]:
             continue
         current = wa_manifest.describe(path)
         out[slug] = current is not None and (current["hash"] != known.get("hash")
-                                             or "titleWas" in known)
+                                             or "titleWas" in known
+                                             or "categoryOwed" in known)
     return out
