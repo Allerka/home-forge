@@ -35,7 +35,9 @@ SOURCE = REPO / "meridia" / "_world" / "World_Chronology.md"
 OVERLAY = APP / "state" / "chronology-overlay.json"
 STATE = APP / "state" / "chronology-state.json"
 
-TIMELINE = "3a19d4c2-d5ba-48ed-b60d-6e0a07414949"   # History (Timeline View)
+# The timeline the entries go to, by title, and its id, already known.
+TIMELINE_TITLE = "History (Timeline View)"
+TIMELINE = "3a19d4c2-d5ba-48ed-b60d-6e0a07414949"
 
 CALENDAR = chronicle.WorldCalendar()
 MONTHS = CALENDAR.months
@@ -43,28 +45,10 @@ MONTH_NUMBER = {name: i + 1 for i, name in enumerate(MONTHS)}
 HEADING = CALENDAR.heading
 
 BOOK = chronicle.Chronicle(sys.modules[__name__], CALENDAR,
-                           moves="chronology-moves.json", timeline=TIMELINE)
+                           moves="chronology-moves.json",
+                           timeline_title=TIMELINE_TITLE, timeline=TIMELINE)
 
-parse = BOOK.parse
-entries = BOOK.entries
-survey = BOOK.survey
-set_overlay = BOOK.set_overlay
-set_related = BOOK.set_related
-set_text = BOOK.set_text
-set_date = BOOK.set_date
-add = BOOK.add
-blocks = BOOK.blocks
-render = BOOK.render
-bbcode = BOOK.bbcode
-payload_for = BOOK.payload_for
-update_payload = BOOK.update_payload
-remember = BOOK.remember
-record_move = BOOK.record_move
-_state = BOOK.state
-_overlay = BOOK.overlay
-_save_overlay = BOOK.save_overlay
-_move_sidecars = BOOK._move_sidecars
-_title_from = chronicle._title_from
+chronicle.expose(BOOK, globals())
 
 
 # The editor's Type list. No endpoint lists it, and the entries listing does not

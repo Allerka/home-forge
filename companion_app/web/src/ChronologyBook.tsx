@@ -218,7 +218,7 @@ export default function ChronologyBook({
   if (!data) return <div className="p-6 text-sm text-slate-400">Reading the chronology…</div>;
 
   const calendar = data.calendar;
-  const where = data.timeline ? `the ${data.timeline} timeline` : "the World Anvil timeline";
+  const where = `the ${data.timeline} timeline`;
   const ready = data.entries.filter((e) => !e.wa_id && e.titled).length;
   const wrong = dateProblem(calendar, fresh);
 
@@ -269,13 +269,9 @@ export default function ChronologyBook({
         Dates and prose live in <span className="font-mono">{data.source}</span>, which is
         authoritative for them. Titles, significance, Type and links are the timeline's own
         and are set here.
-        {data.timeline && (
-          <>
-            {" "}Entries go to the <strong>{data.timeline}</strong> timeline, which has to
-            exist on World Anvil and be linked to the {calendar.era} calendar there
-            {data.timelineId ? " — found." : "; the first push looks for it."}
-          </>
-        )}
+        {" "}Entries go to the <strong>{data.timeline}</strong> timeline, which has to
+        exist on World Anvil and be linked to the {calendar.era} calendar there
+        {data.timelineId ? " — found." : "; the first push looks for it."}
         {data.counts.undated > 0 &&
           ` The ${data.counts.undated} undated entries stay in the file, since a ` +
             "timeline entry needs a date."}
@@ -286,6 +282,7 @@ export default function ChronologyBook({
           <div className="flex items-center gap-2 text-xs">
             <DateFields
               calendar={calendar}
+              latest={data.entries.length ? Math.max(...data.entries.map((e) => e.year)) : null}
               value={fresh}
               onChange={(next) => setFresh({ ...fresh, ...next })}
               autoFocus
@@ -492,9 +489,11 @@ export default function ChronologyBook({
 /** A new entry's date, as its calendar writes one: the days and month where
  *  it has them, and the year. */
 function DateFields({
-  calendar, value, onChange, autoFocus,
+  calendar, latest, value, onChange, autoFocus,
 }: {
   calendar: ChronologyCalendar;
+  /** The latest year the chronology holds, shown as the example. */
+  latest: number | null;
   value: Fresh;
   onChange: (next: Partial<Fresh>) => void;
   autoFocus?: boolean;
@@ -536,7 +535,7 @@ function DateFields({
           </select>
         </>
       )}
-      {calendar.era === "CE" && <span className="text-slate-500">CE</span>}
+      {calendar.eraFirst && <span className="text-slate-500">{calendar.era}</span>}
       <input
         autoFocus={autoFocus && !calendar.months}
         aria-label="year"
@@ -544,10 +543,10 @@ function DateFields({
         min={1}
         value={value.year}
         onChange={(ev) => onChange({ year: ev.target.value })}
-        placeholder={calendar.era === "CE" ? "1016" : "4306"}
+        placeholder={latest ? String(latest) : ""}
         className="w-20 rounded border border-slate-300 px-1 py-1"
       />
-      {calendar.era !== "CE" && <span className="text-slate-500">{calendar.era}</span>}
+      {!calendar.eraFirst && <span className="text-slate-500">{calendar.era}</span>}
     </>
   );
 }
@@ -613,6 +612,7 @@ function MoveFields({
           />
         </>
       )}
+      {calendar.eraFirst && <span className="text-slate-500">{calendar.era}</span>}
       <input
         aria-label="year"
         type="number"
@@ -624,7 +624,7 @@ function MoveFields({
         }}
         className="w-16 rounded border border-slate-300 px-1 py-0.5"
       />
-      <span className="text-slate-500">{calendar.era}</span>
+      {!calendar.eraFirst && <span className="text-slate-500">{calendar.era}</span>}
     </>
   );
 }

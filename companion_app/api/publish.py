@@ -2934,29 +2934,24 @@ def set_state(slug: str, state: str, commit: bool = True) -> dict:
 
 
 def _chronicle(book: str):  # noqa: ANN202 - one of two modules
-    """The chronology a key belongs to: Common Era, or the AD one."""
-    if book == "ad":
-        from api import legacy_chronology
-        return legacy_chronology
-    from api import chronology
-    return chronology
+    """The chronology a key belongs to, by name: Common Era or the AD one."""
+    from api import chronology, legacy_chronology
+    books = {"ce": chronology, "ad": legacy_chronology}
+    if book not in books:
+        raise KeyError(book)
+    return books[book]
 
 
 def _timeline_for(book: str) -> str:
-    """The timeline a chronology's entries go to: Common Era's is fixed, and the
-    AD one is found on World Anvil the first time and remembered."""
-    return _legacy_timeline() if book == "ad" else _chronicle(book).TIMELINE
+    """The timeline a chronology's entries go to.
 
-
-def _legacy_timeline() -> str:
-    """The AD timeline's id, found on World Anvil by its title the first time.
-
-    It is made on the site by hand and linked to the AD calendar there, so it
-    is looked up rather than created, and refused unless the AD calendar is the
-    one linked: an entry takes its calendar from its timeline.
+    Its id once known, and otherwise found on World Anvil by its title, held to
+    its calendar (an entry takes its calendar from its timeline) and remembered.
+    The same for both chronologies; each knows its own timeline's id already,
+    so the search is for one made again on the site.
     """
-    from api import legacy_chronology as ad
-    held = ad.timeline()
+    chronicle = _chronicle(book)
+    held = chronicle.timeline()
     if held:
         return held
     from wa import categories as wa_categories
@@ -2964,9 +2959,9 @@ def _legacy_timeline() -> str:
     try:
         found, offset = [], 0
         while True:
-            r = reading.listing(f"{base}/world/timelines", params={"id": ad.WORLD},
-                              json={"limit": 50, "offset": offset}, headers=post,
-                              timeout=25)
+            r = reading.listing(f"{base}/world/timelines", params={"id": chronicle.WORLD},
+                                json={"limit": 50, "offset": offset}, headers=post,
+                                timeout=25)
             r.raise_for_status()
             if r.json().get("success") is False:
                 raise PublishError("listing the world's timelines returned success=false")
@@ -2975,21 +2970,21 @@ def _legacy_timeline() -> str:
             if len(batch) < 50:
                 break
             offset += 50
-        chosen = ad.pick_timeline(found)
-        r = reading.get(f"{base}/timeline",
-                         params={"id": chosen["id"], "granularity": 2},
-                         headers=headers, timeout=25)
+        chosen = chronicle.pick_timeline(found)
+        r = reading.get(f"{base}/timeline", params={"id": chosen["id"], "granularity": 2},
+                        headers=headers, timeout=25)
         r.raise_for_status()
         if r.json().get("success") is False:
-            raise PublishError("reading the AD timeline returned success=false")
-        ad.check_calendar(r.json())
+            raise PublishError(f"reading the {chronicle.TIMELINE_TITLE!r} timeline "
+                               "returned success=false")
+        chronicle.check_calendar(r.json())
     except PublishError:
         raise
     except ValueError as exc:
         raise PublishError(str(exc)) from exc
     except Exception as exc:  # noqa: BLE001 - turned into words
-        raise _failure(exc, "finding the AD timeline") from exc
-    ad.remember_timeline(chosen["id"])
+        raise _failure(exc, f"finding the {chronicle.TIMELINE_TITLE!r} timeline") from exc
+    chronicle.remember_timeline(chosen["id"])
     return chosen["id"]
 
 

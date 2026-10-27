@@ -81,11 +81,12 @@ function serving(entries: ChronologyEntry[], results: Record<string, unknown> = 
         source: "meridia/_world/World_Chronology.md",
         calendar: {
           era: "CE",
+          eraFirst: true,
           months: ["Primo", "Secundo", "Tertio", "Quarto", "Quinto",
                    "Sexto", "Septimo", "Octavo", "Nono", "Decimo"],
           days: 28,
         },
-        timeline: null,
+        timeline: "History (Timeline View)",
         timelineId: "tl-ce",
         entries,
       });
@@ -623,9 +624,9 @@ describe("the AD chronology works the same way", () => {
                   years: isAd ? "4279–4279 AD" : "CE 1–1016" },
         source: isAd ? "starverse/_world/Legacy_of_Meridia_chronology.md"
                      : "meridia/_world/World_Chronology.md",
-        calendar: isAd ? { era: "AD", months: null, days: null }
-                       : { era: "CE", months: ["Primo"], days: 28 },
-        timeline: isAd ? "Legacy of Meridia" : null,
+        calendar: isAd ? { era: "AD", eraFirst: false, months: null, days: null }
+                       : { era: "CE", eraFirst: true, months: ["Primo"], days: 28 },
+        timeline: isAd ? "Legacy of Meridia" : "History (Timeline View)",
         timelineId: isAd ? "tl-ad" : "tl-ce",
         entries: isAd ? entries : [entry()],
       });

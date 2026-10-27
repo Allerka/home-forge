@@ -677,8 +677,22 @@ copies that drifted, so the AD one had no links, no new entries and no moved
 dates. The routes are one set under `/api/chronology/{book}`, `ce` or `ad`, and
 the page is one `ChronologyBook` component drawing its date boxes from the
 calendar the survey carries. Each file keeps its own state and moves file
-(`chronology-moves.json`, `legacy-chronology-moves.json`); the AD state keeps
-its ids under `entries` beside the timeline's id, as it always has.
+(`chronology-moves.json`, `legacy-chronology-moves.json`), both shaped alike:
+the entries' ids under `entries`, the timeline's id beside them. The Common Era
+state once held its ids at the top level and is read that way until its next
+write.
+
+What first stayed apart, and should not have: the Common Era timeline was a
+fixed id while the AD one was looked up by title; the two state files had
+different shapes; only the AD tab named its timeline; the page placed the era
+by asking whether it was "CE"; and each chronology had checks of its own that
+asserted different things, so an AD-only check failed a deploy over content.
+Now each chronology names its timeline by title and known id, and either is
+found on the site the same way if that id is ever missing (`pick_timeline`,
+then `check_calendar`, which holds a timeline to its own calendar where that is
+known and never to another chronology's). The calendar carries where its era
+is written. Every check in `checks/chronology.py` runs against both, asking the
+calendar, never the chronology, where the two differ.
 
 Moving a date used to leave the id saved under the old key: the move was
 recorded first, and the ids were then read through it, so the old key was
