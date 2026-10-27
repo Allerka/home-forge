@@ -1172,51 +1172,62 @@ def renaming_a_category_carries_its_articles() -> None:
     from api import publish
 
     # Chosen from the tree as it stands, which is the author's and moves: a
-    # branch under People with something below it, and a category whose title
-    # kept its parentheses while one does. The renames below are stood in
-    # for, so once none does the branch serves.
+    # top-level category with a branch below it that has something below that,
+    # another top-level category to move the branch into, and a category whose
+    # title kept its parentheses while one does. People sat at the top until
+    # it was filed under Meridia, and a check naming it refused a deploy.
+    # The renames below are stood in for, so once none keeps parentheses the
+    # branch serves.
     known = publish._category_by_path()
-    branch = next(p for p in sorted(known) if p.startswith("People / ")
-                  and p.count(" / ") == 1 and any(q.startswith(p + " / ") for q in known))
+    filed = {e.category for e in entities.listing() if e.category}
+    branches = [(top, p) for p in sorted(known) if p.count(" / ") == 1
+                for top in [p.split(" / ")[0]]
+                if any(q.startswith(p + " / ") for q in known)
+                and any(c.startswith(p + " / ") for c in filed)]
+    if not branches:
+        warn("renaming a category: the tree has no branch two deep to plan with", False)
+        return
+    top, branch = branches[0]
+    dest = next(p for p in sorted(known) if " / " not in p and p != top)
     leaf = branch.rsplit(" / ", 1)[-1]
     paren = next((p for p in sorted(known) if "(" in p.rsplit(" / ", 1)[-1]), branch)
     above, paren_title = paren.rsplit(" / ", 1)
     folk = f"{above} / {paren_title.split(' (')[0]} Folk"
 
     check("a path holds itself and what is filed inside it",
-          publish._under("People", "People")
-          and publish._under("People", branch)
-          and not publish._under("People", "Peoples")
-          and not publish._under(branch, "People"))
+          publish._under(top, top)
+          and publish._under(top, branch)
+          and not publish._under(top, top + "s")
+          and not publish._under(branch, top))
 
     # Renaming the top of a tree has to rewrite every file below it, at every
     # depth, and leave the rest of each path alone.
     # Which paths hold files is the author's filing and moves; what is checked
-    # is the rule, over whatever is filed under People today.
-    plan = publish.category_plan("People", "Folk")
+    # is the rule, over whatever is filed under that tree today.
+    plan = publish.category_plan(top, "Folk")
     becomes = {row["was"]: row["becomes"] for row in plan["rewrites"]}
     under = {e.category for e in entities.listing()
-             if e.category and publish._under("People", e.category)}
+             if e.category and publish._under(top, e.category)}
     check("renaming carries every file under it, at every depth",
           set(becomes) == under
-          and all(new == "Folk" + old[len("People"):] for old, new in becomes.items())
+          and all(new == "Folk" + old[len(top):] for old, new in becomes.items())
           and any(old.count(" / ") >= 2 for old in becomes),
           str(list(becomes.items())[:2]))
     check("and says which categories move with it",
           branch in plan["descendants"])
 
     # Moving one is the same arithmetic with a different prefix.
-    moved = publish.category_plan(branch, "", "Locations")
+    moved = publish.category_plan(branch, "", dest)
     check("moving one rewrites the same way",
-          moved["becomes"] == f"Locations / {leaf}"
-          and all(row["becomes"].startswith(f"Locations / {leaf}")
+          moved["becomes"] == f"{dest} / {leaf}"
+          and all(row["becomes"].startswith(f"{dest} / {leaf}")
                   for row in moved["rewrites"]),
           moved["becomes"])
 
     for why, args in (
         ("a category nobody has", ("Nowhere At All", "x", None)),
-        ("a title holding a path separator", ("People", "A / B", None)),
-        ("a parent inside itself", ("People", "", branch)),
+        ("a title holding a path separator", (top, "A / B", None)),
+        ("a parent inside itself", (top, "", branch)),
     ):
         try:
             publish.category_plan(*args)
@@ -1228,8 +1239,8 @@ def renaming_a_category_carries_its_articles() -> None:
     # about whoever is using the editor at the time, so this asks whether
     # planning added anything of its own.
     was = entities.uncommitted()
-    publish.category_plan("People", "Folk")
-    publish.category_plan(branch, "", "Locations")
+    publish.category_plan(top, "Folk")
+    publish.category_plan(branch, "", dest)
     check("planning writes nothing", entities.uncommitted() == was,
           ", ".join(sorted(entities.uncommitted() - was)))
 
@@ -1295,7 +1306,7 @@ def renaming_a_category_carries_its_articles() -> None:
                                           SimpleNamespace(status_code=200, ok=True))[1]
         publish._category_settles = lambda cid, title, was="": title
         entities.set_frontmatter = lambda slug, values: None
-        publish.rename_category(paren, "", "Locations", commit=False)
+        publish.rename_category(paren, "", dest, commit=False)
     finally:
         put_back_calls()
     check("moving a category does not send its title back",
@@ -1305,7 +1316,7 @@ def renaming_a_category_carries_its_articles() -> None:
     # nothing meanwhile, so the author took a move that had worked for one
     # that had not.
     check("a move records the one category it moved, and reads no others",
-          recorded == [(known[paren]["id"], paren_title, known["Locations"]["id"])]
+          recorded == [(known[paren]["id"], paren_title, known[dest]["id"])]
           and not reread, str(recorded))
 
     # A move World Anvil answered yes to and did not keep leaves every file alone.
@@ -1316,7 +1327,7 @@ def renaming_a_category_carries_its_articles() -> None:
         requests.patch = lambda *a, **k: SimpleNamespace(status_code=200, ok=True)
         publish._category_settles = lambda cid, title, was="": title
         entities.set_frontmatter = lambda slug, values: moved_files.append(slug)
-        publish.rename_category(branch, "", "Locations", commit=False)
+        publish.rename_category(branch, "", dest, commit=False)
     except publish.PublishError as exc:
         refused = exc
     finally:
