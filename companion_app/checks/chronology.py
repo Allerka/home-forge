@@ -303,8 +303,17 @@ def the_legacy_chronology_holds() -> None:
           sent["year"] == rows[-1]["year"] and "month" not in sent and "day" not in sent)
     check("and to the timeline it was given",
           sent["timelines"] == [{"id": "timeline-id"}] and sent["state"] == "public")
+    # What the entry links to rides along on its own terms; the check is that
+    # the text and date go, and nothing a PATCH refuses does, whatever the
+    # entry happens to be linked to.
+    from api import chronicle
+    update = set(ad.update_payload(rows[-1]))
+    linking = {"category", *chronicle.RELATED_ONE, *chronicle.RELATED_MANY}
     check("an update leaves out what a PATCH refuses or should not change",
-          set(ad.update_payload(rows[-1])) == {"title", "content", "significance", "year"})
+          {"title", "content", "significance", "year"} <= update
+          and not update & set(chronicle.NOT_RESENT)
+          and update - {"title", "content", "significance", "year"} <= linking,
+          str(sorted(update)))
 
     def refused(call) -> bool:  # noqa: ANN001
         try:
