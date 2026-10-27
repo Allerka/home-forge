@@ -1114,16 +1114,29 @@ def status(slug: str, listed: dict[str, str] | None = None) -> dict:
                                encoding="utf-8")
         plan.update(conflict=None, settled=conflict)
         conflict = None
-        if not _payload(plan):
+        if not _owed(plan):
             _record_as_read(slug)
             plan["recorded"] = True
-    elif not conflict and not _payload(plan):
+    elif not conflict and not _owed(plan):
         from wa import manifest as wa_manifest
         known = wa_manifest.load().get(slug) or {}
         if known.get("hash") != wa_manifest.describe(path)["hash"]:
             _record_as_read(slug)
             plan["recorded"] = True
     return plan
+
+
+def _owed(plan: dict) -> bool:
+    """Whether the file still holds something the site does not, sendable or not.
+
+    A category World Anvil did not have yet could not be sent, so the plan had
+    nothing to push, and the article was recorded as matching. Its hash then
+    covered the new category, the next check passed over it as unchanged, and
+    the move was never sent once the category was made: All-Terrain Suits,
+    Constitution Class, Skyhawks and Ghosts of the Galaxy, 28 October 2026.
+    """
+    return bool(_payload(plan)) or any(
+        item.get("problem") for item in plan.get("metadata") or [])
 
 
 def _same(was, now, normalise) -> bool:  # noqa: ANN001
