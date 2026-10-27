@@ -1841,8 +1841,27 @@ def record(slug: str) -> None:
         was = (rows.get(slug) or {}).get("titleWas")
         if was and _cached_title(described["wa_id"]) != entities.summarise(path).title:
             described["titleWas"] = was
+        # So does a category the site's copy is not filed under: one World
+        # Anvil had not made yet could not be sent, and with the hash covering
+        # it every later check took the move as done.
+        if _category_owed(described["wa_id"], path):
+            described["categoryOwed"] = True
         rows[slug] = described
         wa_manifest.save(rows)
+
+
+def _category_owed(wa_id: str, path: pathlib.Path) -> bool:
+    """Whether the file names a category the site's last copy is not filed in."""
+    local = entities._frontmatter(path.read_text(encoding="utf-8")).get("wa_category") or ""
+    cached = _push_module().CACHE / f"{wa_id}.json"
+    if not local or not cached.is_file():
+        return False
+    live = json.loads(cached.read_text(encoding="utf-8")).get("category")
+    live_id = live.get("id") if isinstance(live, dict) else None
+    try:
+        return resolve_category(local)["id"] != live_id
+    except PublishError:
+        return True
 
 
 def create(slug: str, title: str | None = None, commit: bool = True,
