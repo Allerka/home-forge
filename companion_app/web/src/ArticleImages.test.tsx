@@ -87,7 +87,7 @@ describe("what it shows", () => {
   test("a template with no image field says what to do instead", () => {
     mounted([]);
     expect(screen.getByText(/has to be an/)).toBeDefined();
-    expect(screen.getByText("[img:id]")).toBeDefined();
+    expect(screen.getByText("[img:id|nolink]")).toBeDefined();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
 });
