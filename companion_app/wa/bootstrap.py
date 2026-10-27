@@ -45,6 +45,8 @@ FOLDERS = {
     "landmark": "meridia/landmarks",
     "formation": "meridia/formations",
     "species": "meridia/species",
+    # Treaties and charters, which CLAUDE.md files with the events.
+    "document": "meridia/events",
     # Stories. Most are set in the wider Starverse; MERIDIA_STORIES below
     # names the ones set on Meridia.
     "prose": "starverse/stories",
