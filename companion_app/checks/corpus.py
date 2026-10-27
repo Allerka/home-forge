@@ -205,9 +205,21 @@ def searching_and_listing_hold() -> None:
         check("a summary carries the article's category",
               entities.summarise(path).category == written,
               f"{entities.summarise(path).category} against {written}")
-    filed = {e.category for e in entities.listing() if e.category}
-    warn("every category an article names is one the world has",
-          filed <= paths, ", ".join(sorted(filed - paths)[:3]))
+    # A file can name a category before World Anvil has it: one the publish
+    # page has not been asked to make yet, or one made on another machine
+    # since this one last read the world's categories. Either way it is the
+    # author's filing, not the code, so it warns and never fails a deploy.
+    unknown: dict[str, list[str]] = {}
+    for e in entities.listing():
+        if e.category and e.category not in paths:
+            unknown.setdefault(e.category, []).append(e.title)
+    warn("every category an article is filed under is on this machine's list "
+         "of World Anvil categories", not unknown,
+         "; ".join(f"{cat} ({', '.join(sorted(titles)[:4])}"
+                   f"{', …' if len(titles) > 4 else ''})"
+                   for cat, titles in sorted(unknown.items()))
+         + ". Either not made yet (the publish page offers to make it) or made "
+           "on another machine since this one read the categories")
     check("slugify strips punctuation and case",
           entities.slugify("Shen'Da-o's Temple!") == "shenda-os-temple",
           entities.slugify("Shen'Da-o's Temple!"))
