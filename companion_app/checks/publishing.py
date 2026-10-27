@@ -293,6 +293,16 @@ def what_a_push_would_send() -> None:
                "sidebarLinks": [], "sidebarPanel": None, "metadata": []}
     check("a plan with nothing pending sends nothing",
           publish_module._payload(settled) == {})
+    check("and is owed nothing, so a reading records it",
+          not publish_module._owed(settled))
+    # A category the world does not have yet cannot be sent, and recording the
+    # article as matching hid the move from every quick check after the
+    # category was made.
+    unmade = {**settled, "metadata": [{"key": "category", "label": "Category",
+                                       "local": "Nowhere / Yet", "live": "Somewhere",
+                                       "problem": "World Anvil has no category"}]}
+    check("a category not yet made sends nothing, and is still owed",
+          publish_module._payload(unmade) == {} and publish_module._owed(unmade))
 
     # A push with nothing to send still folds the file into the manifest. An
     # edit landing on something the site already holds sends nothing, and
