@@ -33,10 +33,16 @@ CONFIG = HERE / "state" / "homepage.json"
 RECENT = HERE / "state" / "homepage-recent.json"
 
 # What makes a change worth listing: the prose grew by this many words, or this
-# many fields changed. One field touched, or a few words moved, is an edit and
-# not a piece of writing.
+# many fields of prose changed. One field touched, or a few words moved, is an
+# edit and not a piece of writing. Sidebar rows are data and never count:
+# Connor's Given Name and Family Name rows, two rows left empty to clear the
+# site's, and a link added to his text made five, and put an article nobody
+# had written in since the 19th at the top of the list.
 WORDS = 50
 FIELDS = 5
+
+# The hash an empty field had in records kept before empty fields were left out.
+EMPTY = hashlib.sha1(b"").hexdigest()[:10]
 
 BLOCKS = ("homepageContent1", "homepageContent2", "homepageContent3",
           "homepageContent4")
@@ -132,11 +138,13 @@ def save_recent(state: dict[str, dict]) -> None:
 
 
 def snapshot(fields: dict[str, str], prose: set[str]) -> dict:
-    """What an article holds now: its prose in words, and a hash of every field.
+    """What an article holds now: its prose in words, and a hash of each field
+    of prose that holds anything.
 
     `fields` are the values a push would send, by key; `prose` names the keys
     that are text rather than sidebar values. Markup and the ids inside a
-    mention are not words.
+    mention are not words. `prose` is carried along for `substantive`, and
+    left out of what is kept.
     """
     def words(text: str) -> int:
         text = re.sub(r"@\[([^\]]*)\]\([^)]*\)", r"\1", text)
@@ -145,14 +153,19 @@ def snapshot(fields: dict[str, str], prose: set[str]) -> dict:
 
     return {"words": sum(words(v) for k, v in fields.items() if k in prose),
             "fields": {k: hashlib.sha1(" ".join(v.split()).encode("utf-8")).hexdigest()[:10]
-                       for k, v in fields.items()}}
+                       for k, v in fields.items() if k in prose and v.strip()},
+            "prose": sorted(prose)}
 
 
 def substantive(was: dict, now: dict) -> bool:
     """Whether the change from `was` to `now` is worth putting on the list."""
     if now["words"] - was.get("words", 0) >= WORDS:
         return True
-    old = was.get("fields", {})
+    # A record kept before sidebar rows and empty fields were left out still
+    # holds them, and they are not counted from either side.
+    kinds = set(now.get("prose") or ())
+    old = {k: v for k, v in was.get("fields", {}).items()
+           if (not kinds or k in kinds) and v != EMPTY}
     new = now["fields"]
     changed = {k for k in new if new[k] != old.get(k)} | {k for k in old if k not in new}
     return len(changed) >= FIELDS
@@ -188,13 +201,17 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
             when[ident] = (held or {}).get("at") or site
             continue
         if held is None or substantive(held, snap):
-            kept[ident] = {**snap, "seen": site, "at": site}
+            kept[ident] = {**_kept(snap), "seen": site, "at": site}
         else:
             # The baseline stays where it was; what the article holds now is
             # kept beside it, for whether it counts as written.
             kept[ident] = {**held, "seen": site, "now": snap["words"]}
         when[ident] = kept[ident]["at"] if _written(snap) else ""
     return when, kept
+
+
+def _kept(snap: dict) -> dict:
+    return {k: v for k, v in snap.items() if k != "prose"}
 
 
 def _written(snap: dict) -> bool:

@@ -19,7 +19,8 @@ the front page's list: its prose in words, a short hash of each field, the site
 date it was measured at, and when it last changed in a way worth listing. The
 site's own date moves for a link added or a title fixed, so the list is ordered
 by that last time instead. A change is worth listing when the prose grew by 50
-words or five fields changed, measured against that record, so small edits add
+words or five fields of prose changed, measured against that record; sidebar
+rows and empty fields are not counted, so small edits add
 up. An article met for the first time is dated by the site. One holding fewer
 than 50 words of prose is a stub and stays off the list until it is written up;
 `now` holds its current word count where small edits have left the record behind.

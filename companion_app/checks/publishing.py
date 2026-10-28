@@ -787,7 +787,7 @@ def the_front_page_skips_small_edits() -> None:
                 "state": "public", "isDraft": False,
                 "updateDate": {"date": f"2026-10-{day:02d} 12:00:00.000000"}}
 
-    prose = {"content", "history"}
+    prose = {"content", "history", "a", "b", "c", "d", "e", "f"}
 
     def held(words: int, **fields: str) -> dict:
         return homepage.snapshot({"content": "w " * words, **fields}, prose)
@@ -797,12 +797,25 @@ def the_front_page_skips_small_edits() -> None:
           not homepage.substantive(base, held(120, a="1", b="2", c="3", d="4", e="5", f="6")))
     check("fifty words added are",
           homepage.substantive(base, held(150, a="1", b="2", c="3", d="4", e="5", f="6")))
-    check("one field changed is not, even a sidebar row",
+    check("one field changed is not",
           not homepage.substantive(base, held(100, a="x", b="2", c="3", d="4", e="5", f="6")))
     check("five fields changed is",
           homepage.substantive(base, held(100, a="x", b="x", c="x", d="x", e="x", f="6")))
     check("a field taken away counts as changed",
           not homepage.substantive(base, held(100, b="2", c="3", d="4", e="5", f="6")))
+    # Connor: a link added to his text, two sidebar rows filled and two left
+    # empty to clear the site's. Data entry, and nothing written.
+    connor = homepage.snapshot({"content": "w " * 100, "dob": "1"}, {"content"})
+    later = homepage.snapshot({"content": "w " * 100 + "@[X](person:1)", "dob": "1",
+                               "firstname": "C", "lastname": "D", "employment": "",
+                               "family": ""}, {"content"})
+    check("sidebar rows and empty fields are not counted",
+          not homepage.substantive(connor, later)
+          and set(later["fields"]) == {"content"}, str(later["fields"]))
+    kept_before = {"words": 100, "fields": {**connor["fields"], "dob": "x", "family":
+                                            homepage.EMPTY, "lastname": "y"}}
+    check("nor are they in a record kept before they were left out",
+          not homepage.substantive(kept_before, later))
     check("markup and the ids inside a mention are not words",
           homepage.snapshot({"content": "[b]a[/b] @[Norland](organization:abc-12) b"},
                             {"content"})["words"] == 3)
