@@ -836,6 +836,30 @@ def the_front_page_skips_small_edits() -> None:
     check("an article whose site date has not moved is not read again",
           again == when)
 
+    # A stub is created with a name and nothing written. Fifty of them made at
+    # once filled the list with empty pages.
+    made = third + [stub(4, 28)]
+    new = made[-1]["id"]
+    when, state = homepage.stamp(made, {new: held(10)}, state)
+    check("a new article with next to nothing written stays off the list",
+          when[new] == "" and "Article 4" not in
+          [a["title"] for a in homepage.recent(made, 4, when)], str(when.get(new)))
+    again, _ = homepage.stamp(made, {}, state)
+    check("and stays off when its site date has not moved",
+          again[new] == "", str(again.get(new)))
+    written = third + [stub(4, 29)]
+    when, state = homepage.stamp(written, {new: held(300)}, state)
+    check("once it is written up it joins the list, dated by that",
+          when[new] == "2026-10-29 12:00:00.000000"
+          and homepage.recent(written, 1, when)[0]["title"] == "Article 4",
+          str(when.get(new)))
+    # Grown past the threshold in edits too small to list on their own.
+    thin = {"words": 30, "fields": {}, "seen": "s", "at": "2026-10-01"}
+    kept = homepage.stamp([{**stub(5, 2), "id": "five"}], {"five": held(70)},
+                          {"five": thin})
+    check("one that grows past the threshold in small edits counts as written",
+          kept[0]["five"] == "2026-10-01", str(kept[0]))
+
 
 def the_front_page_lists_recent_articles() -> None:
     """The front page's list of the articles most recently made or changed.

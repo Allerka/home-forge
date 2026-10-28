@@ -10,6 +10,10 @@ Only articles a reader can open go in: public, and not a Draft. Recency is the
 article's `updateDate` as World Anvil lists it, which a new article also
 carries, so made and changed are one ordering.
 
+Only articles with something written in them go in, too: one holding fewer
+than `WORDS` words of prose is a stub, and creating fifty stubs at once filled
+the list with empty pages. A stub joins the list when it is written up.
+
 The block is the tool's own. A block holding anything other than what this
 writes was written by hand and is never overwritten, the same rule the
 composed sidebar panel follows.
@@ -103,11 +107,12 @@ def recent(stubs: list[dict], count: int,
     """The `count` readable articles most recently made or changed, newest first.
 
     `when` maps an article id to the time it last changed in a way worth
-    listing. An article it does not name is dated by the site's `updateDate`.
+    listing, or to "" for one too thin to list. An article it does not name is
+    dated by the site's `updateDate`.
     """
     when = when or {}
     shown = [s for s in stubs if readable(s) and (s.get("title") or "").strip()
-             and s.get("entityClass")]
+             and s.get("entityClass") and when.get(s.get("id"), "unread") != ""]
     return sorted(shown, key=lambda s: when.get(s.get("id")) or _when(s),
                   reverse=True)[:count]
 
@@ -163,6 +168,9 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
     A change that is not substantive leaves its time where it was and its
     snapshot at what it was measured against, so small edits add up: ten small
     ones are measured together, not forgiven one at a time.
+
+    An article holding fewer than `WORDS` words of prose is dated "", which
+    keeps it off the list until it is written up.
     """
     kept = dict(state)
     when: dict[str, str] = {}
@@ -173,7 +181,7 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
         site = _when(stub)
         held = kept.get(ident)
         if held is not None and held.get("seen") == site:
-            when[ident] = held["at"]
+            when[ident] = held["at"] if _written(held) else ""
             continue
         snap = snapshots.get(ident)
         if snap is None:
@@ -182,9 +190,16 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
         if held is None or substantive(held, snap):
             kept[ident] = {**snap, "seen": site, "at": site}
         else:
-            kept[ident] = {**held, "seen": site}
-        when[ident] = kept[ident]["at"]
+            # The baseline stays where it was; what the article holds now is
+            # kept beside it, for whether it counts as written.
+            kept[ident] = {**held, "seen": site, "now": snap["words"]}
+        when[ident] = kept[ident]["at"] if _written(snap) else ""
     return when, kept
+
+
+def _written(snap: dict) -> bool:
+    """Whether an article holds enough prose to count as written."""
+    return snap.get("now", snap.get("words", WORDS)) >= WORDS
 
 
 def render(articles: list[dict]) -> str:
