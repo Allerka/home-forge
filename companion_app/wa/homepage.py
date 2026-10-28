@@ -32,9 +32,10 @@ CONFIG = HERE / "state" / "homepage.json"
 # measured against it. Written by the app and committed with the other state.
 RECENT = HERE / "state" / "homepage-recent.json"
 
-# What makes a change worth listing: the prose grew by this many words, or this
-# many fields of prose changed. One field touched, or a few words moved, is an
-# edit and not a piece of writing. Sidebar rows are data and never count:
+# What makes a change worth listing: the prose grew by this many words since it
+# was last listed, or this many fields of prose changed in a single publish.
+# One field touched, or a few words moved, is an edit and not a piece of
+# writing. Sidebar rows are data and never count:
 # Connor's Given Name and Family Name rows, two rows left empty to clear the
 # site's, and a link added to his text made five, and put an article nobody
 # had written in since the 19th at the top of the list.
@@ -178,9 +179,11 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
     -> (id -> that time, the state to keep). An article met for the first time
     is dated by the site, so the list does not reshuffle when this begins. One
     whose site date has not moved since it was last looked at is not read again.
-    A change that is not substantive leaves its time where it was and its
-    snapshot at what it was measured against, so small edits add up: ten small
-    ones are measured together, not forgiven one at a time.
+    A change that is not substantive leaves its time where it was. Its word
+    count stays at what it was measured against, so words added in small edits
+    add up. Its fields move on to what this publish left, so fields count one
+    publish at a time: five changed in one go is a piece of work, and five
+    touched over a week of small edits is not.
 
     An article holding fewer than `WORDS` words of prose is dated "", which
     keeps it off the list until it is written up.
@@ -203,9 +206,11 @@ def stamp(stubs: list[dict], snapshots: dict[str, dict],
         if held is None or substantive(held, snap):
             kept[ident] = {**_kept(snap), "seen": site, "at": site}
         else:
-            # The baseline stays where it was; what the article holds now is
-            # kept beside it, for whether it counts as written.
-            kept[ident] = {**held, "seen": site, "now": snap["words"]}
+            # The word baseline stays where it was; what the article holds now
+            # is kept beside it, for whether it counts as written. The fields
+            # are measured against this publish next time.
+            kept[ident] = {**held, "seen": site, "now": snap["words"],
+                           "fields": snap["fields"]}
         when[ident] = kept[ident]["at"] if _written(snap) else ""
     return when, kept
 

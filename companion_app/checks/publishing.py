@@ -849,6 +849,24 @@ def the_front_page_skips_small_edits() -> None:
     check("an article whose site date has not moved is not read again",
           again == when)
 
+    # Fields count one publish at a time. Three changed on the 21st and three
+    # more on the 22nd are two edits; five in one publish on the 23rd is work.
+    one = {"id": "fields", "title": "Fields", "entityClass": "Person",
+           "state": "public", "isDraft": False}
+    day = lambda d: {**one, "updateDate": {"date": f"2026-10-{d} 12:00:00.000000"}}  # noqa: E731
+    _, state = homepage.stamp([day(20)], {"fields": held(100, a="1", b="1", c="1",
+                                                       d="1", e="1", f="1")}, {})
+    _, state = homepage.stamp([day(21)], {"fields": held(100, a="2", b="2", c="2",
+                                                       d="1", e="1", f="1")}, state)
+    when, state = homepage.stamp([day(22)], {"fields": held(100, a="2", b="2", c="2",
+                                                          d="2", e="2", f="2")}, state)
+    check("fields changed over several publishes do not add up",
+          when["fields"] == "2026-10-20 12:00:00.000000", str(when))
+    when, state = homepage.stamp([day(23)], {"fields": held(100, a="3", b="3", c="3",
+                                                          d="3", e="3", f="2")}, state)
+    check("five changed in one publish do",
+          when["fields"] == "2026-10-23 12:00:00.000000", str(when))
+
     # A stub is created with a name and nothing written. Fifty of them made at
     # once filled the list with empty pages.
     made = third + [stub(4, 28)]
