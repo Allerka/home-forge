@@ -1236,10 +1236,11 @@ browser on an article's editor page, it copies `[{label, hint}]`:
 
 The result also holds the page's own furniture (the timeline panel, drag help,
 the previewer's blurb), which is left out by hand. A field whose heading is not
-a `p.chakra-text` is paired with the heading before it: on Conflict, the prompt
-asking what has been written about the conflict came back under the group
-heading Historical Significance, and went to Literature, whose question it is.
-History carries none.
+a `p.chakra-text` is paired with the heading before it. On Conflict the field
+keyed `history` is labelled Historical Significance in the rebuilt editor, the
+same words as the group heading above it, and its prompt asks what has been
+written about the conflict. The reference had it as History, and now has it
+under the editor's label. Literature carries no prompt.
 
 Where no prompt has been captured, the reference's own one-line description of
 the field stands in (`Field.prompt`, from the third column of a table in

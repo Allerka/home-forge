@@ -10,7 +10,7 @@ field is: `textarea` fields take BBCode prose, `input` fields take a short value
 own prompt text where World Anvil supplies one.
 
 A label is written here with a capital first letter even where the editor shows it
-in lower case: World Anvil's Conflict template has `engagement`, `history` and `result`
+in lower case: World Anvil's Conflict template had `engagement` and `result`
 beside `Prelude` and `Legacy`, and the app reads these labels as its headings.
 
 ## Article types and the templates behind them
@@ -1069,7 +1069,7 @@ Body: Article Content, two groups, then Footnotes.
 
 | Field | Key |
 |---|---|
-| History | `history` |
+| Historical Significance | `history` |
 | Legacy | `legacy` |
 | Literature | `literature` |
 | Technology | `technology` |
