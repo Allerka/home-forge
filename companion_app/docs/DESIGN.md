@@ -1221,6 +1221,30 @@ Nothing was captured for the thirteen templates with no article: the probes
 were deleted, and a prompt needs an editor page. Writing the first article of
 one of those types is what would settle it, the same as the fields were.
 
+**The editor was rebuilt by 29 October 2026**, on Chakra, and
+`p.form-control-description` is gone. A prompt now sits as plain text below the
+field's box, shown and hidden by an info icon beside the heading, and the
+heading is a `p.chakra-text`. Class names are generated, so the capture goes by
+layout instead: every leaf element outside the text editors and toolbars with
+more than 40 characters in it, paired with the last short `p.chakra-text`
+before it in the nearest enclosing element that has one. Run in the author's
+browser on an article's editor page, it copies `[{label, hint}]`:
+
+```js
+(() => { const skip = e => e.closest('[contenteditable], .cm-editor, [class*="toolbar"]'); const texts = [...document.querySelectorAll('p, div, span')].filter(e => e.children.length === 0 && !skip(e) && e.textContent.trim().length > 40); const out = texts.map(d => { let a = d.parentElement, label = ''; while (a && !label) { const c = [...a.querySelectorAll('p.chakra-text')].filter(p => p !== d && p.textContent.trim().length < 60 && (p.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)); if (c.length) label = c[c.length - 1].textContent.trim(); a = a.parentElement; } return {label, hint: d.textContent.trim()}; }); copy(JSON.stringify(out)); return out.length + ' prompts copied'; })()
+```
+
+The result also holds the page's own furniture (the timeline panel, drag help,
+the previewer's blurb), which is left out by hand. A field whose heading is not
+a `p.chakra-text` is paired with the heading before it: on Conflict, the prompt
+asking what has been written about the conflict came back under the group
+heading Historical Significance, and went to Literature, whose question it is.
+History carries none.
+
+Where no prompt has been captured, the reference's own one-line description of
+the field stands in (`Field.prompt`, from the third column of a table in
+`TEMPLATES.md` that has no Input column).
+
 ### Fields set aside
 
 The editor on World Anvil can hide fields an author does not use. That setting
