@@ -107,6 +107,7 @@ def main() -> int:
     timed(mentions.autolink_rules_hold)
     timed(mentions.the_editor_proposes_links)
     timed(mentions.people_of_one_title_are_told_apart)
+    timed(mentions.other_names_are_offered_as_links)
     timed(publishing.the_hash_covers_what_a_push_sends)
     timed(mentions.mention_handling_holds)
     timed(converter.converter_internals_hold)

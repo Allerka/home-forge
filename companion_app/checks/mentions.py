@@ -56,6 +56,71 @@ def autolink_rules_hold() -> None:
           ", ".join(sorted(set(bad_type))[:4]))
 
 
+def other_names_are_offered_as_links() -> None:
+    """An article named another way in the text is offered, and keeps that name.
+
+    Southmere City is Harborough before 411, and "the line of Ashcombe" means
+    Denia Ashcombe; neither was found while only titles were searched. Scratch
+    files and a scratch manifest stand in for the corpus.
+    """
+    print("\nother names")
+    import tempfile
+    from wa import autolink
+    from wa import manifest as wa_manifest
+
+    def uid(n: int) -> str:
+        return f"00000000-0000-0000-0000-{n:012d}"
+
+    check("an alternative name loses its quotes and a leading The",
+          autolink._other_names('- **Alternative Names:** "The Two-Crowned Nation"')
+          == ["Two-Crowned Nation"])
+    check("a nickname that is an epithet is left out",
+          autolink._other_names("- **Nickname / Alias:** the Vicious") == []
+          and autolink._other_names("- **Nickname / Alias:** Max") == ["Max"])
+
+    files = {
+        1: ("Harborough", "location", "- **Alternative Name(s):** Southmere City"),
+        2: ("Denia Ashcombe", "person", "- **Sex:** Female"),
+        3: ("Wei Chu", "person", "- **Ethnicity:** Hanyan"),
+        4: ("Savior Pilot", "person", "- **Sex:** Male\n\nA pilot."),
+        5: ("Edwin Galloway", "person", ""),
+        6: ("Malthus Galloway", "person", ""),
+    }
+    with tempfile.TemporaryDirectory() as scratch:
+        rows = {}
+        for n, (title, kind, body) in files.items():
+            rel = f"a{n}/canon.md"
+            (pathlib.Path(scratch) / f"a{n}").mkdir()
+            (pathlib.Path(scratch) / rel).write_text(
+                f"---\nwa_category: People\n---\n\n## Vital Statistics\n\n{body}\n",
+                encoding="utf-8")
+            rows[f"a{n}"] = {"wa_id": uid(n), "path": rel}
+        found = {title.lower(): [{"title": title, "kind": kind,
+                                  "target": f"{kind}:{uid(n)}"}]
+                 for n, (title, kind, _) in files.items()}
+        was = autolink.REPO, wa_manifest.load
+        try:
+            autolink.REPO = pathlib.Path(scratch)
+            wa_manifest.load = lambda: rows
+            aliases = autolink._aliases(found)
+        finally:
+            autolink.REPO, wa_manifest.load = was
+
+    check("an earlier name is offered for its article",
+          [c["title"] for c in aliases.get("southmere city", [])] == ["Harborough"])
+    check("so is a surname only one person has",
+          [c["title"] for c in aliases.get("ashcombe", [])] == ["Denia Ashcombe"])
+    check("but not one two people share",
+          "galloway" not in aliases, str(sorted(aliases)))
+    check("nor the given name that ends a Hanyan title",
+          "chu" not in aliases)
+    check("nor a word the corpus uses as an ordinary one",
+          "pilot" not in aliases)
+    link = autolink.mention("Southmere City", aliases["southmere city"][0])
+    check("and the link keeps the name the text uses",
+          link == f"@[Southmere City](location:{uid(1)})", link)
+
+
 def people_of_one_title_are_told_apart() -> None:
     """Two people of one title each carry a detail saying which is which.
 
