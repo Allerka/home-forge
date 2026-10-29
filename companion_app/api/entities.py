@@ -478,6 +478,43 @@ def add_empty_sections(slug: str, labels: list[str]) -> None:
         rebuild(path.parent)
 
 
+def heal_label_case(paths: list[pathlib.Path] | None = None) -> list[pathlib.Path]:
+    """Rewrite a heading or sidebar row whose label differs from its field's
+    only in case, and -> the files rewritten.
+
+    A label is matched exactly everywhere a file is read, so one written as
+    `## engagement` while the reference said so, and read after it said
+    `Engagement`, was a field the file did not have: the editor showed it
+    empty and a push left it out. The First Barbarian Wars' Engagement was
+    saved on the server under the old label minutes before the new one was
+    deployed, 29 October 2026. Run at start-up, which a deploy always is.
+    """
+    healed = []
+    for path in paths if paths is not None else canon_paths():
+        text = _read(path)
+        template = _template_of(_frontmatter(text))
+        labels = {f.label.lower(): f.label for f in wa_templates.fields(template)}
+
+        def fix(m: re.Match) -> str:
+            said = m.group(2)
+            right = labels.get(said.lower())
+            return m.group(1) + (right if right and right != said else said) + m.group(3)
+
+        updated = re.sub(r"^(## )(.+?)()$", fix, text, flags=re.M)
+        # Rows only inside Vital Statistics: a bold list item in the prose is
+        # the author's text, whatever it happens to say.
+        span = _section_span(updated, SIDEBAR_SECTION)
+        if span:
+            rows = re.sub(r"^(- \*\*)(.+?)(:\*\*)", fix, updated[span[0]:span[1]], flags=re.M)
+            updated = updated[:span[0]] + rows + updated[span[1]:]
+        if updated != text:
+            save_text(path, updated)
+            _wrote(path)
+            rebuild(path.parent)
+            healed.append(path)
+    return healed
+
+
 def save_text(path: pathlib.Path, text: str) -> None:
     """Write a corpus file, trying again while the sync client has it.
 
