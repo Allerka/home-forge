@@ -370,14 +370,17 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
     rows = wa_manifest.load()
     aliases: dict[str, list[dict]] = collections.defaultdict(list)
 
-    def add(name: str, base: dict) -> None:
+    def add(name: str, base: dict, surname: bool = False) -> None:
         lowered = name.lower()
         if lowered in found or lowered == base["title"].lower():
             return
         if any(c["target"] == base["target"] for c in aliases[lowered]):
             return
-        aliases[lowered].append({"title": base["title"], "kind": base["kind"],
-                                 "target": base["target"], "alias": name})
+        entry = {"title": base["title"], "kind": base["kind"],
+                 "target": base["target"], "alias": name}
+        if surname:
+            entry["surname"] = True
+        aliases[lowered].append(entry)
 
     texts: dict[str, str] = {}
     for row in rows.values():
@@ -393,12 +396,18 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
 
     # Words the corpus writes in lowercase, as ordinary words: "Pilot" in
     # Savior Pilot is a job, not a name.
-    ordinary = {w for text in texts.values() for w in re.findall(r"\b[a-z][a-z'-]+\b", text)}
+    # The frontmatter is left out: its slugs are names in lowercase.
+    ordinary = {w for text in texts.values()
+                for w in re.findall(r"\b[a-z][a-z'-]+\b",
+                                    re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S))}
+    _ORDINARY.clear()
+    _ORDINARY.update(ordinary)
 
     # Surnames, where only one person has the name and it is no other
     # article's title: the Family Name row where there is one, and otherwise
     # the last word of the title. Hanyan, Hanshi and Sunholdi names put the
-    # family first, so their last word is a given name and is not taken.
+    # family first, so their last word is a given name, and their family name
+    # is a clan's ("the Harumi Yan"), so neither is taken.
     surnames: dict[str, list[dict]] = collections.defaultdict(list)
     for held in found.values():
         for c in held:
@@ -410,11 +419,11 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
             category = re.search(r"^wa_category: *(.*)$", text, re.M)
             eastern = re.compile(r"Hanyan|Hanshi|Sunhold")
             words = c["title"].split()
-            if family:
-                name = family.group(1).strip()
-            elif (ethnicity and eastern.search(ethnicity.group(1))) or (
+            if (ethnicity and eastern.search(ethnicity.group(1))) or (
                     category and eastern.search(category.group(1))):
                 continue
+            elif family:
+                name = family.group(1).strip()
             elif len(words) >= 2 and not words[-2].endswith("."):
                 name = words[-1]
             else:
@@ -425,8 +434,37 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
     for lowered, held in surnames.items():
         if len(held) == 1:
             name = re.search(re.escape(lowered), held[0]["title"], re.I)
-            add(name.group(0) if name else lowered.title(), held[0])
+            add(name.group(0) if name else lowered.title(), held[0], surname=True)
     return dict(aliases)
+
+
+# Words the corpus writes in lowercase, kept by `_aliases` for `_kin`.
+_ORDINARY: set[str] = set()
+
+
+def _kin(text: str, start: int, end: int, held: dict) -> bool:
+    """Whether a surname at this spot names somebody else of the family.
+
+    A surname belongs to a family, and the one person with an article is not
+    every Hartwell: "Connor Hartwell" is her husband, "the Millbrook family"
+    is all of them, and a list of family names is a list of names. A rank or
+    honorific before it ("Lieutenant Grafton") is left for the author, since
+    the corpus writes those in lowercase too and cannot tell whose it is.
+    """
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line = text[line_start:line_end if line_end >= 0 else len(text)]
+    if re.fullmatch(r"\s*[-*]\s*(\*\*)?%s(\*\*)?\s*" % re.escape(text[start:end]), line):
+        return True
+    if re.match(r"\s+famil(y|ies)\b", text[end:], re.I):
+        return True
+    before = re.search(r"\b([A-Z][\w'-]*)\s+$", text[max(0, start - 40):start])
+    if before:
+        word = before.group(1)
+        given = held["title"].split()[0]
+        if word != given and word.lower() not in _ORDINARY:
+            return True
+    return False
 
 
 def _person_details(wa_id: str, rows: dict, lineage: dict) -> list[str]:
@@ -595,6 +633,8 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
                 # "extend human knowledge" is not the Human species, and "a
                 # king and queen" is not the King title.
                 if not capitalised(match.group(0)):
+                    continue
+                if single and target.get("surname") and _kin(text, start, end, target):
                     continue
                 found.append({
                     "id": f"{label}:{start}",

@@ -120,6 +120,29 @@ def other_names_are_offered_as_links() -> None:
     check("and the link keeps the name the text uses",
           link == f"@[Southmere City](location:{uid(1)})", link)
 
+    denia = aliases["ashcombe"][0]
+    check("a surname is marked as one", denia.get("surname") is True
+          and "surname" not in aliases["southmere city"][0])
+
+    def kin(text: str) -> bool:
+        start = text.index("Ashcombe")
+        was = set(autolink._ORDINARY)
+        try:
+            autolink._ORDINARY.clear()
+            autolink._ORDINARY.update({"lieutenant"})
+            return autolink._kin(text, start, start + len("Ashcombe"), denia)
+        finally:
+            autolink._ORDINARY.clear()
+            autolink._ORDINARY.update(was)
+
+    check("a surname after somebody else's given name is a relative",
+          kin("Its mayor is Connor Ashcombe."))
+    check("and so is one followed by family, or alone in a list of names",
+          kin("the Ashcombe family fled") and kin("- Ambrose\n- Ashcombe\n- Ashbury"))
+    check("but one after a rank, her own name, or none is hers",
+          not kin("Lieutenant Ashcombe led") and not kin("Denia Ashcombe led")
+          and not kin("the line of Ashcombe ended"))
+
 
 def people_of_one_title_are_told_apart() -> None:
     """Two people of one title each carry a detail saying which is which.
