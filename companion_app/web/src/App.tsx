@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Todo from "./Todo";
 import Chronology from "./Chronology";
 import PublishAll from "./PublishAll";
@@ -1059,17 +1059,26 @@ export default function App() {
               />
               <Mirrored rows={detail.mirrored ?? []} />
 
-              {fields.map((f) => (
-                <FieldEditor
-                  key={`${detail.entity.slug}:${f.label}`}
-                  slug={detail.entity.slug}
-                  label={f.label}
-                  value={edits[f.label] ?? f.value}
-                  hint={f.hint}
-                  onChange={(next) =>
-                    setEdits((prev) => ({ ...prev, [f.label]: next }))
-                  }
-                />
+              {fields.map((f, i) => (
+                <Fragment key={`${detail.entity.slug}:${f.label}`}>
+                  {/* The editor's heading over a run of fields, The Conflict
+                      or Historical Significance, wherever the run begins
+                      among the fields shown. */}
+                  {f.group && f.group !== fields[i - 1]?.group && (
+                    <h2 className="border-b border-slate-200 bg-slate-50 px-6 pt-5 pb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                      {f.group}
+                    </h2>
+                  )}
+                  <FieldEditor
+                    slug={detail.entity.slug}
+                    label={f.label}
+                    value={edits[f.label] ?? f.value}
+                    hint={f.hint}
+                    onChange={(next) =>
+                      setEdits((prev) => ({ ...prev, [f.label]: next }))
+                    }
+                  />
+                </Fragment>
               ))}
 
               {fields.length === 0 && (

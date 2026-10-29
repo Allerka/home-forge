@@ -133,6 +133,25 @@ def the_editor_prompts_are_carried() -> None:
           wa_templates.hint("organization", "currency")[:40])
     check("a field with none reports nothing",
           wa_templates.hint("organization", "no-such-key") == "")
+    # Document's prompts were never read off the editor, and the reference's
+    # own line for each stands in until they are.
+    check("a field with no captured prompt takes the reference's line",
+          "document" not in hints
+          and wa_templates.hint("document", "clauses") == "How content is divided and categorized.",
+          wa_templates.hint("document", "clauses"))
+
+    # The editor's headings over runs of fields, The Conflict and the rest.
+    conflict = wa_templates.fields("militaryconflict", "body")
+    groups = [f.group for f in conflict]
+    check("a field carries the heading of the run it sits in",
+          {f.label: f.group for f in conflict}.get("Prelude") == "The Conflict"
+          and {f.label: f.group for f in conflict}.get("Legacy") == "Historical Significance",
+          str(groups))
+    check("and Article Content and Footnotes stand outside every run",
+          conflict[0].group == "" and conflict[-1].group == "", f"{groups[0]!r}, {groups[-1]!r}")
+    check("no label starts in lower case",
+          not [f.label for t in wa_templates.registry() for f in wa_templates.fields(t)
+               if f.label[:1].islower()])
 
     # The open-ended blocks describe themselves, since what they do is ours
     # rather than World Anvil's, so their own wording is not overwritten.
