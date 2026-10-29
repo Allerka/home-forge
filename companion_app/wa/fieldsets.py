@@ -40,7 +40,7 @@ _FORMATION = ("Formation Type", "Training Level", "Veterancy Level")
 # Organization's state machinery, which a faith has no use for.
 _STATE = ("Military", "Technological and Scientific Level", "Agriculture & Industry",
           "Trade & Transport", "Education", "Infrastructure", "Capital", "Head of State",
-          "Head of Government", "Government System", "power structure system",
+          "Head of Government", "Government System", "Power structure system",
           "Economic System", "Gazetteer", "Official Currency", "Exports", "Imports",
           "Legislative Body", "Judicial Body", "Executive Body", "Official State Religion",
           "Neighboring Geopolitical Organizations", "Contested Locations",

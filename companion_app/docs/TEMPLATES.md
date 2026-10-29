@@ -9,6 +9,10 @@ field is: `textarea` fields take BBCode prose, `input` fields take a short value
 `(multi)` marks a link field that accepts several entries. `Notes` carries the editor's
 own prompt text where World Anvil supplies one.
 
+A label is written here with a capital first letter even where the editor shows it
+in lower case: World Anvil's Conflict template has `engagement`, `history` and `result`
+beside `Prelude` and `Legacy`, and the app reads these labels as its headings.
+
 ## Article types and the templates behind them
 
 The editor offers 29 article types built on 25 underlying templates. Country, Military and
@@ -377,7 +381,7 @@ Full Width Footer, Author's Notes, Type (`block`, search → Block).
 | Head of State | `headofstate` | search → Person |
 | Head of Government | `headofgovernment` | search → Person |
 | Government System | `governmentsystem` | choicesList |
-| power structure system | `powerstructure` | choicesList |
+| Power structure system | `powerstructure` | choicesList |
 | Economic System | `economicsystem` | choicesList |
 | Gazetteer | `gazetteer` | textarea |
 | Official Currency | `currency` | textarea |
@@ -868,16 +872,16 @@ Portrait Image (`portrait`), Sidebar Top (`sidebarcontent`).
 | Boiling / Condensation Point | `meltingpoint` | input |
 | Melting / Freezing Point | `freezingpoint` | input |
 | Density | `density` | input |
-| common found State | `commonState` | input |
+| Common found State | `commonState` | input |
 | Related Locations | `locations` | search → Location (multi) |
 | Related Species | `species` | search → Species (multi) |
 | Related Items | `items` | search → Item (multi) |
 | Related Technologies | `technologies` | search → Technology (multi) |
 | Related Professions | `professions` | search → Profession (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
-| element Abbreviation | `elementAbbreviation` | input |
-| element proton number | `elementNumber` | input |
-| element Weight | `elementWeight` | input |
+| Element Abbreviation | `elementAbbreviation` | input |
+| Element proton number | `elementNumber` | input |
+| Element Weight | `elementWeight` | input |
 | Credits | `credits` | textarea |
 
 ---
@@ -1019,7 +1023,7 @@ No Portrait Image on this template.
 | Prognosis | `prognosis` | Likely course, outcomes, stages, life expectancy. |
 | Sequela | `sequela` | Later complications and susceptibilities. |
 | Affected Groups | `affectedgroups` | Age, body type, genetic predisposition, sex, habits, profession. |
-| hosts and carriers | `hosts` | Which fauna or flora carry it, and whether they are affected. |
+| Hosts and carriers | `hosts` | Which fauna or flora carry it, and whether they are affected. |
 | Prevention | `prevention` | Vaccines, amulets, medication. |
 | Epidemiology | `epidimiology` | How it spreads; what causes outbreaks. |
 | History | `history` | First recorded case; major outbreaks; famous sufferers. |
@@ -1057,18 +1061,18 @@ Body: Article Content, two groups, then Footnotes.
 | Deployment | `deployment` |
 | Battlefield | `battlefield` |
 | Conditions | `conditions` |
-| engagement | `engagement` |
-| outcome / Short-term effects | `outcome` |
-| aftermath / Long-term effects | `aftermath` |
+| Engagement | `engagement` |
+| Outcome / Short-term effects | `outcome` |
+| Aftermath / Long-term effects | `aftermath` |
 
 **Historical Significance** — group
 
 | Field | Key |
 |---|---|
-| history | `history` |
+| History | `history` |
 | Legacy | `legacy` |
-| literature | `literature` |
-| technology | `technology` |
+| Literature | `literature` |
+| Technology | `technology` |
 
 ### Sidebar Panel
 
@@ -1080,7 +1084,7 @@ Body: Article Content, two groups, then Footnotes.
 | Location type | `battlefieldtype` | choicesList |
 | Start Date | `startingDate` | input |
 | End Date | `endingDate` | input |
-| result | `result` | input |
+| Result | `result` | input |
 | Location | `location` | search → Location |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
 
@@ -1135,8 +1139,8 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Sidebar Top | `sidebarcontent` | textarea |
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Type | `type` | choicesList |
-| founding Date | `foundingDate` | input |
-| dissolution Date | `dissolutionDate` | input |
+| Founding Date | `foundingDate` | input |
+| Dissolution Date | `dissolutionDate` | input |
 | Overall training Level | `trainingLevel` | choicesList |
 | Assumed Veterancy | `veterancy` | choicesList |
 | Parent Formation | `parent` | search → Formation |
@@ -1206,7 +1210,7 @@ Body: Article Content, three groups, then Footnotes.
 | Qualifications | `qualifications` |
 | Career Progression | `structure` |
 | Payment & Reimbursement | `pay` |
-| benefits | `benefits` |
+| Benefits | `benefits` |
 
 **Perception** — group
 
@@ -1225,7 +1229,7 @@ Body: Article Content, three groups, then Footnotes.
 | Materials | `materials` |
 | Workplace | `workplace` |
 | Provided Services | `services` |
-| hazards | `hazards` |
+| Hazards | `hazards` |
 
 ### Sidebar Panel
 
@@ -1316,7 +1320,7 @@ are ever written up as articles.
 | Summary | `summary` |
 | Historical Basis | `historicalbasis` |
 | Spread / Apocrypha | `spread` |
-| variations | `variations` |
+| Variations | `variations` |
 | Cultural Reception | `culturalreception` |
 | In Literature | `literature` |
 | In Art | `art` |
@@ -1327,7 +1331,7 @@ are ever written up as articles.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
-| date of recording | `dateofrecording` | input |
+| Date of recording | `dateofrecording` | input |
 | Date of Setting | `dateofsetting` | input |
 | Telling / Related Prose | `telling` | search → Prose |
 | Related Ethnicities | `ethnicities` | search → Ethnicity (multi) |
@@ -1382,12 +1386,12 @@ Contents (`contents`, widget — the document's actual text or image), Sidebar T
 | Expiration Date | `expirationDate` | input |
 | Related Myth | `myth` | search → Myth |
 | Related Location | `relatedlocation` | search → Location |
-| document authors | `documentauthors` | search → Person (multi) |
+| Document authors | `documentauthors` | search → Person (multi) |
 | Signatories (Characters) | `signatorycharacters` | search → Person (multi) |
 | Signatories (Organizations) | `signatoryorganizations` | search → Organization (multi) |
 | Sidebar Panel Bottom | `sidepanelcontent` | textarea |
-| purpose | `purpose` |  |
-| contents | `contents` |  |
+| Purpose | `purpose` |  |
+| Contents | `contents` |  |
 | Credits | `credits` | textarea |
 
 This is the template for treaties and charters.
