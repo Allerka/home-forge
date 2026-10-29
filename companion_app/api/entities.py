@@ -59,6 +59,8 @@ class Field:
     # Shown under the label in the editor. Only the open-ended blocks carry
     # one, because only they behave differently from a plain prose field.
     hint: str = ""
+    # The editor's heading over the run of fields this one belongs to.
+    group: str = ""
 
 
 @dataclasses.dataclass
@@ -223,7 +225,7 @@ def detail_at(path: pathlib.Path) -> dict:
         value = text[span[0]:span[1]].strip() if span else ""
         hint = (_block_hint(spec, value, entity.template, path) if spec.label in blocks
                 else wa_templates.hint(entity.template, spec.key))
-        fields.append(Field(spec.label, spec.key, spec.section, value, hint))
+        fields.append(Field(spec.label, spec.key, spec.section, value, hint, spec.group))
 
     sidebar = []
     for line in sections.get(SIDEBAR_SECTION, "").split("\n"):

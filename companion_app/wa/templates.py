@@ -43,7 +43,13 @@ def _hints() -> dict[str, dict[str, str]]:
 
 
 def hint(template: str, key: str) -> str:
-    return _hints().get(template.lower(), {}).get(key, "")
+    """World Anvil's own prompt for a field, or the reference's line where
+    that was never captured."""
+    held = _hints().get(template.lower(), {}).get(key, "")
+    if held:
+        return held
+    return next((f.prompt for f in registry().get(template.lower(), [])
+                 if f.key == key), "")
 
 
 # Every template carries these. Article Content opens the body and Footnotes
@@ -120,6 +126,13 @@ class Field:
     section: str
     input: str = ""
     note: str = ""
+    # The editor's heading over a run of fields — The Conflict, Historical
+    # Significance — written in TEMPLATES.md as a bold line ending "— group".
+    group: str = ""
+    # What the field is for, in a line, where the reference's table carries
+    # one. Shorter than World Anvil's own prompt, and used where that was
+    # never captured.
+    prompt: str = ""
 
     @property
     def offered(self) -> bool:
@@ -186,17 +199,22 @@ def _parse() -> dict[str, list[Field]]:
     out: dict[str, list[Field]] = {}
     current: str | None = None
     headers: dict[str, bool] = {}
-    section = ""
+    section = group = ""
     for line in text.split("\n"):
         heading = re.match(r"^## (\w+) — ", line)
         if heading:
             current = heading.group(1).lower()
             out.setdefault(current, [])
-            section = ""
+            section = group = ""
             continue
         sub = re.match(r"^### (.+)$", line)
         if sub:
             section = sub.group(1).strip()
+            group = ""
+            continue
+        named = re.match(r"^\*\*(.+?)\*\* — group\s*$", line)
+        if named:
+            group = named.group(1).strip()
             continue
         if not current or not line.startswith("|"):
             continue
@@ -214,7 +232,9 @@ def _parse() -> dict[str, list[Field]]:
             continue
         kind = cells[2] if headers.get(current) and len(cells) > 2 else ""
         note = cells[3] if len(cells) > 3 else ""
-        out[current].append(Field(label, key.strip("`"), _normalise(section), kind, note))
+        prompt = cells[2] if not headers.get(current) and len(cells) > 2 else ""
+        out[current].append(Field(label, key.strip("`"), _normalise(section), kind, note,
+                                  group, prompt))
     return out
 
 

@@ -25,6 +25,8 @@ export type Field = {
   section: string;
   value: string;
   hint?: string;
+  // The editor's heading over the run of fields this one belongs to.
+  group?: string;
 };
 
 export type Detail = {
