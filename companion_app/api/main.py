@@ -64,6 +64,12 @@ def stamp_logs() -> None:
 
 stamp_logs()
 
+# A deploy can change a field's label while a file still carries the old one,
+# which the app would then read as a field the file does not have.
+_healed = entities.heal_label_case()
+if _healed:
+    records.touch("Match headings to their fields' labels", *_healed)
+
 # Held from the first moment rather than from the first credentials() call,
 # so the guarantee does not rest on which module happens to load them.
 if wa_env.offline():

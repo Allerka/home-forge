@@ -163,6 +163,36 @@ def the_editor_prompts_are_carried() -> None:
           shown["Culture"].startswith("An organization's culture"), shown["Culture"][:40])
 
 
+def a_label_in_the_wrong_case_is_put_right() -> None:
+    """A heading or row written under a label's old case is matched to its field.
+
+    The First Barbarian Wars' Engagement was saved as `## engagement` minutes
+    before the label became `Engagement`, and the editor then showed it empty.
+    Built on a scratch file, so no article is touched.
+    """
+    print("\nlabels in the wrong case")
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "probe" / "canon.md"
+        path.parent.mkdir()
+        path.write_text("\n".join([
+            "---", "entity: probe", "wa_template: militaryconflict", "---", "",
+            "# Probe", "", "## Vital Statistics", "", "- **result:** A draw", "",
+            "## Prelude", "", "- **result:** stays, being prose", "",
+            "## engagement", "", "The battle.", "", "## Not A Field", "", "Kept.", "",
+        ]), encoding="utf-8", newline="\n")
+        healed = entities.heal_label_case([path])
+        text = path.read_text(encoding="utf-8")
+        check("a heading in the wrong case takes its field's label",
+              "## Engagement\n\nThe battle." in text and "## engagement" not in text,
+              text[-80:])
+        check("so does a sidebar row, and a list item in the prose does not",
+              "- **Result:** A draw" in text and "- **result:** stays" in text)
+        check("a heading naming no field is left alone", "## Not A Field" in text)
+        check("and the file is reported, once", healed == [path], str(healed))
+        check("a second pass finds nothing", entities.heal_label_case([path]) == [])
+
+
 def fields_set_aside_name_fields() -> None:
     """The fields each kind of article sets aside are fields its template has."""
     print("\nfields set aside")
