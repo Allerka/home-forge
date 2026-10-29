@@ -241,6 +241,10 @@ export type LinkTarget = {
   /** For people who share a title: their years, parents, category or opening
    *  words, whichever first tells them apart. */
   detail?: string;
+  /** Set when the text names the article by another name: an earlier name, a
+   *  nickname or a surname ("Southmere City" for Harborough). The link keeps the
+   *  name the text uses. */
+  alias?: string;
 };
 
 /** One place the text could take a link, found and not yet applied. */

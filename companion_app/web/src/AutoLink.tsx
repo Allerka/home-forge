@@ -48,7 +48,18 @@ function Target({
   onChoose: (t: LinkTarget | null) => void;
 }) {
   if (p.choices.length === 0) {
-    return <span className="text-slate-800">{p.target!.title} <span className="text-slate-400">({p.target!.kind})</span></span>;
+    return (
+      <span className="text-slate-800">
+        {p.target!.title} <span className="text-slate-400">({p.target!.kind})</span>
+        {p.target!.alias && (
+          // Found under another name, so the link shows a name that is not the
+          // article's title: worth a second look before it goes in.
+          <span className="ml-2 rounded bg-sky-100 px-1 text-[11px] text-sky-800">
+            written as {p.target!.alias}
+          </span>
+        )}
+      </span>
+    );
   }
   return (
     <select

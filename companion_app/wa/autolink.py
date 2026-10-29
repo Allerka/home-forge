@@ -327,6 +327,108 @@ def _catalogue() -> dict[str, list[dict]]:
     return dict(found)
 
 
+# Sidebar rows that hold another name an article goes by.
+ALIAS_ROWS = ("Alternative Name(s)", "Alternative Names", "Nickname / Alias")
+NUMERAL = re.compile(r"^[IVXLC]+$")
+
+
+def _other_names(text: str) -> list[str]:
+    """The other names one canon file gives its article, as they would be written.
+
+    Alternative names lose a leading "The", so "the Two-Crowned Nation" in
+    running prose still matches. A nickname that starts with "the" is an
+    epithet ("the Vicious"), which only names someone after their name, so it
+    is left out.
+    """
+    out = []
+    for label in ALIAS_ROWS:
+        row = re.search(r"^- \*\*%s:\*\* *(.+)$" % re.escape(label), text, re.M)
+        if not row:
+            continue
+        for part in re.split(r"[;,]", row.group(1)):
+            name = part.strip().strip("\"'“”‘’ ").strip()
+            if label == "Nickname / Alias" and name.lower().startswith("the "):
+                continue
+            name = re.sub(r"^the\s+", "", name, flags=re.I).strip().strip("\"'“”‘’ ")
+            if name:
+                out.append(name)
+    return out
+
+
+def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    """Every article again under the other names it goes by.
+
+    A place renamed, a faith's other name, a nickname, and a person's surname
+    where no one else has it ("Ashcombe" for Denia Ashcombe). Each comes back
+    marked `alias`, so the editor can show that the link is to an article
+    written under another name, and the prose keeps the name it uses. A name
+    that is already a title, or the article's own title, is not added.
+    """
+    from wa import manifest as wa_manifest
+
+    by_id = {c["target"].split(":", 1)[1]: c for held in found.values() for c in held}
+    rows = wa_manifest.load()
+    aliases: dict[str, list[dict]] = collections.defaultdict(list)
+
+    def add(name: str, base: dict) -> None:
+        lowered = name.lower()
+        if lowered in found or lowered == base["title"].lower():
+            return
+        if any(c["target"] == base["target"] for c in aliases[lowered]):
+            return
+        aliases[lowered].append({"title": base["title"], "kind": base["kind"],
+                                 "target": base["target"], "alias": name})
+
+    texts: dict[str, str] = {}
+    for row in rows.values():
+        base = by_id.get(row.get("wa_id"))
+        if not base or not row.get("path"):
+            continue
+        try:
+            texts[base["target"]] = (REPO / row["path"]).read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for name in _other_names(texts[base["target"]]):
+            add(name, base)
+
+    # Words the corpus writes in lowercase, as ordinary words: "Pilot" in
+    # Savior Pilot is a job, not a name.
+    ordinary = {w for text in texts.values() for w in re.findall(r"\b[a-z][a-z'-]+\b", text)}
+
+    # Surnames, where only one person has the name and it is no other
+    # article's title: the Family Name row where there is one, and otherwise
+    # the last word of the title. Hanyan, Hanshi and Sunholdi names put the
+    # family first, so their last word is a given name and is not taken.
+    surnames: dict[str, list[dict]] = collections.defaultdict(list)
+    for held in found.values():
+        for c in held:
+            if c["kind"] != "person":
+                continue
+            text = texts.get(c["target"], "")
+            family = re.search(r"^- \*\*Family Name:\*\* *(\S.*)$", text, re.M)
+            ethnicity = re.search(r"^- \*\*Ethnicity:\*\* *(.*)$", text, re.M)
+            category = re.search(r"^wa_category: *(.*)$", text, re.M)
+            eastern = re.compile(r"Hanyan|Hanshi|Sunhold")
+            words = c["title"].split()
+            if family:
+                name = family.group(1).strip()
+            elif (ethnicity and eastern.search(ethnicity.group(1))) or (
+                    category and eastern.search(category.group(1))):
+                continue
+            elif len(words) >= 2 and not words[-2].endswith("."):
+                name = words[-1]
+            else:
+                continue
+            if NUMERAL.match(name) or not name[:1].isupper() or name.lower() in ordinary:
+                continue
+            surnames[name.lower()].append(c)
+    for lowered, held in surnames.items():
+        if len(held) == 1:
+            name = re.search(re.escape(lowered), held[0]["title"], re.I)
+            add(name.group(0) if name else lowered.title(), held[0])
+    return dict(aliases)
+
+
 def _person_details(wa_id: str, rows: dict, lineage: dict) -> list[str]:
     """What tells one person from another of the same name, best first.
 
@@ -397,10 +499,20 @@ def _index() -> dict:
         titled = wa_titles.PATH.stat().st_mtime
     except OSError:
         titled = 0
-    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0), titled)
+    try:
+        # Other names are read from the corpus files the manifest points to,
+        # and a publish or a pull that moves one records the manifest too.
+        from wa import manifest as wa_manifest
+        filed = wa_manifest.MANIFEST.stat().st_mtime
+    except OSError:
+        filed = 0
+    stamp = (len(files), max((f.stat().st_mtime for f in files), default=0), titled, filed)
     if _INDEX.get("stamp") != stamp:
         catalogue = _catalogue()
+        # Short forms are worked out from titles alone: another name is matched
+        # as written and is never a part of something longer.
         first = {k: (v[0]["title"], v[0]["target"]) for k, v in catalogue.items()}
+        catalogue.update(_aliases(catalogue))
         _INDEX.update(stamp=stamp, catalogue=catalogue, short=short_forms(first))
     return _INDEX
 
@@ -445,7 +557,9 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
     catalogue = index["catalogue"]
     linked = {m.group(3) for text in fields.values() for m in MENTION_FULL.finditer(text)}
     options = {lowered: _choices(lowered, index, own) for lowered in catalogue}
-    patterns = {lowered: re.compile(r"\b%s\b" % re.escape(held[0]["title"]), re.I)
+    # Another name is searched for as itself; a title as the title.
+    patterns = {lowered: re.compile(r"\b%s\b" % re.escape(held[0].get("alias")
+                                                         or held[0]["title"]), re.I)
                 for lowered, held in catalogue.items()}
     seen: set[str] = set()               # names proposed once already
     out: list[dict] = []

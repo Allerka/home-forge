@@ -81,6 +81,14 @@ describe("finding links across the article", () => {
     expect(screen.getByText(/Added 1 link to the text. Save to keep them/)).toBeDefined();
   });
 
+  test("a link found under another name says so", async () => {
+    const HARBOROUGH = { ...art("Harborough", "location", 9), alias: "Southmere City" };
+    serving({ first: [proposal("7", "Southmere City", HARBOROUGH)], every: [] });
+    opened();
+    expect(await screen.findByText("written as Southmere City")).toBeDefined();
+    expect(screen.getByText("Harborough")).toBeDefined();
+  });
+
   test("a name that could mean several waits for a choice, then goes where chosen", async () => {
     const asked = serving({
       first: [proposal("12", "Norland", null, { choices: [NORLAND, FOUNDER] })],
