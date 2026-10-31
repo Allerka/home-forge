@@ -154,7 +154,11 @@ its label (`- **Given Name:**`) clears that field: a text field is sent empty,
 a link to one article is sent as `null`, and a link to several as `[]`. A
 number is sent as `null` too: the years and Age sit in numeric columns, and an
 empty string for one was refused whole with a 422 quoting the database update
-(`UPDATE people SET dod = ?, age = ?`). Every empty one reads back as `null`. A row
+(`UPDATE people SET dod = ?, age = ?`). Every empty one reads back as `null`.
+Text for one of them ("Unknown" as Conrad LeBlanc's Year of Death) has not been
+sent and is not expected to land. With Year of Death and Age both empty the site shows a person as
+living and works the age out to the current year, so a death of unknown date
+takes an estimated year, and the doubt goes in Circumstances of Death. A row
 taken out of the block says nothing about the field, and the site keeps what it
 holds, the same difference an empty body heading and a missing one make.
 Removing rows from Tai Tzu-Lan's sidebar changed nothing on the article, which
