@@ -38,6 +38,7 @@ import Relatives from "./Relatives";
 import ArticleImages from "./ArticleImages";
 import Working, { SYNCING } from "./Working";
 import AutoLink from "./AutoLink";
+import LinkTyping from "./LinkTyping";
 
 const STATUS_TONE: Record<string, string> = {
   canon: "bg-emerald-100 text-emerald-800",
@@ -346,10 +347,11 @@ function FieldEditor({
         <p className="mb-1.5 text-[11px] leading-snug text-slate-500">{hint}</p>
       )}
       {bbcode === null ? (
-        <textarea
+        <LinkTyping
           {...size}
+          aria-label={label}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={onChange}
           className="w-full resize-y rounded border border-slate-300 p-2 font-mono text-[13px] leading-relaxed outline-none focus:border-slate-500"
         />
       ) : (

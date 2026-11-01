@@ -144,6 +144,40 @@ def other_names_are_offered_as_links() -> None:
           and not kin("the line of Ashcombe ended"))
 
 
+def links_typed_by_hand_can_go_anywhere() -> None:
+    """Typing `@[` in the editor lists every article, other names included.
+
+    The list is the catalogue the link finder searches, flattened: titles in
+    order, then other names, each still saying which article it goes to.
+    A made-up catalogue stands in for the corpus.
+    """
+    print("\nlinks typed by hand")
+    from wa import autolink
+
+    harborough = {"title": "Harborough", "kind": "location", "target": "location:3"}
+    catalogue = {
+        "lowbridge": [{"title": "Lowbridge", "kind": "location", "target": "location:1"}],
+        "felicia": [{"title": "Felicia", "kind": "person", "target": "person:4", "detail": "205–298"},
+                    {"title": "Felicia", "kind": "person", "target": "person:5", "detail": "561–599"}],
+        "harborough": [harborough],
+        "southmere city": [{**harborough, "alias": "Southmere City"}],
+    }
+    was = autolink._index
+    try:
+        autolink._index = lambda: {"catalogue": catalogue}
+        listed = autolink.targets()
+    finally:
+        autolink._index = was
+    check("every article is listed, titles in order and other names after",
+          [(t.get("alias") or t["title"]) for t in listed]
+          == ["Felicia", "Felicia", "Harborough", "Lowbridge", "Southmere City"],
+          str(listed))
+    check("an other name still goes to its article",
+          listed[-1]["target"] == "location:3" and listed[-1]["title"] == "Harborough")
+    check("and people of one title keep what tells them apart",
+          [t.get("detail") for t in listed[:2]] == ["205–298", "561–599"])
+
+
 def people_of_one_title_are_told_apart() -> None:
     """Two people of one title each carry a detail saying which is which.
 
