@@ -108,6 +108,7 @@ def main() -> int:
     timed(mentions.the_editor_proposes_links)
     timed(mentions.people_of_one_title_are_told_apart)
     timed(mentions.other_names_are_offered_as_links)
+    timed(mentions.links_typed_by_hand_can_go_anywhere)
     timed(publishing.the_hash_covers_what_a_push_sends)
     timed(mentions.mention_handling_holds)
     timed(converter.converter_internals_hold)

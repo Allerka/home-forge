@@ -274,6 +274,11 @@ export function findLinks(slug: string, fields: Record<string, string>, every: b
   });
 }
 
+/** Every article a link typed by hand can go to, other names included. */
+export function linkTargets() {
+  return json<{ targets: LinkTarget[] }>("/api/links/targets");
+}
+
 /** The text with the accepted links in it: only the fields that changed. */
 export function applyLinks(
   slug: string,

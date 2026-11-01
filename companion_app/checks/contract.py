@@ -274,6 +274,8 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         # Both chronologies, through the one route.
         "/api/chronology/{}": (main.chronology_survey, [("ce",), ("ad",)]),
         "/api/chronology/links": (main.chronology_links, [()]),
+        # Every article a link typed in the editor can go to.
+        "/api/links/targets": (main.link_targets, [()]),
         "/api/search?q={}": (main.search_corpus,
                              [("eastmarch",), ("basilisk",), ("qqqqzz",)]),
         "/api/templates/{}/sidebar": (main.sidebar_choices, [(n,) for n in names]),

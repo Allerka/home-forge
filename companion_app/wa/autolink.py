@@ -555,6 +555,18 @@ def _index() -> dict:
     return _INDEX
 
 
+def targets() -> list[dict]:
+    """Every article a link can go to, for a link typed by hand.
+
+    Titles and other names both, so typing "Southmere City" finds Harborough and
+    the link keeps the name typed. People who share a title carry the detail
+    that tells them apart. In title order, other names after the titles.
+    """
+    held = [c for entries in _index()["catalogue"].values() for c in entries]
+    return sorted(held, key=lambda c: (bool(c.get("alias")),
+                                       (c.get("alias") or c["title"]).lower()))
+
+
 def _choices(lowered: str, index: dict, own: str) -> list[dict]:
     """Every article a name could mean, other than the article it is in.
 

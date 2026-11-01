@@ -270,6 +270,17 @@ def find_links(slug: str, body: FindLinksRequest) -> dict:
     return {"proposals": autolink.propose(body.fields, body.every, own)}
 
 
+@app.get("/api/links/targets")
+def link_targets() -> dict:
+    """Every article a link typed by hand can go to, with its other names.
+
+    Read from the titles held, without asking the site: the box asks once a
+    page, and the link search beside it is what keeps the titles current.
+    """
+    from wa import autolink
+    return {"targets": autolink.targets()}
+
+
 class ApplyLinksRequest(BaseModel):
     fields: dict[str, str]
     accepted: list[dict]
