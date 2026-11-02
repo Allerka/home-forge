@@ -84,6 +84,7 @@ def other_names_are_offered_as_links() -> None:
         3: ("Wei Chu", "person", "- **Ethnicity:** Hanyan"),
         4: ("Savior Pilot", "person", "- **Sex:** Male\n\nA pilot."),
         5: ("Edwin Galloway", "person", ""),
+        7: ("Ariel I", "person", "- **Given Name:** Ariel\n- **Maiden Name:** Petrovna"),
         6: ("Malthus Galloway", "person", ""),
     }
     with tempfile.TemporaryDirectory() as scratch:
@@ -116,6 +117,9 @@ def other_names_are_offered_as_links() -> None:
           "chu" not in aliases)
     check("nor a word the corpus uses as an ordinary one",
           "pilot" not in aliases)
+    check("someone who married in is found by the name she was born with",
+          [c["title"] for c in aliases.get("ariel petrovna", [])] == ["Ariel I"],
+          str(sorted(aliases)))
     link = autolink.mention("Southmere City", aliases["southmere city"][0])
     check("and the link keeps the name the text uses",
           link == f"@[Southmere City](location:{uid(1)})", link)
