@@ -463,6 +463,9 @@ describe("sending many articles", () => {
       }),
     });
     expect(screen.getByRole("button", { name: /^Push 1 article/ })).toBeDefined();
+    // It is listed as changed on World Anvil, and only there.
+    expect(screen.getByText(/Changed on World Anvil since last read/)).toBeDefined();
+    expect(screen.queryByText(/Already matching/)).toBeNull();
   });
 
   test("an article whose date alone moved is said to be taken as read", async () => {

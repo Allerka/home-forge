@@ -612,7 +612,10 @@ export default function PublishAll({
   const kinds = [chosen.size, making.size, timelineTicked.length].filter((n) => n > 0).length;
 
   const sendable = plan?.entries.filter(publishable) ?? [];
-  const quiet = plan?.entries.filter((e) => !publishable(e)) ?? [];
+  // A conflict has nothing to send only because sending it was stopped, and
+  // it is listed above as changed on World Anvil. Calling it matching too
+  // said both at once.
+  const quiet = plan?.entries.filter((e) => !publishable(e) && !e.conflict) ?? [];
 
   function summary(e: BulkEntry) {
     const parts: string[] = [];
