@@ -49,6 +49,13 @@ describe("which articles a query offers", () => {
     expect(matching(TARGETS, "enn").map((t) => t.title)).toEqual(["Lowbridge"]);
   });
 
+  test("a title's own The stays out of the link, and the name still finds it", () => {
+    const WAR: LinkTarget = { title: "The Border War", kind: "militaryConflict",
+                              target: `militaryConflict:${id(5)}` };
+    expect(matching([LOWBRIDGE, WAR], "ecl")).toEqual([WAR]);
+    expect(linked("the @[Ecl", 4, 9, WAR).value).toBe(`the @[Border War](militaryConflict:${id(5)})`);
+  });
+
   test("the mention keeps the name chosen, and eats a bracket typed by hand", () => {
     expect(linked("in @[Saer] fell", 3, 9, SOUTHMERE_CITY)).toEqual({
       value: `in @[Southmere City](location:${id(3)}) fell`,
