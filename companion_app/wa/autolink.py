@@ -401,6 +401,13 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
             continue
         for name in _other_names(texts[base["target"]]):
             add(name, base)
+        # Someone who married in is written by the name she was born with
+        # before the wedding: "Ariel Petrovna" is Ariel I.
+        maiden = re.search(r"^- \*\*Maiden Name:\*\* *(\S.*)$", texts[base["target"]], re.M)
+        given = re.search(r"^- \*\*Given Name:\*\* *(\S.*)$", texts[base["target"]], re.M)
+        if maiden and base["kind"] == "person":
+            first = given.group(1).strip() if given else base["title"].split()[0]
+            add(f"{first} {maiden.group(1).strip()}", base)
 
     # Words the corpus writes in lowercase, as ordinary words: "Pilot" in
     # Savior Pilot is a job, not a name.
