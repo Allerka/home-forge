@@ -36,6 +36,10 @@ export function forgetTargets() {
 
 const name = (t: LinkTarget) => t.alias || t.title;
 
+/** What the link shows: the name, less a title's own "The", which the prose
+ *  keeps outside the link in its own case ("the @[Border War](…)"). */
+const shown = (t: LinkTarget) => name(t).replace(/^the\s+/i, "");
+
 /** The targets a query matches: those it starts first, then those holding it. */
 export function matching(targets: LinkTarget[], query: string): LinkTarget[] {
   const q = query.trim().toLowerCase();
@@ -44,7 +48,7 @@ export function matching(targets: LinkTarget[], query: string): LinkTarget[] {
   const holds: LinkTarget[] = [];
   for (const t of targets) {
     const n = name(t).toLowerCase();
-    if (n.startsWith(q)) starts.push(t);
+    if (n.startsWith(q) || shown(t).toLowerCase().startsWith(q)) starts.push(t);
     else if (n.includes(q)) holds.push(t);
   }
   return [...starts, ...holds];
@@ -52,7 +56,7 @@ export function matching(targets: LinkTarget[], query: string): LinkTarget[] {
 
 /** The mention for a target, with the text after the caret it replaces. */
 export function linked(value: string, start: number, caret: number, t: LinkTarget) {
-  const tag = `@[${name(t)}](${t.target})`;
+  const tag = `@[${shown(t)}](${t.target})`;
   // A closing bracket typed by hand would be left over after the tag.
   const rest = value.slice(caret).startsWith("]") ? value.slice(caret + 1) : value.slice(caret);
   return { value: value.slice(0, start) + tag + rest, caret: start + tag.length };

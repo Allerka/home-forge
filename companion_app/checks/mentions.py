@@ -144,6 +144,37 @@ def other_names_are_offered_as_links() -> None:
           and not kin("the line of Ashcombe ended"))
 
 
+def a_titles_the_stays_outside_its_link() -> None:
+    """A title that opens with "The" is linked without it.
+
+    "the Border War" in the prose came out as "@[The Border War](…)", which
+    capitalised the prose's own "the" and pulled it into the link. A made-up
+    catalogue stands in for the corpus.
+    """
+    print("\na title's The")
+    from wa import autolink
+
+    war = {"title": "The Border War", "kind": "militaryConflict",
+           "target": "militaryConflict:00000000-0000-0000-0000-000000000005"}
+    was = autolink._index
+    try:
+        autolink._index = lambda: {"catalogue": {"the border war": [war]}, "short": set()}
+        found = autolink.propose({"History": "It fought in the Border War for decades."})
+        cli, _ = autolink.link_field("It fought in the Border War.",
+                                     {"the border war": (war["title"], war["target"])},
+                                     {"the border war": 1}, set(), set())
+    finally:
+        autolink._index = was
+    check("the finder proposes the name without the prose's the",
+          [p["matched"] for p in found] == ["Border War"], str(found))
+    linked = autolink.apply({"History": "It fought in the Border War for decades."}, found)
+    check("and the link leaves it outside, in its own case",
+          linked["History"] == f"It fought in the @[Border War]({war['target']}) for decades.",
+          linked["History"])
+    check("the command-line linker does the same",
+          cli == f"It fought in the @[Border War]({war['target']}).", cli)
+
+
 def links_typed_by_hand_can_go_anywhere() -> None:
     """Typing `@[` in the editor lists every article, other names included.
 

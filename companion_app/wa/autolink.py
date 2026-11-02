@@ -92,6 +92,9 @@ def build_index() -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
 
 ARTICLES = {"the", "a", "an"}
 
+# The "The" a title opens with, which a link leaves to the prose.
+LEADING_THE = re.compile(r"the\s+", re.I)
+
 
 def capitalised(matched: str) -> bool:
     """Whether the prose capitalises the name, ignoring a leading article."""
@@ -182,6 +185,11 @@ def link_field(text: str, index, counts, used: set[str], ambiguous: set[str]):
             # "the Bastion Wars" still links on Bastion.
             if not capitalised(match.group(0)):
                 continue
+            # The title's own "The" stays in the prose, outside the link.
+            article = LEADING_THE.match(match.group(0)) if lowered.startswith("the ") else None
+            if article:
+                start += article.end()
+                title = untitled(title)
             edits.append((start, end, title, target, match.group(0)))
             spans.append((start, end))
             used.add(lowered)
@@ -637,6 +645,11 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
                 continue
             for match in patterns[lowered].finditer(text):
                 start, end = match.span()
+                # "The Border War" is found whole but linked without its
+                # article: the prose's own "the" stays outside, in its own case.
+                article = LEADING_THE.match(match.group(0)) if lowered.startswith("the ") else None
+                if article:
+                    start += article.end()
                 if any(s < end and start < e for s, e in taken):
                     continue
                 if any(s <= start and end <= e and other != lowered
@@ -653,7 +666,7 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
                     "field": label,
                     "start": start,
                     "end": end,
-                    "matched": match.group(0),
+                    "matched": text[start:end],
                     "target": target,
                     "choices": [] if single else choices,
                     "before": text[max(0, start - CONTEXT):start],
@@ -673,11 +686,18 @@ def mention(matched: str, target: dict) -> str:
     """The tag for one accepted link.
 
     The display text is the article's own title, so capitalisation follows the
-    title. Where the name written is a short form of the title chosen ("Akira"
-    for Wei Li Akira), the prose keeps what it says.
+    title, less a leading "The", which the prose keeps outside in its own case:
+    "the @[Border War](…)". Where the name written is a short form of the
+    title chosen ("Akira" for Wei Li Akira), the prose keeps what it says.
     """
-    shown = target["title"] if target["title"].lower() == matched.lower() else matched
+    title = untitled(target["title"])
+    shown = title if title.lower() == matched.lower() else matched
     return "@[%s](%s)" % (shown, target["target"])
+
+
+def untitled(title: str) -> str:
+    """A title without the "The" it opens with: what a link to it shows."""
+    return title[LEADING_THE.match(title).end():] if LEADING_THE.match(title) else title
 
 
 def apply(fields: dict[str, str], accepted: list[dict]) -> dict[str, str]:
