@@ -135,4 +135,32 @@ describe("the sync page", () => {
     expect((posted[0] as { decisions: { choices: object }[] }).decisions[0].choices).toEqual(
       { "field:history": "site", "field:flora": "site", panel: "file" });
   });
+
+  test("its second tab lists what has no file, and the scan is still there after", async () => {
+    const { fetcher } = backend();
+    const answer = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation((url: string, init?: RequestInit) => url === "/api/import"
+      ? Promise.resolve(new Response(JSON.stringify({
+          articles: [{ id: "a1", title: "Android", template: "species", category: "",
+            state: "public", prose: 10, url: "", folder: "starverse/species",
+            era: "pre-fall", known: true, onboarding: false, sameTitle: "" }],
+          folders: ["starverse/species"], eras: ["pre-fall"], templates: ["species"],
+        })))
+      : answer(url, init));
+    vi.stubGlobal("fetch", fetcher);
+    const picked: string[] = [];
+    const { rerender } = render(<SyncPage tab="differences" onTab={(t) => picked.push(t)}
+      onOpen={() => {}} onClose={() => {}} onSettled={() => {}} />);
+    await screen.findByText("The file's history.");
+    await userEvent.click(screen.getByRole("tab", { name: "Only on World Anvil" }));
+    expect(picked).toEqual(["import"]);
+
+    rerender(<SyncPage tab="import" onOpen={() => {}} onClose={() => {}} onSettled={() => {}} />);
+    expect(await screen.findByText("Android")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Scan again" })).toBeNull();
+
+    rerender(<SyncPage tab="differences" onOpen={() => {}} onClose={() => {}} onSettled={() => {}} />);
+    expect(screen.getByText("The file's history.")).toBeTruthy();
+    expect(screen.queryByText("Android")).toBeNull();
+  });
 });
