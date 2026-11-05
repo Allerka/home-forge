@@ -5,6 +5,7 @@ import type {
 } from "./api";
 import { publishJob, readable, startJob, stopJob } from "./api";
 import { forget, remember, stored } from "./prefs";
+import ImportPage from "./ImportPage";
 
 /**
  * Every difference between the corpus and World Anvil, with a side to pick
@@ -77,13 +78,22 @@ function Version({ text, empty }: { text: string | null; empty: string }) {
   );
 }
 
+/** The two halves of syncing: files that differ from their article, and
+ *  articles that have no file at all. */
+export type SyncTab = "differences" | "import";
+
 export default function SyncPage({
+  tab = "differences",
+  onTab = () => {},
   onOpen,
   onClose,
   onSettled,
 }: {
+  tab?: SyncTab;
+  onTab?: (tab: SyncTab) => void;
   onOpen: (slug: string) => void;
   onClose: () => void;
+  /** The list of articles has changed: settled, or one brought in. */
   onSettled: () => void;
 }) {
   const [was] = useState<Kept>(() => ({ ...NOTHING, ...stored<Kept>(KEPT, NOTHING) }));
@@ -237,11 +247,23 @@ export default function SyncPage({
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-slate-200 px-6 py-3">
         <h2 className="text-base font-semibold">Sync with World Anvil</h2>
-        {report && !running && (
+        <span role="tablist" className="flex gap-1">
+          {([
+            ["differences", "Differences"],
+            ["import", "Only on World Anvil"],
+          ] as [SyncTab, string][]).map(([t, label]) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => onTab(t)}
+              className={`rounded px-2 py-0.5 text-xs font-medium ${
+                tab === t ? "bg-slate-800 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+              {label}
+            </button>
+          ))}
+        </span>
+        {tab === "differences" && report && !running && (
           <span className="text-xs text-slate-500">scanned {since(report.takenAt)}</span>
         )}
         <span className="ml-auto flex gap-2">
-          {running ? (
+          {tab !== "differences" ? null : running ? (
             <button onClick={() => void stopJob().then(take)}
               className="rounded border border-slate-300 px-3 py-1 text-xs">
               Stop
@@ -252,7 +274,7 @@ export default function SyncPage({
               {report ? "Scan again" : "Scan everything"}
             </button>
           )}
-          {report && !running && (
+          {tab === "differences" && report && !running && (
             <button onClick={discard} className="rounded border border-slate-300 px-3 py-1 text-xs">
               Discard
             </button>
@@ -263,7 +285,15 @@ export default function SyncPage({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-6 py-4">
+      {/* This page stays open across the switch, so a scan taken and the
+          sides picked are still here on coming back. */}
+      {tab === "import" && (
+        <div className="min-h-0 flex-1">
+          <ImportPage onImported={onSettled} />
+        </div>
+      )}
+
+      <div className={`flex-1 overflow-y-auto px-6 py-4 ${tab === "import" ? "hidden" : ""}`}>
         {!report && !running && (
           <p className="max-w-2xl text-sm text-slate-600">
             Reads every article on World Anvil against its file and lists each difference with
@@ -337,7 +367,11 @@ export default function SyncPage({
                 {report.untracked.length > 0 && (
                   <p>
                     <span className="font-medium">On World Anvil with no file:</span>{" "}
-                    {report.untracked.map((u) => u.title).join(", ")}. The Import page brings them in.
+                    {report.untracked.map((u) => u.title).join(", ")}.{" "}
+                    <button onClick={() => onTab("import")} className="underline">
+                      Only on World Anvil
+                    </button>{" "}
+                    brings them in.
                   </p>
                 )}
                 {report.uncreated.length > 0 && (

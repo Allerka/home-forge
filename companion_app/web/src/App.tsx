@@ -29,7 +29,6 @@ import Frontmatter from "./Frontmatter";
 import Images from "./Images";
 import World from "./World";
 import CategoriesPage from "./CategoriesPage";
-import ImportPage from "./ImportPage";
 import SyncPage from "./SyncPage";
 import MapsPage from "./MapsPage";
 import Mirrored from "./Mirrored";
@@ -61,7 +60,6 @@ function EntityList({
   onImages,
   onWorld,
   onCategories,
-  onImport,
   onMaps,
   onSync,
   page,
@@ -80,7 +78,6 @@ function EntityList({
   onImages: () => void;
   onWorld: () => void;
   onCategories: () => void;
-  onImport: () => void;
   onMaps: () => void;
   onSync: () => void;
   /** The page open beside the list, which its button shows as current. */
@@ -121,7 +118,7 @@ function EntityList({
     { kind: "publish", label: "Publish", go: onPublishAll,
       title: "Check and push several articles at once" },
     { kind: "sync", label: "Sync", go: onSync,
-      title: "Every difference between the files and World Anvil, with a side to pick for each" },
+      title: "Every difference between the files and World Anvil, and the articles there with no file here" },
     { kind: "chronology", label: "Dates", go: onChronology,
       title: "The chronology, and which entries are on World Anvil" },
     { kind: "world", label: "World", go: onWorld,
@@ -130,8 +127,6 @@ function EntityList({
       title: "The category tree: make, rename, move, and what each one opens" },
     { kind: "maps", label: "Maps", go: onMaps,
       title: "The pins on the world's maps, and the article each one opens" },
-    { kind: "import", label: "Import", go: onImport,
-      title: "Articles made on World Anvil that have no file here" },
     { kind: "images", label: "Pictures", go: onImages,
       title: "Every picture in the world, and what is using it" },
     { kind: "todo", label: "To do", go: onTodo,
@@ -479,12 +474,13 @@ export default function App() {
   const showImages = route.kind === "images";
   const showWorld = route.kind === "world";
   const showCategories = route.kind === "categories";
-  const showImport = route.kind === "import";
   const showMaps = route.kind === "maps";
-  const showSync = route.kind === "sync";
+  // Import is the Sync page's second tab, kept as its own address so a link
+  // to it still opens there.
+  const showSync = route.kind === "sync" || route.kind === "import";
   const panelOpen =
     showTodo || showChron || showBulk || showImages || showWorld || showCategories
-    || showImport || showMaps || showSync;
+    || showMaps || showSync;
   // The last change made on the categories page, numbered so the same change
   // twice is still news. The editor behind it carries an unsaved category
   // choice through a rename with it.
@@ -719,10 +715,9 @@ export default function App() {
         onImages={() => go({ kind: "images" })}
         onWorld={() => go({ kind: "world" })}
         onCategories={() => go({ kind: "categories" })}
-        onImport={() => go({ kind: "import" })}
         onMaps={() => go({ kind: "maps" })}
         onSync={() => go({ kind: "sync" })}
-        page={route.kind}
+        page={route.kind === "import" ? "sync" : route.kind}
       />
 
       {creating && (
@@ -799,16 +794,11 @@ export default function App() {
 
         {showSync && (
           <SyncPage
+            tab={route.kind === "import" ? "import" : "differences"}
+            onTab={(tab) => go({ kind: tab === "import" ? "import" : "sync" })}
             onClose={back}
             onOpen={(next) => selectEntity(next)}
             onSettled={() => void listEntities().then((r) => setEntities(r.entities))}
-          />
-        )}
-
-        {showImport && (
-          <ImportPage
-            onClose={back}
-            onImported={() => void listEntities().then((r) => setEntities(r.entities))}
           />
         )}
 

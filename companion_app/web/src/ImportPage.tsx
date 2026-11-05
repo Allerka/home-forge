@@ -18,11 +18,11 @@ type Choice = { folder: string; era: string };
 /** The drop-down's own value for naming a folder that does not exist yet. */
 const NEW = "(new folder)";
 
+/** The Sync page's second tab, beside the differences in the files the
+ *  corpus already has. */
 export default function ImportPage({
-  onClose,
   onImported,
 }: {
-  onClose: () => void;
   onImported: (slug: string) => void;
 }) {
   const [articles, setArticles] = useState<ImportableArticle[] | null>(null);
@@ -92,8 +92,7 @@ export default function ImportPage({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-baseline gap-4 border-b border-slate-200 px-6 py-3">
-        <h1 className="text-lg font-semibold">Import</h1>
+      <div className="flex items-baseline gap-4 border-b border-slate-100 px-6 py-2">
         <p className="flex-1 text-xs text-slate-500">
           articles on World Anvil that have no file here · bringing one in writes
           its folder and commits it, and sends nothing to the site
@@ -105,10 +104,7 @@ export default function ImportPage({
         >
           Read again
         </button>
-        <button onClick={onClose} className="text-xs text-slate-500 hover:text-slate-800">
-          Close
-        </button>
-      </header>
+      </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4 text-sm">
         {error && <p className="mb-3 text-red-700">{error}</p>}

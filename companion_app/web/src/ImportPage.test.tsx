@@ -52,7 +52,7 @@ test("lists what the site has and the corpus does not, with where each would go"
               known: false, folder: "" }),
   ]);
   vi.stubGlobal("fetch", fetcher);
-  render(<ImportPage onClose={() => {}} onImported={() => {}} />);
+  render(<ImportPage onImported={() => {}} />);
 
   await screen.findByText("Android");
   expect((screen.getByLabelText("folder for Android") as HTMLSelectElement).value)
@@ -67,7 +67,7 @@ test("brings one in with the folder and era chosen", async () => {
   const { fetcher, sent } = backend([article({})]);
   vi.stubGlobal("fetch", fetcher);
   const imported = vi.fn();
-  render(<ImportPage onClose={() => {}} onImported={imported} />);
+  render(<ImportPage onImported={imported} />);
 
   const row = (await screen.findByText("Android")).closest("tr")!;
   await userEvent.selectOptions(within(row).getByLabelText("era for Android"), "both");
@@ -82,7 +82,7 @@ test("brings one in with the folder and era chosen", async () => {
 test("a new folder is its own choice, and only then is a name typed", async () => {
   const { fetcher, sent } = backend([article({})]);
   vi.stubGlobal("fetch", fetcher);
-  render(<ImportPage onClose={() => {}} onImported={() => {}} />);
+  render(<ImportPage onImported={() => {}} />);
 
   const row = (await screen.findByText("Android")).closest("tr")!;
   expect(within(row).queryByLabelText("new folder for Android")).toBeNull();

@@ -172,7 +172,7 @@ describe("the page buttons", () => {
     render(<App />);
     const pages = screen.getByRole("navigation", { name: "Pages" });
     expect(within(pages).getAllByRole("button").map((b) => b.textContent)).toEqual(
-      ["Publish", "Sync", "Dates", "World", "Categories", "Maps", "Import", "Pictures", "To do", "New"]);
+      ["Publish", "Sync", "Dates", "World", "Categories", "Maps", "Pictures", "To do", "New"]);
     expect(within(pages).queryByRole("button", { name: /By category|Search text/ })).toBeNull();
     // Ahead of the search box in the page's order.
     const search = screen.getByPlaceholderText(/Filter by name/);
