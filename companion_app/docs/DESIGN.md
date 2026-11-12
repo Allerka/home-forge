@@ -586,13 +586,13 @@ Settled in the process:
   how a page looks needs the author to look at it.
 
 **An article's `state` is the inner door, not the outer one.** The world object
-carries its own `state`, and Meridia is `private`, so nothing is readable
+carries its own `state`, and while it is `private` nothing is readable
 without a login whatever an individual article says. World Anvil's own
 configuration guide puts it plainly: a public world may hold private content,
 but "a private world can't have public content", access being given through
-subscriber groups instead. Setting an article to
-`public` therefore changes what would be visible if the world were opened, and
-changes nothing today. The world also carries `articlesPrivateOnCreation`
+subscriber groups instead. The world was private when this was built and is
+public now, so an article's own `state` is what decides whether a reader who
+is not signed in sees it. The world also carries `articlesPrivateOnCreation`
 (false here, so a new article is not forced private), `activateVisibilityToggle`
 and an `accessCode` for sharing a private world — that code is a secret and does
 not belong in this file or in any output.
@@ -607,7 +607,7 @@ kept, as the calendar setting showed, so the switch says "did not take" when
 the site still holds the old value, and commits the file only when the change
 landed. Whether a PATCH of `state` is kept had not been tried when this was
 built; the first press answers that. The world's own state gates every
-article, so while the world is private a public article is still unseen.
+article, so a public article in a private world stays unseen.
 
 **Making an article public turns Draft off.** Every article created here
 starts as a private Draft (`isDraft: true` in the creating payload), and the
@@ -633,8 +633,8 @@ describe WIP as having no functional effect at all, a marker that drives a list
 of unfinished articles. They describe Draft as hiding an article, which does not
 square with the 73 articles here that are `public` and `isDraft` together.
 Whether Draft gates anything cannot be settled from here: the public pages sit
-behind Cloudflare and the world is private besides, so it needs a person looking
-at a logged-out browser once the world is open.
+behind Cloudflare, which refuses an automated fetch of any World Anvil page, so
+it needs a person looking at a public, Draft article in a logged-out browser.
 
 **The chronology's source is the markdown, not the JSON.**
 `meridia/_world/World_Chronology.md` is authoritative for dates, so
@@ -742,8 +742,8 @@ too. The file's undated entries are counted and left there.
 
 **Timeline entries are created public.** The author's decision of 29 September
 2026: an entry is a dated line on a timeline already chosen for publishing,
-and the world itself is private, so nothing reaches a reader until the world is
-opened. Articles still arrive private. Both chronologies have a Push all that
+and the world itself was private then, so nothing reached a reader until the
+world was opened. Articles still arrive private. Both chronologies have a Push all that
 creates every titled entry not yet live, throttled, stopping when three in a
 row go unanswered, and naming any untitled entries it left out. An entry that
 went unanswered is not sent again, since it may have been made anyway.
@@ -1302,7 +1302,7 @@ Three facts make displaying one cheap. The cached article names the image by
 numeric id, offline. `GET /image?id=` turns that into a record carrying a url,
 and the answer is kept in `schemas/_images.json` so an article opened twice
 asks once. The uploads url is served **without authentication** — checked
-against a portrait in this private world — so the browser loads it directly and
+against a portrait while this world was private — so the browser loads it directly and
 nothing has to be proxied.
 
 World Anvil gives every article a default cover with id `-1` and no file behind
