@@ -19,6 +19,7 @@ export type Route =
   | { kind: "import" }
   | { kind: "sync" }
   | { kind: "maps" }
+  | { kind: "boards" }
   | { kind: "world" };
 
 export function parse(path: string): Route {
@@ -34,6 +35,7 @@ export function parse(path: string): Route {
   if (parts[0] === "import") return { kind: "import" };
   if (parts[0] === "sync") return { kind: "sync" };
   if (parts[0] === "maps") return { kind: "maps" };
+  if (parts[0] === "boards") return { kind: "boards" };
   if (parts[0] === "world") return { kind: "world" };
   return { kind: "home" };
 }

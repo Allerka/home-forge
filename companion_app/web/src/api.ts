@@ -1435,6 +1435,73 @@ export function updateTodo(id: string, changes: TodoChange) {
   });
 }
 
+/** A post on one of the world's boards. Text fields are markdown. */
+export type BoardPost = {
+  id: string;
+  /** Empty for a reply, which World Anvil titles "untitled". */
+  title: string;
+  contents: string;
+  ooc: string;
+  dice: { result: string; description: string } | null;
+  instructions: string;
+  /** Who posted it: the user's name, or the character's. */
+  by: string;
+  /** "user", or "person" for a character. */
+  byType: string;
+  image: string;
+  /** The site's London time, "2026-11-16 18:28:16", which sorts as text. */
+  when: string;
+  board: string;
+  parent: string;
+  /** False for a character's post, whose thread World Anvil will not say. */
+  placed: boolean;
+  pinned: boolean;
+  locked: boolean;
+};
+
+export type BoardThread = BoardPost & { replies: BoardPost[] };
+
+export type Board = {
+  id: string;
+  title: string;
+  description: string;
+  type: string;
+  parent: string;
+  state: string;
+  threads: BoardThread[];
+};
+
+/** The world's boards, read from World Anvil, and who a post can be made as. */
+export type WorldBoards = {
+  boards: Board[];
+  unplaced: BoardPost[];
+  unread: { id: string; title: string; reason: string }[];
+  people: { id: string; title: string }[];
+};
+
+export function listBoards() {
+  return json<WorldBoards>("/api/boards", { cache: "no-store" });
+}
+
+/** A new thread names `board` and `title`; a reply names `parent`. */
+export type NewBoardPost = {
+  contents: string;
+  ooc?: string;
+  asPerson?: string;
+  board?: string;
+  title?: string;
+  parent?: string;
+};
+
+/** Send a post. -> the post as read back, and a note on anything unconfirmed. */
+export function sendBoardPost(post: NewBoardPost) {
+  return json<{ post: BoardPost; note: string }>("/api/boards/posts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(post),
+  });
+}
+
 /** Add an entry to the working notes. -> the notes as now listed. */
 export function addTodoNote(heading: string, text: string) {
   return json<{ notes: TodoNote[] }>("/api/todo/notes", {

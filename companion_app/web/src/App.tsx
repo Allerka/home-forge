@@ -31,6 +31,7 @@ import World from "./World";
 import CategoriesPage from "./CategoriesPage";
 import SyncPage from "./SyncPage";
 import MapsPage from "./MapsPage";
+import BoardsPage from "./BoardsPage";
 import Mirrored from "./Mirrored";
 import type { CategoryChange } from "./CategoriesPage";
 import Relatives from "./Relatives";
@@ -61,6 +62,7 @@ function EntityList({
   onWorld,
   onCategories,
   onMaps,
+  onBoards,
   onSync,
   page,
 }: {
@@ -79,6 +81,7 @@ function EntityList({
   onWorld: () => void;
   onCategories: () => void;
   onMaps: () => void;
+  onBoards: () => void;
   onSync: () => void;
   /** The page open beside the list, which its button shows as current. */
   page?: string;
@@ -127,6 +130,8 @@ function EntityList({
       title: "The category tree: make, rename, move, and what each one opens" },
     { kind: "maps", label: "Maps", go: onMaps,
       title: "The pins on the world's maps, and the article each one opens" },
+    { kind: "boards", label: "Boards", go: onBoards,
+      title: "The world's discussion boards: read the threads, start one, reply" },
     { kind: "images", label: "Pictures", go: onImages,
       title: "Every picture in the world, and what is using it" },
     { kind: "todo", label: "To do", go: onTodo,
@@ -475,12 +480,13 @@ export default function App() {
   const showWorld = route.kind === "world";
   const showCategories = route.kind === "categories";
   const showMaps = route.kind === "maps";
+  const showBoards = route.kind === "boards";
   // Import is the Sync page's second tab, kept as its own address so a link
   // to it still opens there.
   const showSync = route.kind === "sync" || route.kind === "import";
   const panelOpen =
     showTodo || showChron || showBulk || showImages || showWorld || showCategories
-    || showMaps || showSync;
+    || showMaps || showBoards || showSync;
   // The last change made on the categories page, numbered so the same change
   // twice is still news. The editor behind it carries an unsaved category
   // choice through a rename with it.
@@ -716,6 +722,7 @@ export default function App() {
         onWorld={() => go({ kind: "world" })}
         onCategories={() => go({ kind: "categories" })}
         onMaps={() => go({ kind: "maps" })}
+        onBoards={() => go({ kind: "boards" })}
         onSync={() => go({ kind: "sync" })}
         page={route.kind === "import" ? "sync" : route.kind}
       />
@@ -791,6 +798,8 @@ export default function App() {
         {showWorld && <World onClose={back} />}
 
         {showMaps && <MapsPage onClose={back} />}
+
+        {showBoards && <BoardsPage onClose={back} />}
 
         {showSync && (
           <SyncPage

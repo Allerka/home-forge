@@ -833,6 +833,50 @@ are the list filtered on it. Unlinking an article is `article: null`. Every
 value of both menus has now been set through the API and seen in the site's
 panel as named in `wa/todos.py`: statuses 0 to 4 and priorities 2 to -2.
 
+**The world's discussion boards are readable, and a character's post only in
+part.** Neither boards nor posts are in the published spec; pywaclient 1.8.2
+added them on 10 November 2026. Probed 16 November 2026 with read-only requests
+against three posts the author made on General Discussion for the purpose.
+`POST /world/boards?id={world}` and `POST /world/boardposts?id={world}` list
+them (the usual limit/offset body), each row carrying only the reference
+fields: id, title, state, updateDate. `GET /board?id=&granularity=2` reads one:
+`boardType` (`thread` for General Discussion; pywaclient's test makes one of
+type `category` with a `parent`), `description`, `weight`, `direction`,
+`showOoc`, `showDice`, `showInstructions`, `showPostSignature`, `followers`,
+`creationDate`, `isEditable`. `GET /boardpost?id=&granularity=2` reads a post:
+`contents`, `ooc`, `diceResult`, `diceDescription` (HTML, as
+`Roll to determine what to roll | <strong>3d20 + 1d6</strong>`),
+`instructionTitle`, `instructionContent`, `instructionTargetId`, `actor`,
+`actorType`, `actorImage`, `actorDisplayName`, `creationDate`, `isLocked`,
+`isPinned`, `isEditable`. A post that starts a thread carries `board`; a reply
+carries `parent`, the post it answers, and no `board`, and World Anvil titles
+it "untitled". `contents` is BBCode: a reply typed with `[b]Bold[/b]` in the
+site's editor, which offers no formatting buttons, reads back with the tag
+unchanged. A post made as the user reads `actorType: user`; one made as a
+character reads `actorType: person`, the name the Character template goes by
+in the corpus too.
+
+A character's post cannot be read whole. At granularity 2 it answers 422
+"0 - Entity does not exist", the trace failing in
+`BoardPostFactory::getRef(NULL)`, World Anvil building a reference to nothing.
+Granularity 1 and 0 read it, text, `actorType`, `actorDisplayName` and
+`actorImage` included, but not `board`, `parent` or `actor`. So the thread such
+a post belongs to, and the article it was made as, cannot be learned. A post
+made as the user reads whole at every granularity. `wa/boards.py` reads at 2,
+falls back to 1 on exactly that 422, and the page lists such posts apart.
+
+Writing is built on what the readings show, and has not been tried yet.
+`wa/boards.py` sends `PUT /boardpost` with `contents`, `world: {id}`, `ooc`
+when given, and either `title` and `board: {id}` for a thread or
+`parent: {id}` for a reply; pywaclient's test sends a thread with `parent`
+instead, so the first send settles which. A post as a character adds
+`actor: {id}` (the Character article) and `actorType: person`. Every post is
+read back: text and `actorType` always, `actorDisplayName` against the
+article's title for a character, and `board` or `parent` only for a post the
+site reads whole, so a character's post goes out with its place unconfirmed
+and the page says so before it is sent. The world's post listing carries no
+board or parent, so reading the boards is a request per post.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form

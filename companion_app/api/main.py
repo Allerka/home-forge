@@ -1126,6 +1126,63 @@ def update_todo(todo_id: str, body: TodoRequest) -> dict:
     return _todo_answer(after)
 
 
+@app.get("/api/boards")
+def world_boards() -> dict:
+    """The world's discussion boards, their threads and replies. Reads the site."""
+    from wa import boards as wa_boards
+
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
+    try:
+        found = wa_boards.read_all()
+    except Exception as exc:  # noqa: BLE001 - said to the page in words
+        raise HTTPException(status_code=502, detail=str(publish._failure(exc, "reading the boards")))
+    # Who a post can be made as: every Character article on World Anvil.
+    people = sorted(({"id": e.wa_id, "title": e.title} for e in entities.listing()
+                     if e.wa_id and e.template == "person"),
+                    key=lambda p: p["title"].casefold())
+    return {**found, "people": people}
+
+
+class BoardPostRequest(BaseModel):
+    contents: str
+    ooc: str = ""
+    # A Character article's World Anvil id, to post as that character.
+    asPerson: str = ""
+    # A new thread names its board and a title; a reply names the post it answers.
+    board: str = ""
+    title: str = ""
+    parent: str = ""
+
+
+@app.post("/api/boards/posts")
+def create_board_post(body: BoardPostRequest) -> dict:
+    """Start a thread or reply on a world board, and read the post back."""
+    from wa import boards as wa_boards
+
+    if wa_env.offline():
+        raise HTTPException(status_code=409, detail=wa_env.OFFLINE_REASON)
+    if bool(body.board) == bool(body.parent):
+        raise HTTPException(status_code=400,
+                            detail="a post starts a thread on a board or replies to a post, not both")
+    person = None
+    if body.asPerson:
+        person = next(({"id": e.wa_id, "title": e.title} for e in entities.listing()
+                       if e.wa_id == body.asPerson and e.template == "person"), None)
+        if person is None:
+            raise HTTPException(status_code=400, detail="no Character article has that id")
+    try:
+        if body.board:
+            return wa_boards.start_thread(body.board, body.title, body.contents, body.ooc, person)
+        return wa_boards.reply(body.parent, body.contents, body.ooc, person)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except wa_boards.BoardError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    except Exception as exc:  # noqa: BLE001 - said to the page in words
+        raise HTTPException(status_code=502, detail=str(publish._failure(exc, "sending the post")))
+
+
 @app.get("/api/titles")
 def title_drift(refresh: bool = False) -> dict:
     """Articles whose file heading and World Anvil title differ."""

@@ -307,6 +307,7 @@ def the_editor_and_the_backend_agree_on_shape() -> None:
         "/api/maps/pins",
         "/api/maps/types{}",
         "/api/todos",
+        "/api/boards",
     }
 
     checked_urls = set()

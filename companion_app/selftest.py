@@ -25,7 +25,7 @@ for path in (str(HERE), str(REPO / "tools")):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from checks import (aftermath, chronology, contract, converter,  # noqa: E402
+from checks import (aftermath, boards, chronology, contract, converter,  # noqa: E402
                     corpus, layout, lineage, mentions, pictures, publishing,
                     records, sidebar, surface, sync, templates, todo, world)
 from checks.report import FAILURES, WARNINGS  # noqa: E402
@@ -157,6 +157,9 @@ def main() -> int:
     timed(todo.notes_are_added_and_marked_done)
     timed(todo.the_world_todo_list_reads_as_shown)
     timed(todo.a_todo_item_is_written_and_read_back)
+    timed(boards.posts_are_placed_in_their_threads)
+    timed(boards.a_characters_post_is_read_as_far_as_it_can_be)
+    timed(boards.a_post_is_sent_and_read_back)
     timed(converter.the_converter_on_invented_input)
     timed(surface.the_http_surface_answers_for_everything)
     timed(contract.the_contract_reader_holds)
