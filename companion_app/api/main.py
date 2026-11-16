@@ -74,6 +74,8 @@ if _healed:
 # so the guarantee does not rest on which module happens to load them.
 if wa_env.offline():
     wa_env.refuse_requests()
+else:
+    wa_env.wait_when_busy()
 
 
 @app.exception_handler(wa_env.Offline)

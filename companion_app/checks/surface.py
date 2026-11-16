@@ -7,6 +7,7 @@ rather than as a stack trace.
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
 import sys
@@ -348,6 +349,53 @@ def a_failed_call_is_said_in_words() -> None:
               gave_up and len(calls) == 3, str(calls))
     finally:
         requests.get, reading.PAUSES = was_get, was_pauses
+
+    # A 429 is waited out for every request, a write as much as a read, since
+    # World Anvil turned it away before acting on it.
+    from wa import env as wa_env
+    sent: list[str] = []
+
+    def site(*codes, after=None):  # noqa: ANN001, ANN202
+        queue = list(codes)
+
+        def send(adapter, request, *args, **kwargs):  # noqa: ANN001, ANN202, ARG001
+            sent.append(request.method)
+            made = requests.Response()
+            made.status_code = queue.pop(0)
+            made.raw = io.BytesIO(b"")  # a real answer always carries a body to close
+            if after is not None and made.status_code == 429:
+                made.headers["Retry-After"] = after
+            return made
+        return wa_env._waiting(send)
+
+    write = requests.Request("PATCH", "https://example.invalid/article?id=x").prepare()
+    was_busy = wa_env.BUSY_PAUSES
+    slept: list[float] = []
+    was_sleep = wa_env._sleep
+    wa_env.log.disabled = True  # the warnings it writes are the app's, not the check's
+    try:
+        wa_env.BUSY_PAUSES = (0, 0, 0)
+        wa_env._sleep = slept.append
+        check("a write turned away as busy is sent again",
+              site(429, 200)(None, write).status_code == 200 and sent == ["PATCH", "PATCH"],
+              str(sent))
+        sent.clear()
+        check("and gives up with the 429 after four tries",
+              site(429, 429, 429, 429, 200)(None, write).status_code == 429
+              and len(sent) == 4, str(sent))
+        sent.clear()
+        check("a write that failed any other way is not sent again",
+              site(500, 200)(None, write).status_code == 500 and len(sent) == 1, str(sent))
+        sent.clear()
+        slept.clear()
+        site(429, 200, after="5")(None, write)
+        check("the site's own Retry-After sets the wait", slept == [5.0], str(slept))
+        slept.clear()
+        site(429, 200, after="900")(None, write)
+        check("but never longer than a minute", slept == [wa_env.BUSY_LONGEST], str(slept))
+    finally:
+        wa_env.BUSY_PAUSES, wa_env._sleep = was_busy, was_sleep
+        wa_env.log.disabled = False
 
     answer = requests.Response()
     answer.status_code = 401
