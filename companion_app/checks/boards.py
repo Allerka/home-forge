@@ -29,6 +29,8 @@ def posts_are_placed_in_their_threads() -> None:
         _post(id="r3", parent="t3", when="2026-11-20 10:00:00"),
         _post(id="c1", byType="person", placed=False, when="2026-11-04 10:00:00"),
         _post(id="lost", parent="nowhere", when="2026-11-05 10:00:00"),
+        # What a create naming nothing World Anvil can place leaves behind.
+        _post(id="ghost", byType="", placed=False, when="2026-11-06 10:00:00"),
     ]
     out = boards.arranged([board], posts)
     threads = out["boards"][0]["threads"]
@@ -39,6 +41,8 @@ def posts_are_placed_in_their_threads() -> None:
           [r["id"] for r in old["replies"]] == ["r1", "r2"], str(old["replies"]))
     check("a character's post, and a reply to a post nobody has, are listed apart",
           sorted(p["id"] for p in out["unplaced"]) == ["c1", "lost"], str(out["unplaced"]))
+    check("a post with no text, poster or place is left out and counted",
+          out["empty"] == ["ghost"], str(out["empty"]))
 
 
 def a_characters_post_is_read_as_far_as_it_can_be() -> None:

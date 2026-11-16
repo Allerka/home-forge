@@ -166,7 +166,17 @@ def read_all() -> dict:
 
 
 def arranged(boards: list[dict], posts: list[dict]) -> dict:
-    """Put each post under its board and thread. Pure, so a check can run it."""
+    """Put each post under its board and thread. Pure, so a check can run it.
+
+    A post with no text, no poster and no place is left out and only counted,
+    by id, in `empty`. Such posts are made by a create that names nothing
+    World Anvil can place (docs/DESIGN.md has four), show nowhere on the site,
+    and cannot be reached there to delete.
+    """
+    empty = [p["id"] for p in posts
+             if not p["contents"].strip() and not p["byType"]
+             and not p["board"] and not p["parent"]]
+    posts = [p for p in posts if p["id"] not in set(empty)]
     by_id = {p["id"]: p for p in posts}
 
     def root(post: dict) -> dict | None:
@@ -205,7 +215,7 @@ def arranged(boards: list[dict], posts: list[dict]) -> dict:
     for thread in threads.values():
         if thread["board"] not in known:
             unplaced.append(thread)
-    return {"boards": out, "unplaced": unplaced}
+    return {"boards": out, "unplaced": unplaced, "empty": empty}
 
 
 # ---------------------------------------------------------------- posting

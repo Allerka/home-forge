@@ -306,6 +306,13 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
             </ul>
           </section>
         )}
+
+        {(found?.empty?.length ?? 0) > 0 && (
+          <p className="text-[11px] text-slate-400">
+            {found!.empty!.length} empty post{found!.empty!.length === 1 ? "" : "s"} with no text,
+            poster or place left out. World Anvil shows them nowhere either.
+          </p>
+        )}
       </div>
     </div>
   );

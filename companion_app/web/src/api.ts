@@ -1477,6 +1477,8 @@ export type Board = {
 export type WorldBoards = {
   boards: Board[];
   unplaced: BoardPost[];
+  /** Posts with no text, poster or place, left out of the lists. */
+  empty?: string[];
   unread: { id: string; title: string; reason: string }[];
   people: { id: string; title: string }[];
 };
