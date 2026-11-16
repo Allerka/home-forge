@@ -11,8 +11,9 @@ markdown here and converted on the way out, as canon is.
 A post made as a character cannot be read whole. World Anvil answers 422
 "Entity does not exist" at granularity 2, failing inside its own code while it
 builds a reference; granularity 1 reads the text and who posted it, but not
-`board`, `parent` or `actor`. Such a post is shown without a place, and a post
-sent as a character is confirmed by everything but its place.
+`board`, `parent` or `actor`. Such a post is shown without a place. Posting as
+a character is refused for now: the field that names the character on create
+has not been found.
 docs/DESIGN.md records the readings this rests on.
 
 Nothing here deletes a board or a post.
@@ -219,19 +220,30 @@ def _sent(r: requests.Response) -> dict:
     return body
 
 
-def _payload(contents: str, ooc: str, as_person: dict | None) -> dict:
-    """The fields every new post carries. `as_person` is {"id", "title"} or None."""
+# Why a post cannot yet be made as a character. `actorType: person` is kept,
+# but `actorId` is not read as the article: the post comes back with no name.
+# docs/DESIGN.md records the trials.
+AS_PERSON_UNKNOWN = ("Posting as a character is not known to work yet: World Anvil keeps the "
+                     "post but not who it was made as. Nothing was sent.")
+
+
+def _payload(contents: str, ooc: str, as_person: dict | None, post_type: str) -> dict:
+    """The fields every new post carries. `as_person` is {"id", "title"} or None.
+
+    The create takes plain ids: `worldId`, then `boardId` or `parentId`. The
+    `world`, `board` and `parent` objects a post reads back with are refused.
+    """
     import wa_bbcode  # tools/, put on the path by wa.categories
 
     if not contents.strip():
         raise ValueError("a post needs some text")
+    if as_person:
+        raise BoardError(AS_PERSON_UNKNOWN)
     payload: dict = {"contents": wa_bbcode.md_to_bb(contents.strip()),
-                     "world": {"id": wa_categories.WORLD}}
+                     "worldId": wa_categories.WORLD, "postType": post_type,
+                     "actorType": USER}
     if ooc.strip():
         payload["ooc"] = wa_bbcode.md_to_bb(ooc.strip())
-    if as_person:
-        payload["actor"] = {"id": as_person["id"]}
-        payload["actorType"] = PERSON
     return payload
 
 
@@ -260,7 +272,7 @@ def _landed(post_id: str, payload: dict, as_person: dict | None) -> dict:
     note = ""
     if after.get("placed"):
         for key in ("board", "parent"):
-            if key in payload and _ref(after.get(key)) != payload[key]["id"]:
+            if f"{key}Id" in payload and _ref(after.get(key)) != payload[f"{key}Id"]:
                 missed.append(key)
     else:
         note = ("World Anvil will not say which thread a character's post is in, "
@@ -284,15 +296,15 @@ def start_thread(board_id: str, title: str, contents: str, ooc: str = "",
     """Start a thread on a board, read it back, and return it."""
     if not title.strip():
         raise ValueError("a thread needs a title")
-    payload = _payload(contents, ooc, as_person)
+    payload = _payload(contents, ooc, as_person, "thread")
     payload["title"] = title.strip()
-    payload["board"] = {"id": board_id}
+    payload["boardId"] = board_id
     return _landed(_put(payload), payload, as_person)
 
 
 def reply(parent_id: str, contents: str, ooc: str = "",
           as_person: dict | None = None) -> dict:
     """Reply to a post, read the reply back, and return it."""
-    payload = _payload(contents, ooc, as_person)
-    payload["parent"] = {"id": parent_id}
+    payload = _payload(contents, ooc, as_person, "reply")
+    payload["parentId"] = parent_id
     return _landed(_put(payload), payload, as_person)

@@ -119,15 +119,18 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
           onChange={(e) => setDraft({ ...draft, ooc: e.target.value })}
           aria-label="Out of character" className={BOX} />, "optional")}
       <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3 text-xs">
-        <label className="flex items-center gap-2 text-slate-600">
-          Post as
-          <select value={draft.asPerson} aria-label="Post as"
-            onChange={(e) => setDraft({ ...draft, asPerson: e.target.value })}
-            className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs">
-            <option value="">Myself</option>
-            {(found?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-          </select>
-        </label>
+        {/* Offered only when the backend names someone a post can be made as. */}
+        {(found?.people ?? []).length > 0 && (
+          <label className="flex items-center gap-2 text-slate-600">
+            Post as
+            <select value={draft.asPerson} aria-label="Post as"
+              onChange={(e) => setDraft({ ...draft, asPerson: e.target.value })}
+              className="rounded border border-slate-300 bg-white px-1 py-0.5 text-xs">
+              <option value="">Myself</option>
+              {(found?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
+          </label>
+        )}
         <button type="submit"
           disabled={sending || !draft.contents.trim() || (thread && !draft.title.trim())}
           className="ml-auto rounded bg-slate-800 px-3 py-1 text-xs font-medium text-white disabled:opacity-40">

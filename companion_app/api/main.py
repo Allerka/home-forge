@@ -1137,11 +1137,9 @@ def world_boards() -> dict:
         found = wa_boards.read_all()
     except Exception as exc:  # noqa: BLE001 - said to the page in words
         raise HTTPException(status_code=502, detail=str(publish._failure(exc, "reading the boards")))
-    # Who a post can be made as: every Character article on World Anvil.
-    people = sorted(({"id": e.wa_id, "title": e.title} for e in entities.listing()
-                     if e.wa_id and e.template == "person"),
-                    key=lambda p: p["title"].casefold())
-    return {**found, "people": people}
+    # Who a post can be made as besides the user: no one, until World Anvil is
+    # found to keep a character as the poster. An empty list hides the choice.
+    return {**found, "people": []}
 
 
 class BoardPostRequest(BaseModel):
