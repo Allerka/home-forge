@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { BoardPost, NewBoardPost, WorldBoards } from "./api";
+import type { ReactNode } from "react";
+import type { Board, BoardPost, NewBoardPost, WorldBoards } from "./api";
 import { listBoards, readable, sendBoardPost } from "./api";
 import { useStored } from "./prefs";
 
@@ -13,7 +14,7 @@ import { useStored } from "./prefs";
  * those are listed on their own. Offline, on a desktop, the page says so.
  */
 
-const BOX = "w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs";
+const BOX = "w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm";
 
 type Draft = { title: string; contents: string; ooc: string; asPerson: string };
 const BLANK: Draft = { title: "", contents: "", ooc: "", asPerson: "" };
@@ -88,23 +89,37 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
     }
   }
 
-  const form = (thread: boolean) => (
+  /** A labeled field of the form, its label above it. */
+  const field = (label: string, input: ReactNode, hint?: string) => (
+    <label className="grid gap-1">
+      <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+        {hint && <span className="ml-2 font-normal normal-case tracking-normal text-slate-400">{hint}</span>}
+      </span>
+      {input}
+    </label>
+  );
+
+  // A board that has not said what it shows (an older backend) shows
+  // out-of-character text, as General Discussion does.
+  const form = (thread: boolean, board: Board | undefined) => (
     <form
-      className="mt-2 grid gap-2 rounded border border-slate-200 bg-slate-50 p-2"
+      className="mt-3 grid gap-3 rounded-md border border-slate-300 bg-white p-4 shadow-sm"
       onSubmit={(e) => { e.preventDefault(); void send(); }}
     >
-      {thread && (
+      {thread && field("Title",
         <input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          placeholder="Title" aria-label="Thread title" className={BOX} />
-      )}
-      <textarea value={draft.contents} rows={5}
-        onChange={(e) => setDraft({ ...draft, contents: e.target.value })}
-        placeholder="What to say, in markdown" aria-label="Post text" className={BOX} />
-      <textarea value={draft.ooc} rows={2}
-        onChange={(e) => setDraft({ ...draft, ooc: e.target.value })}
-        placeholder="Out of character (optional)" aria-label="Out of character" className={BOX} />
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <label className="flex items-center gap-1 text-slate-600">
+          aria-label="Thread title" className={BOX} />)}
+      {field("Post",
+        <textarea value={draft.contents} rows={6}
+          onChange={(e) => setDraft({ ...draft, contents: e.target.value })}
+          aria-label="Post text" className={BOX} />, "markdown")}
+      {(board?.show?.ooc ?? true) && field("Out of character",
+        <textarea value={draft.ooc} rows={2}
+          onChange={(e) => setDraft({ ...draft, ooc: e.target.value })}
+          aria-label="Out of character" className={BOX} />, "optional")}
+      <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3 text-xs">
+        <label className="flex items-center gap-2 text-slate-600">
           Post as
           <select value={draft.asPerson} aria-label="Post as"
             onChange={(e) => setDraft({ ...draft, asPerson: e.target.value })}
@@ -113,21 +128,21 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
             {(found?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
         </label>
-        {draft.asPerson && (
-          <span className="text-amber-700">
-            World Anvil will not say which thread a character&apos;s post lands in, so that part
-            cannot be checked.
-          </span>
-        )}
         <button type="submit"
           disabled={sending || !draft.contents.trim() || (thread && !draft.title.trim())}
-          className="ml-auto rounded bg-slate-800 px-2 py-0.5 text-xs font-medium text-white disabled:opacity-40">
+          className="ml-auto rounded bg-slate-800 px-3 py-1 text-xs font-medium text-white disabled:opacity-40">
           {sending ? "Sending…" : thread ? "Start the thread" : "Send the reply"}
         </button>
         <button type="button" onClick={() => setOpen(null)}
-          className="rounded border border-slate-300 px-2 py-0.5 text-xs">
+          className="rounded border border-slate-300 px-3 py-1 text-xs">
           Cancel
         </button>
+        {draft.asPerson && (
+          <p className="w-full text-amber-700">
+            World Anvil will not say which thread a character&apos;s post lands in, so that part
+            cannot be checked.
+          </p>
+        )}
       </div>
     </form>
   );
@@ -136,34 +151,51 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
     const fresh = post.when > seenUpTo;
     return (
       <article key={post.id} aria-label={`Post by ${post.by}`}
-        className={`${reply ? "ml-6 border-l-2 border-slate-200 pl-3" : ""} py-1.5`}>
-        <p className="flex items-center gap-2 text-[11px] text-slate-500">
-          {post.image && <img src={post.image} alt="" className="h-5 w-5 rounded-full object-cover" />}
-          <span className="font-medium text-slate-700">{post.by || "someone"}</span>
+        className={`px-4 py-3 ${reply ? "bg-slate-50 pl-8" : ""}`}>
+        <header className="mb-2 flex items-center gap-2 text-[11px] text-slate-500">
+          {post.image && <img src={post.image} alt="" className="h-6 w-6 rounded-full object-cover" />}
+          <span className="text-xs font-semibold text-slate-800">{post.by || "someone"}</span>
           {post.byType === "person" && <span>as a character</span>}
+          <span aria-hidden>·</span>
           <span>{shown(post.when)}</span>
+          {reply && <span className="text-slate-400">reply</span>}
           {fresh && <span className="rounded bg-sky-100 px-1 text-sky-800">new</span>}
-          {post.pinned && <span>pinned</span>}
-          {post.locked && <span>locked</span>}
-        </p>
-        <p className="whitespace-pre-wrap text-xs text-slate-800">{post.contents}</p>
+          {post.pinned && <span className="rounded bg-slate-200 px-1">pinned</span>}
+          {post.locked && <span className="rounded bg-slate-200 px-1">locked</span>}
+        </header>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{post.contents}</p>
         {post.ooc && (
-          <p className="mt-0.5 whitespace-pre-wrap text-[11px] italic text-slate-500">
-            Out of character: {post.ooc}
-          </p>
+          <div className="mt-2 rounded border-l-4 border-slate-300 bg-slate-100 px-3 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+              Out of character
+            </p>
+            <p className="whitespace-pre-wrap text-xs italic text-slate-600">{post.ooc}</p>
+          </div>
         )}
         {post.dice && (
-          <p className="mt-0.5 text-[11px] text-slate-500">
-            Rolled {post.dice.result} ({post.dice.description.replace(/<[^>]+>/g, "")})
-          </p>
+          <div className="mt-2 rounded border-l-4 border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900">
+            <span className="font-semibold">Rolled {post.dice.result}</span>{" "}
+            ({post.dice.description.replace(/<[^>]+>/g, "")})
+          </div>
         )}
         {post.instructions && (
-          <p className="mt-0.5 whitespace-pre-wrap text-[11px] text-slate-500">
-            Storyteller instructions: {post.instructions}
-          </p>
+          <div className="mt-2 rounded border-l-4 border-violet-300 bg-violet-50 px-3 py-1.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-700">
+              Storyteller instructions
+            </p>
+            <p className="whitespace-pre-wrap text-xs text-violet-900">{post.instructions}</p>
+          </div>
         )}
       </article>
     );
+  }
+
+  /** What a board's own settings allow on a post, as a line under its title. */
+  function allows(board: Board): string {
+    if (!board.show) return "";
+    const on = [board.show.ooc && "out-of-character text", board.show.dice && "dice rolls",
+                board.show.instructions && "storyteller instructions"].filter(Boolean);
+    return on.length ? `Shows ${on.join(", ")}` : "Shows the post text alone";
   }
 
   return (
@@ -200,48 +232,66 @@ export default function BoardsPage({ onClose }: { onClose: () => void }) {
         )}
 
         {found?.boards.map((board) => (
-          <section key={board.id} aria-label={board.title} className="mb-6">
-            <div className="flex items-baseline gap-3">
-              <h2 className="text-sm font-semibold">{board.title}</h2>
-              <p className="flex-1 text-xs text-slate-500">{board.description}</p>
+          <section key={board.id} aria-label={board.title} className="mb-10">
+            <div className="flex items-start gap-3 border-b-2 border-slate-300 pb-2">
+              <div className="flex-1">
+                <h2 className="text-base font-semibold">{board.title}</h2>
+                {board.description && (
+                  <p className="text-xs text-slate-600">{board.description}</p>
+                )}
+                {allows(board) && <p className="text-[11px] text-slate-400">{allows(board)}</p>}
+              </div>
               <button onClick={() => begin({ board: board.id })}
-                className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px]">
+                className="rounded border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-100">
                 {same(open, { board: board.id }) ? "Cancel" : "Start a thread"}
               </button>
             </div>
-            {same(open, { board: board.id }) && form(true)}
+            {same(open, { board: board.id }) && form(true, board)}
             {board.threads.length === 0 && (
-              <p className="mt-1 text-xs text-slate-400">No threads yet.</p>
+              <p className="mt-3 text-xs text-slate-400">No threads yet.</p>
             )}
             {board.threads.map((thread) => (
-              <div key={thread.id} className="mt-3 rounded border border-slate-200 p-3">
-                <h3 className="text-sm font-medium">{thread.title || "Untitled"}</h3>
-                {showPost(thread)}
-                {thread.replies.map((r) => showPost(r, true))}
-                {thread.locked ? (
-                  <p className="mt-1 text-[11px] text-slate-400">Locked: no replies.</p>
-                ) : (
-                  <>
-                    <button onClick={() => begin({ parent: thread.id })}
-                      className="mt-1 text-[11px] text-sky-700 hover:underline">
-                      {same(open, { parent: thread.id }) ? "Cancel" : "Reply"}
-                    </button>
-                    {same(open, { parent: thread.id }) && form(false)}
-                  </>
-                )}
+              <div key={thread.id}
+                className="mt-5 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+                <div className="flex items-baseline gap-3 border-b border-slate-200 bg-slate-100 px-4 py-2">
+                  <h3 className="flex-1 text-sm font-semibold">{thread.title || "Untitled"}</h3>
+                  <span className="text-[11px] text-slate-500">
+                    {thread.replies.length} repl{thread.replies.length === 1 ? "y" : "ies"}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-200">
+                  {showPost(thread)}
+                  {thread.replies.map((r) => showPost(r, true))}
+                </div>
+                <div className="border-t border-slate-200 px-4 py-2">
+                  {thread.locked ? (
+                    <p className="text-[11px] text-slate-400">Locked: no replies.</p>
+                  ) : (
+                    same(open, { parent: thread.id }) ? form(false, board) : (
+                      <button onClick={() => begin({ parent: thread.id })}
+                        className="text-xs font-medium text-sky-700 hover:underline">
+                        Reply
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
             ))}
           </section>
         ))}
 
         {found && found.unplaced.length > 0 && (
-          <section aria-label="Posts with no known thread" className="mb-6">
-            <h2 className="text-sm font-semibold">Posted as a character, thread unknown</h2>
-            <p className="text-xs text-slate-500">
-              World Anvil will not say which thread a character&apos;s post belongs to. They are
-              listed here, oldest first, until it does.
-            </p>
-            {found.unplaced.map((p) => showPost(p))}
+          <section aria-label="Posts with no known thread" className="mb-10">
+            <div className="border-b-2 border-slate-300 pb-2">
+              <h2 className="text-base font-semibold">Posted as a character, thread unknown</h2>
+              <p className="text-xs text-slate-500">
+                World Anvil will not say which thread a character&apos;s post belongs to. They are
+                listed here, oldest first, until it does.
+              </p>
+            </div>
+            <div className="mt-5 divide-y divide-slate-200 overflow-hidden rounded-md border border-slate-300 bg-white shadow-sm">
+              {found.unplaced.map((p) => showPost(p))}
+            </div>
           </section>
         )}
 

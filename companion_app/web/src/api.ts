@@ -1468,6 +1468,8 @@ export type Board = {
   type: string;
   parent: string;
   state: string;
+  /** The board's own settings on the site: which parts of a post it shows. */
+  show?: { ooc: boolean; dice: boolean; instructions: boolean };
   threads: BoardThread[];
 };
 
