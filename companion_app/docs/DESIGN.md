@@ -877,6 +877,27 @@ site reads whole, so a character's post goes out with its place unconfirmed
 and the page says so before it is sent. The world's post listing carries no
 board or parent, so reading the boards is a request per post.
 
+**Creating a post does not work as built, and how it does is not known yet.**
+The first sends, on 16 November 2026, a thread and a reply from the page, were
+both refused with 422 "No World Id Provided", although the body carried
+`world: {id}` as pywaclient's own example does. Probes from the server, all
+`PUT /boardpost`, settled this much. The world is taken from `worldId`, a plain
+id in the body: `world` as an object or a string, and `world`, `id` or
+`worldId` in the query, are all refused the same way. `postType` is then a
+required field, and nothing read back from a post at any granularity carries
+it. `board` and `parent` are refused on create as "forbidden fields". A body of
+`worldId`, `postType` and `boardId` or `parentId` naming an id that does not
+exist is **accepted**: World Anvil creates an empty, public post with no board,
+parent, text or actor, whatever `postType` says. So a made-up id is no guard
+against creating, and whether `boardId` and `parentId` are read at all is
+unknown; the posts made show neither. Like a character's post, such a post
+answers 422 "Entity does not exist" at granularity 2 and reads at 1, which
+suggests that 422 comes from a post with no actor or no place. Four posts were
+made this way and are still on the site: `9cbc8cf8-7223-4b37-a529-35fdf6df265c`,
+`7d0b326d-f048-441c-9930-64304244399b`, `378cc12a-b2df-495d-bbaa-f25593076a7d`,
+`3439bcfa-1634-48a3-b842-4f57cbae6bc0`. Sending stays as built until the
+fields that place a post are known.
+
 ## 10. Open questions
 
 **Answered since.** The API does accept mention syntax in a field body. The form
