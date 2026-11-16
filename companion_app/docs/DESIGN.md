@@ -865,38 +865,44 @@ a post belongs to, and the article it was made as, cannot be learned. A post
 made as the user reads whole at every granularity. `wa/boards.py` reads at 2,
 falls back to 1 on exactly that 422, and the page lists such posts apart.
 
-Writing is built on what the readings show, and has not been tried yet.
-`wa/boards.py` sends `PUT /boardpost` with `contents`, `world: {id}`, `ooc`
-when given, and either `title` and `board: {id}` for a thread or
-`parent: {id}` for a reply; pywaclient's test sends a thread with `parent`
-instead, so the first send settles which. A post as a character adds
-`actor: {id}` (the Character article) and `actorType: person`. Every post is
-read back: text and `actorType` always, `actorDisplayName` against the
-article's title for a character, and `board` or `parent` only for a post the
-site reads whole, so a character's post goes out with its place unconfirmed
-and the page says so before it is sent. The world's post listing carries no
-board or parent, so reading the boards is a request per post.
+**A post is created with plain ids, and not with the objects it reads back
+with.** `wa/boards.py` sends `PUT /boardpost` with `contents`, `worldId`,
+`postType` (`thread` or `reply`), `actorType: user`, `ooc` when given, and
+`title` and `boardId` for a thread or `parentId` for a reply. Every post is read
+back before it is called sent: text, title and `actorType`, and `board` or
+`parent` against the id sent. The world's post listing carries no board or
+parent, so reading the boards is a request per post.
 
-**Creating a post does not work as built, and how it does is not known yet.**
-The first sends, on 16 November 2026, a thread and a reply from the page, were
-both refused with 422 "No World Id Provided", although the body carried
-`world: {id}` as pywaclient's own example does. Probes from the server, all
-`PUT /boardpost`, settled this much. The world is taken from `worldId`, a plain
-id in the body: `world` as an object or a string, and `world`, `id` or
-`worldId` in the query, are all refused the same way. `postType` is then a
-required field, and nothing read back from a post at any granularity carries
-it. `board` and `parent` are refused on create as "forbidden fields". A body of
-`worldId`, `postType` and `boardId` or `parentId` naming an id that does not
-exist is **accepted**: World Anvil creates an empty, public post with no board,
-parent, text or actor, whatever `postType` says. So a made-up id is no guard
-against creating, and whether `boardId` and `parentId` are read at all is
-unknown; the posts made show neither. Like a character's post, such a post
-answers 422 "Entity does not exist" at granularity 2 and reads at 1, which
-suggests that 422 comes from a post with no actor or no place. Four posts were
-made this way and are still on the site: `9cbc8cf8-7223-4b37-a529-35fdf6df265c`,
-`7d0b326d-f048-441c-9930-64304244399b`, `378cc12a-b2df-495d-bbaa-f25593076a7d`,
-`3439bcfa-1634-48a3-b842-4f57cbae6bc0`. Sending stays as built until the
-fields that place a post are known.
+How that was found, on 16 November 2026, from the server. The first sends from
+the page, built on the readings and on pywaclient's example, carried
+`world: {id}` and `board: {id}` or `parent: {id}`; both answered 422 "No World
+Id Provided". `world` as an object or a string in the body, and `world`, `id`
+or `worldId` in the query, are refused the same way; `worldId` in the body is
+found. `postType` is then required, though no reading of a post at any
+granularity carries it. `board` and `parent` are refused on create as
+"forbidden fields". A body of `worldId`, `postType` and `boardId` or `parentId`
+**naming an id that does not exist is accepted**: World Anvil makes an empty,
+public post with no board, parent, text or actor, so a made-up id is no guard
+against creating. Four such posts were made and sit on no board, out of sight:
+`9cbc8cf8-7223-4b37-a529-35fdf6df265c`, `7d0b326d-f048-441c-9930-64304244399b`,
+`378cc12a-b2df-495d-bbaa-f25593076a7d`, `3439bcfa-1634-48a3-b842-4f57cbae6bc0`.
+Then, with the author's approval, a thread titled "API test" sent with
+`boardId` naming General Discussion and `postType: thread` landed on the board
+(`07d9d6fe-0030-4373-9cba-209f1961a9ad`), and a reply with `parentId` naming it,
+`postType: reply` and `actorType: user` landed under it
+(`afba69d6-f434-4b24-80a8-9a902e2cda5e`). The thread, sent without `actorType`,
+read back with none.
+
+**A post cannot be made as a character yet.** A reply sent with
+`actorType: person` and `actorId` naming a Character article was kept
+(`e59a4877-920a-46ca-a415-da7fba407a8f`, in the API test thread) with
+`actorType: person` and no `actorDisplayName`, and it answers 422 at
+granularity 2 like the empty posts. So `actorId` is not read as the article,
+and the field that is has not been found; `actor` is very likely refused as
+`board` and `parent` are. Until it is, `wa/boards.py` refuses a post as a
+character before sending anything, and the page offers no one to post as. That
+422 at granularity 2 looks to be what a post with no actor answers, which is
+the likelier reason a character's post made on the site cannot be read whole.
 
 ## 10. Open questions
 

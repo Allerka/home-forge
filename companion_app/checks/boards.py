@@ -101,41 +101,44 @@ def a_post_is_sent_and_read_back() -> None:
         ident = f"p{len(sent)}"
         post = {"id": ident, "placed": placed[0]}
         if keeps[0]:
-            post.update(payload)
-            if "actor" in payload:
-                post["actorDisplayName"] = "Bethany Fennick"
-            else:
-                post["actorType"] = "user"
+            # Read back as the site gives it: the place as an object.
+            post.update({k: v for k, v in payload.items() if k not in ("boardId", "parentId")})
+            for key in ("board", "parent"):
+                if f"{key}Id" in payload:
+                    post[key] = {"id": payload[f"{key}Id"]}
         held[ident] = post
         return ident
 
     was = boards._put, boards.read_post
-    world = {"id": boards.wa_categories.WORLD}
+    world = boards.wa_categories.WORLD
     try:
         boards._put = put
         boards.read_post = lambda ident: dict(held[ident])
 
         made = boards.start_thread("b1", " Greetings ", "Some **bold** words.", "aside")
-        check("a thread names its board and title, its text sent as BBCode",
+        # The create takes plain ids; the objects a post reads back with are
+        # refused, and the world as an object is not found at all.
+        check("a thread names its world, board and title by id, its text sent as BBCode",
               sent[-1] == {"contents": "Some [b]bold[/b] words.", "ooc": "aside",
-                           "world": world, "title": "Greetings", "board": {"id": "b1"}},
+                           "worldId": world, "postType": "thread", "actorType": "user",
+                           "title": "Greetings", "boardId": "b1"},
               str(sent[-1]))
         check("and nothing is left unconfirmed", made["note"] == "", made["note"])
 
         boards.reply("t1", "Agreed.")
         check("a reply names its parent, and sends no title, board or empty aside",
-              sent[-1] == {"contents": "Agreed.", "world": world, "parent": {"id": "t1"}},
+              sent[-1] == {"contents": "Agreed.", "worldId": world, "postType": "reply",
+                           "actorType": "user", "parentId": "t1"},
               str(sent[-1]))
 
-        placed[0] = False
-        made = boards.reply("t1", "In character.", as_person={"id": "c1",
-                                                               "title": "Bethany Fennick"})
-        check("a reply as a character names the article and its kind",
-              sent[-1]["actor"] == {"id": "c1"} and sent[-1]["actorType"] == "person",
-              str(sent[-1]))
-        check("and says its place could not be confirmed",
-              "not confirmed" in made["note"], made["note"])
-        placed[0] = True
+        count = len(sent)
+        try:
+            boards.reply("t1", "In character.", as_person={"id": "c1",
+                                                           "title": "Bethany Fennick"})
+            check("a post as a character is refused while it cannot be kept", False)
+        except boards.BoardError as exc:
+            check("a post as a character is refused while it cannot be kept, sending nothing",
+                  len(sent) == count and "character" in str(exc), str(exc))
 
         count = len(sent)
         for why, call in (("empty text", lambda: boards.reply("t1", "  ")),
