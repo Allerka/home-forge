@@ -19,9 +19,10 @@ import time
 # when the connection is gone.
 PAUSES = (2.0, 6.0)
 
-# Statuses that say the site is busy or briefly broken. Anything else is an
-# answer, and asking again would get the same one.
-PASSING = {429, 500, 502, 503, 504}
+# Statuses that say the site is briefly broken. Anything else is an answer, and
+# asking again would get the same one. A 429 is waited out for every request,
+# writes included, by wa.env.wait_when_busy, so it is not repeated here.
+PASSING = {500, 502, 503, 504}
 
 
 def _read(method: str, url: str, **kwargs):  # noqa: ANN202 - a requests.Response

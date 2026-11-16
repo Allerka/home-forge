@@ -1703,7 +1703,7 @@ this tool. Uploading stays a thing to do in the editor.
   unanswered request to mean the connection was gone. Every GET, and every
   POST that only lists a collection, now goes through `wa/reading.py`. That
   module tries twice more, after 2 and 6 seconds, on a timeout, a dropped
-  connection, a 429 or a 5xx, and hands back any other answer as it came.
+  connection or a 5xx, and hands back any other answer as it came.
   The bulk loops (check, pull check, pull, push) put an article that still
   went unanswered at the back of the queue for one more go, and stop only
   when three in a row go unanswered. A PUT or PATCH is never repeated, and
@@ -1711,6 +1711,18 @@ this tool. Uploading stays a thing to do in the editor.
   landed, and a second creation would leave two articles. A push asked again
   is safe, because it reads the article first: a write that landed shows as a
   moved date whose fields already match, and is taken as read.
+- **A 429 is waited out for every request, writes included.** On 15 November
+  pywaclient 1.8.2 began retrying on 429 Too Many Requests, a sign that
+  World Anvil enforces a request rate. A 429 turns a request away before the
+  site acts on it, so it is the one failure after which a write is safe to
+  send again. `wa/env.py` wraps `HTTPAdapter.send`, the layer every call
+  passes through, the same one offline mode closes: the app installs it at
+  startup and a script when it loads its credentials. It tries up to three
+  more times, after the site's Retry-After when it gives one (capped at a
+  minute) and otherwise after 2, 6 and 15 seconds, then hands back the 429.
+  `wa/reading.py` no longer counts 429 among its passing statuses, so a read
+  is not waited out twice. No 429 had been seen from the site when this went
+  in.
 - **A conflict is a change where a push writes, not a moved date.** Opening
   an article in World Anvil's editor saves it, which moves its date and nothing
   else, and adding a portrait moves it too. Only a push or a pull recorded a

@@ -10,8 +10,12 @@ process at all.
 
 from __future__ import annotations
 
+import logging
 import os
 import pathlib
+import time
+
+log = logging.getLogger(__name__)
 
 ENV_PATH = pathlib.Path(__file__).resolve().parent.parent / ".env"
 REQUIRED = ("WA_APP_KEY", "WA_AUTH_TOKEN")
@@ -60,6 +64,63 @@ def refuse_requests() -> None:
     adapter.send = send
 
 
+# How long to wait before each further try when World Anvil answers 429, Too
+# Many Requests, unless its Retry-After header names a wait of its own.
+BUSY_PAUSES = (2.0, 6.0, 15.0)
+# The longest Retry-After honoured, so one answer cannot hold a request for long.
+BUSY_LONGEST = 60.0
+# Looked up on each wait, so a check can stand in for it without touching the
+# time module the rest of the process shares.
+_sleep = time.sleep
+
+
+def _busy_wait(answer, fallback: float) -> float:  # noqa: ANN001 - a requests.Response
+    """The pause before asking again: Retry-After in seconds if given, else fallback."""
+    try:
+        return min(float(answer.headers.get("Retry-After", "")), BUSY_LONGEST)
+    except ValueError:
+        return fallback
+
+
+def _waiting(send):  # noqa: ANN001, ANN202 - HTTPAdapter.send, and its replacement
+    """Wrap an adapter's send so a 429 is waited out and the request sent again.
+
+    A 429 turns a request away before World Anvil acts on it, so sending it
+    again is safe for a write as much as a read. That is the one case: a write
+    that timed out or failed may still have landed, and is never repeated.
+    """
+    def wrapped(self, request, *args, **kwargs):  # noqa: ANN001, ANN202
+        for pause in (*BUSY_PAUSES, None):
+            answer = send(self, request, *args, **kwargs)
+            if answer.status_code != 429 or pause is None:
+                return answer
+            wait = _busy_wait(answer, pause)
+            log.warning("World Anvil is busy (429) on %s %s; trying again in %.0fs",
+                        request.method, request.path_url.split("?")[0], wait)
+            answer.close()
+            _sleep(wait)
+        raise AssertionError("unreachable")
+
+    wrapped.waits_when_busy = True
+    return wrapped
+
+
+def wait_when_busy() -> None:
+    """Make every request through `requests` wait out a 429 and go again.
+
+    Installed at the same layer as refuse_requests, so it reaches every module
+    and script however it builds its call. Does nothing offline, where nothing
+    is sent, or a second time.
+    """
+    import requests.adapters
+
+    adapter = requests.adapters.HTTPAdapter
+    if getattr(adapter.send, "refuses_offline", False) or getattr(
+            adapter.send, "waits_when_busy", False):
+        return
+    adapter.send = _waiting(adapter.send)
+
+
 def load_env(path: pathlib.Path = ENV_PATH) -> None:
     """Populate os.environ from a .env file. An existing variable always wins."""
     if not path.is_file():
@@ -93,4 +154,5 @@ def credentials() -> tuple[str, str]:
             + f"\nSet them in the environment, or write them as NAME=value lines in\n"
             f"{ENV_PATH}\nThat path is gitignored."
         )
+    wait_when_busy()
     return os.environ["WA_APP_KEY"], os.environ["WA_AUTH_TOKEN"]
