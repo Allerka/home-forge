@@ -64,7 +64,7 @@ test("each thread is shown under its board with its replies", async () => {
   expect(within(board).getByText("Test post")).toBeTruthy();
   expect(within(board).getByText("Blah blah blah!")).toBeTruthy();
   expect(within(board).getByText("Follow-up comments!")).toBeTruthy();
-  expect(within(board).getByText("Out of character: A secret.")).toBeTruthy();
+  expect(within(board).getByText("A secret.")).toBeTruthy();
 });
 
 test("a character's post is listed apart, since its thread is unknown", async () => {
@@ -108,4 +108,15 @@ test("a thread needs a title, and can be started as a character", async () => {
   await waitFor(() => expect(sent).toEqual([
     { contents: "Hello.", ooc: "", asPerson: "c1", board: "b1", title: "Greetings" }]));
   expect(await screen.findByText(/Posted as Bethany Fennick\. Where it landed/)).toBeTruthy();
+});
+
+test("the form offers out-of-character text only where the board shows it", async () => {
+  const quiet: WorldBoards = { ...FOUND, boards: [{ ...FOUND.boards[0],
+    show: { ooc: false, dice: false, instructions: false } }] };
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify(quiet)));
+  render(<BoardsPage onClose={() => {}} />);
+  expect(await screen.findByText("Shows the post text alone")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
+  expect(screen.getByLabelText("Post text")).toBeTruthy();
+  expect(screen.queryByLabelText("Out of character")).toBeNull();
 });

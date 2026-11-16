@@ -139,7 +139,11 @@ def _board(body: dict) -> dict:
             "description": body.get("description") or "",
             "type": body.get("boardType") or "",
             "parent": _ref(body.get("parent")),
-            "state": body.get("state") or ""}
+            "state": body.get("state") or "",
+            # What the board's own settings show on a post, each set on the
+            # site per board.
+            "show": {"ooc": bool(body.get("showOoc")), "dice": bool(body.get("showDice")),
+                     "instructions": bool(body.get("showInstructions"))}}
 
 
 def read_all() -> dict:
