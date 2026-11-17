@@ -255,6 +255,19 @@ def a_switch_reads_and_sends_as_the_site_keeps_it() -> None:
           and on["lifespan"] == "40 years", f"{on}, {off}")
 
 
+def a_rank_carries_its_comparative_weight() -> None:
+    """Comparative Weight is a number box, and an emptied one goes out as null."""
+    print("\ncomparative weight")
+    from api import publish
+    field = next((f for f in wa_templates.fields("rank") if f.key == "weight"), None)
+    check("Rank has Comparative Weight as a number",
+          field is not None and field.label == "Comparative Weight"
+          and field.input == "number" and field.section == "sidebar", str(field))
+    check("and it is offered as a sidebar value",
+          wa_templates.publishable_sidebar("rank").get("Comparative Weight") == "weight")
+    check("and is cleared with null", "weight" in publish._cleared_as_null("rank"))
+
+
 def fields_set_aside_name_fields() -> None:
     """The fields each kind of article sets aside are fields its template has."""
     print("\nfields set aside")

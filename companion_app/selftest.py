@@ -97,6 +97,7 @@ def main() -> int:
     timed(templates.the_editor_prompts_are_carried)
     timed(templates.a_label_in_the_wrong_case_is_put_right)
     timed(templates.a_switch_reads_and_sends_as_the_site_keeps_it)
+    timed(templates.a_rank_carries_its_comparative_weight)
     timed(templates.fields_set_aside_name_fields)
     timed(pictures.article_images_resolve)
     timed(pictures.the_world_default_cover_is_not_an_articles_own)
