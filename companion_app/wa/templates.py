@@ -92,6 +92,38 @@ TEXT_INPUTS = frozenset({"input", "textarea", "number", "date", ""})
 # Confirmed against every choicesList key the world uses.
 CHOICE_INPUTS = frozenset({"choiceslist"})
 
+# An on/off switch in the editor, carried by the API as a JSON boolean: every
+# Species article returns `isExtinct` as true, false or null. A Vital
+# Statistics row holds it as Yes or No. Locally it is compared as text, "Yes"
+# for on and empty for off, so the string comparisons every check and pull
+# already make need nothing of their own; `_payload` turns it back into a
+# boolean on the way out.
+SWITCH_INPUTS = frozenset({"switch"})
+SWITCH_ON, SWITCH_OFF = "Yes", "No"
+
+
+def as_text(value: object) -> str:
+    """A live field's value as the text the file would hold for it.
+
+    A switch reads as "Yes" when on and empty when off or unset, so a row
+    saying No and a site holding false or null agree.
+    """
+    if value is True:
+        return SWITCH_ON
+    if value is None or value is False:
+        return ""
+    return value if isinstance(value, str) else str(value)
+
+
+def switch_text(value: str) -> str | None:
+    """A row's Yes or No as comparison text, or None when it is neither."""
+    word = value.strip().lower()
+    if word in ("yes", "true", "on"):
+        return SWITCH_ON
+    if word in ("no", "false", "off", ""):
+        return ""
+    return None
+
 # `search → Location` names the class of article the field points at. The API
 # carries one as a linked object, `{"id": ...}`, and several as a list of them.
 LINK_PREFIX = "search →"
@@ -153,6 +185,10 @@ class Field:
         return self.input.lower() in CHOICE_INPUTS
 
     @property
+    def is_switch(self) -> bool:
+        return self.input.lower() in SWITCH_INPUTS
+
+    @property
     def link_class(self) -> str:
         """The class of article this field points at, empty if it points at none.
 
@@ -171,7 +207,8 @@ class Field:
 
     @property
     def kind(self) -> str:
-        """How a value for this field has to be sent: text, choice, link, multi.
+        """How a value for this field has to be sent: text, choice, switch,
+        link, multi.
 
         Anything else is `other` — an image, a placeholder, a divider — and is
         not something a Vital Statistics row can fill.
@@ -180,6 +217,8 @@ class Field:
             return "text"
         if self.is_choice:
             return "choice"
+        if self.is_switch:
+            return "switch"
         if self.link_class:
             return "multi" if self.is_multi else "link"
         return "other"
@@ -363,10 +402,16 @@ def publishable_sidebar(template: str) -> dict[str, str]:
     Typed text and drop-downs both qualify: the editor picks a drop-down from
     a list, but the API carries the chosen option as a plain string. Link
     fields are left out, because those want an article id and a title string
-    would replace a working link with text that only looks like one.
+    would replace a working link with text that only looks like one. A switch
+    is in, compared as text and sent as a boolean (`SWITCH_INPUTS`).
     """
     return {f.label: f.key for f in fields(template, "sidebar")
-            if f.kind in ("text", "choice") and _own_field(f)}
+            if f.kind in ("text", "choice", "switch") and _own_field(f)}
+
+
+def switch_keys(template: str) -> set[str]:
+    """The keys of this template's on/off switches."""
+    return {f.key for f in fields(template) if f.is_switch}
 
 
 def sidebar_links(template: str) -> dict[str, Field]:

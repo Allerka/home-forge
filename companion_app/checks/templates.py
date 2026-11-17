@@ -60,7 +60,7 @@ def registry_is_consistent() -> None:
     unclassified, both_ways = [], []
     for template in wa_templates.registry():
         for f in wa_templates.fields(template):
-            if f.kind not in ("text", "choice", "link", "multi", "other"):
+            if f.kind not in ("text", "choice", "switch", "link", "multi", "other"):
                 unclassified.append(f"{template}.{f.key}")
         forward = wa_templates.label_to_key(template, "body")
         back = wa_templates.key_to_label(template, "body")
@@ -191,6 +191,68 @@ def a_label_in_the_wrong_case_is_put_right() -> None:
         check("a heading naming no field is left alone", "## Not A Field" in text)
         check("and the file is reported, once", healed == [path], str(healed))
         check("a second pass finds nothing", entities.heal_label_case([path]) == [])
+
+
+def a_switch_reads_and_sends_as_the_site_keeps_it() -> None:
+    """Is it Extinct? is a Yes or No row here and a boolean on the site.
+
+    Every Species article returns `isExtinct` as true, false or null. The row is
+    compared as text, "Yes" or empty, and sent as the boolean. Built on scratch
+    files, so no article is touched.
+    """
+    print("\nswitches")
+    import tempfile
+
+    from wa import sidebar as wa_sidebar
+
+    check("Is it Extinct? is a Species switch",
+          wa_templates.switch_keys("species") == {"isExtinct"},
+          str(wa_templates.switch_keys("species")))
+    check("and is offered as a sidebar value",
+          wa_templates.publishable_sidebar("species").get("Is it Extinct?") == "isExtinct")
+    offered = {r["label"]: r for r in wa_sidebar.field_choices("species")}
+    row = offered.get("Is it Extinct?") or {}
+    check("the editor offers it as a closed list of Yes and No",
+          row.get("kind") == "choice" and row.get("closed")
+          and row.get("options") == ["Yes", "No"], str(row))
+
+    check("a live true reads as Yes", wa_templates.as_text(True) == "Yes")
+    check("false and null read as nothing",
+          wa_templates.as_text(False) == wa_templates.as_text(None) == "")
+
+    def plan_for(value: str) -> dict:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "probe" / "canon.md"
+            path.parent.mkdir()
+            path.write_text("\n".join([
+                "---", "entity: probe", "wa_template: species", "---", "",
+                "# Probe", "", "## Vital Statistics", "",
+                f"- **Is it Extinct?:** {value}", "",
+            ]), encoding="utf-8", newline="\n")
+            return wa_sidebar.sidebar_plan(path, "species")
+
+    yes, no, odd = plan_for("Yes"), plan_for("No"), plan_for("Mostly")
+    check("a row saying Yes is held as Yes", yes["text"].get("isExtinct") == "Yes",
+          str(yes["text"]))
+    check("a row saying No is held as off", no["text"].get("isExtinct") == "",
+          str(no["text"]))
+    check("anything else is refused and not sent",
+          "isExtinct" not in odd["text"]
+          and any(w["key"] == "isExtinct" for w in odd["warnings"]), str(odd["warnings"]))
+
+    from api import publish
+    species = next((e for e in entities.listing() if e.template == "species"), None)
+    if species is None:
+        warn("a switch goes out as a boolean", False, "no Species article to stand in")
+        return
+    plan = {"slug": species.slug,
+            "changed": [{"key": "isExtinct"}, {"key": "lifespan"}],
+            "sidebarLinks": [], "sidebarPanel": None}
+    on = publish._payload(plan, {"isExtinct": "Yes", "lifespan": "40 years"})
+    off = publish._payload(plan, {"isExtinct": "", "lifespan": "40 years"})
+    check("a switch goes out as true or false, and text stays text",
+          on["isExtinct"] is True and off["isExtinct"] is False
+          and on["lifespan"] == "40 years", f"{on}, {off}")
 
 
 def fields_set_aside_name_fields() -> None:

@@ -640,6 +640,7 @@ def _build_plan(canon_path: pathlib.Path, template: str) -> dict:
                **wa_templates.publishable_sidebar(template)}
     linkable = wa_templates.sidebar_links(template)
     choices = {f.key: f for f in wa_templates.fields(template, "sidebar") if f.is_choice}
+    switches = wa_templates.switch_keys(template)
 
     found: dict[str, str] = {}
     links: list[dict] = []
@@ -648,6 +649,16 @@ def _build_plan(canon_path: pathlib.Path, template: str) -> dict:
     for label, value in sidebar_rows(canon_path):
         key = _match_key(label, textual)
         if key:
+            if key in switches:
+                # Yes or No, held as the text a live true or false reads as.
+                said = wa_templates.switch_text(value)
+                if said is None:
+                    warnings.append({"label": label, "key": key, "value": value,
+                                     "note": "a switch takes Yes or No",
+                                     "severity": "refuse"})
+                    continue
+                found[key] = said
+                continue
             if key in choices:
                 severity, note, value = choice_problem(template, key, value)
                 if note:
@@ -759,7 +770,12 @@ def field_choices(template: str) -> list[dict]:
         if row["inverse"]:
             row["offered"] = False
 
-        if field.kind == "choice":
+        if field.kind == "switch":
+            # Offered as a drop-down of its two settings, the way any closed
+            # list is.
+            row.update(kind="choice", closed=True,
+                       options=[wa_templates.SWITCH_ON, wa_templates.SWITCH_OFF])
+        elif field.kind == "choice":
             entry = _choice_lists().get(f"{template.lower()}.{field.key}") or {}
             row["options"] = list(entry.get("options") or [])
             row["closed"] = bool(entry.get("complete"))

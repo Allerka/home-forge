@@ -94,7 +94,9 @@ def normalise(text: str) -> str:
     block-level and cannot hold a meaningful space. It is only collapsed
     elsewhere, because a space between two inline tags separates words.
     """
-    text = re.sub(r"\s+", " ", text or "").strip()
+    # A switch arrives from the site as a boolean, and reads as the text a
+    # Vital Statistics row holds for it.
+    text = re.sub(r"\s+", " ", wa_templates.as_text(text)).strip()
     return re.sub(r"\s*(\[/?(?:ul|ol|li)\])\s*", r"\1", text)
 
 
@@ -169,7 +171,7 @@ def main() -> None:
 
     print(f"\n{len(changed)} field(s) differ:")
     for key in sorted(changed):
-        remote = live.get(key) or ""
+        remote = wa_templates.as_text(live.get(key))
         print(f"  {key:26} site {len(remote):6} -> local {len(changed[key]):6} chars")
 
     unchanged = sorted(set(mine) - set(changed))
