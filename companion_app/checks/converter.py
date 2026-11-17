@@ -58,6 +58,19 @@ def converter_round_trips() -> None:
     check("columns run together the way the site stores them still read back",
           W.bb_to_md(site) == "Intro.\n\n" + W.COLUMNS_MARK + "\n- A\n- B\n- C\n\nAfter.",
           repr(W.bb_to_md(site))[:80])
+    # A sub-list, indented under its item in canon, goes inside that item on
+    # the site; before, it went out as "- " text outside the list.
+    nested = "Intro.\n\n- Palace\n    - Walls\n    - Halls\n- Inn\n\n1. One\n    - Aside\n\nAfter."
+    sent = W.md_to_bb(nested)
+    check("a sub-list goes out inside the item above it",
+          "[li]Palace\n[ul]\n[li]Walls[/li]\n[li]Halls[/li]\n[/ul]\n[/li]\n[li]Inn[/li]" in sent
+          and "- " not in sent, sent)
+    check("and comes back indented under it", W.bb_to_md(sent) == nested,
+          repr(W.bb_to_md(sent)))
+    stored = "Intro.[ul][li]Palace[ul][li]Walls[/li][/ul][/li][li]Inn[/li][/ul]After."
+    check("a nested list run together the way the site stores it still reads back",
+          W.bb_to_md(stored).strip() == "Intro.\n\n- Palace\n    - Walls\n- Inn\n\nAfter.",
+          repr(W.bb_to_md(stored)))
     check("carriage returns do not survive conversion",
           "\r" not in W.bb_to_md("a\r\nb"))
 
