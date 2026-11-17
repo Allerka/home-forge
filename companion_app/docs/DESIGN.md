@@ -1235,6 +1235,14 @@ That the PATCH takes a boolean is read off the shape the API returns and is
 not yet confirmed by a write: the first push of the field is the test, and its
 read-back says whether it landed.
 
+`rank.weight` is listed now too, as Comparative Weight, the label the editor
+gives it, with a number input (the editor's box takes digits and "e"), so an
+emptied one goes out as null. Location Under was already in the reference as
+`parent`; `location.parentLocation` is a separate key no article in the world
+has ever returned, and is not listed. Species also returns `isIntelligent` and
+`isSentient` as booleans, but the editor shows no switch for either, so
+neither is listed.
+
 **68 fields in the reference exist nowhere else.** Neither on the editor page
 nor in any article the API returns, and they carry the note "not on the editor
 page, never returned by the API" in the table. `Field.offered` reads it and the
