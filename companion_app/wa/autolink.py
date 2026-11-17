@@ -339,6 +339,11 @@ def _catalogue() -> dict[str, list[dict]]:
 ALIAS_ROWS = ("Alternative Name(s)", "Alternative Names", "Nickname / Alias")
 NUMERAL = re.compile(r"^[IVXLC]+$")
 
+# First words of person titles that are a rank or a call sign, not a given
+# name: "Arch-Deacon Tarvin", "Savior Pilot". A rank in capitals ("CPL
+# Tiernan") is left out without being listed.
+NOT_GIVEN = {"arch-deacon", "savior"}
+
 
 def _other_names(text: str) -> list[str]:
     """The other names one canon file gives its article, as they would be written.
@@ -366,8 +371,9 @@ def _other_names(text: str) -> list[str]:
 def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
     """Every article again under the other names it goes by.
 
-    A place renamed, a faith's other name, a nickname, and a person's surname
-    where no one else has it ("Ashcombe" for Denia Ashcombe). Each comes back
+    A place renamed, a faith's other name, a nickname, a person's surname
+    where no one else has it ("Ashcombe" for Denia Ashcombe), and a person's
+    given name ("Eliana" for Eliana I, "Aldwin" for all eight). Each comes back
     marked `alias`, so the editor can show that the link is to an article
     written under another name, and the prose keeps the name it uses. A name
     that is already a title, or the article's own title, is not added.
@@ -378,16 +384,24 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
     rows = wa_manifest.load()
     aliases: dict[str, list[dict]] = collections.defaultdict(list)
 
-    def add(name: str, base: dict, surname: bool = False) -> None:
+    def add(name: str, base: dict, surname: bool = False, given: str = "") -> None:
         lowered = name.lower()
         if lowered in found or lowered == base["title"].lower():
             return
         if any(c["target"] == base["target"] for c in aliases[lowered]):
             return
+        # A given name never joins a name that is already something else's,
+        # and nothing else joins a given name.
+        if any(bool(c.get("given")) != bool(given) for c in aliases[lowered]):
+            return
         entry = {"title": base["title"], "kind": base["kind"],
                  "target": base["target"], "alias": name}
         if surname:
             entry["surname"] = True
+        if given:
+            # The family name, so "Eliana Norland" is still her and
+            # "Eliana Ithiel" is somebody else.
+            entry["given"] = given
         aliases[lowered].append(entry)
 
     texts: dict[str, str] = {}
@@ -450,6 +464,34 @@ def _aliases(found: dict[str, list[dict]]) -> dict[str, list[dict]]:
         if len(held) == 1:
             name = re.search(re.escape(lowered), held[0]["title"], re.I)
             add(name.group(0) if name else lowered.title(), held[0], surname=True)
+
+    # Given names: "Eliana" for Eliana I. The Given Name row where there is
+    # one, and otherwise the first word of a western title. Several people
+    # can share one, and then it comes with every one of them as a choice.
+    for held in found.values():
+        for c in held:
+            if c["kind"] != "person":
+                continue
+            text = texts.get(c["target"], "")
+            given = re.search(r"^- \*\*Given Name:\*\* *(\S.*)$", text, re.M)
+            family = re.search(r"^- \*\*Family Name:\*\* *(\S.*)$", text, re.M)
+            ethnicity = re.search(r"^- \*\*Ethnicity:\*\* *(.*)$", text, re.M)
+            category = re.search(r"^wa_category: *(.*)$", text, re.M)
+            eastern = re.compile(r"Hanyan|Hanshi|Sunhold")
+            words = c["title"].split()
+            if given:
+                name = given.group(1).strip()
+            elif len(words) >= 2 and not words[0].endswith(".") and not (
+                    (ethnicity and eastern.search(ethnicity.group(1)))
+                    or (category and eastern.search(category.group(1)))):
+                name = words[0]
+            else:
+                continue
+            if (" " in name or NUMERAL.match(name) or not name[:1].isupper()
+                    or name.lower() in ordinary or (not given and (
+                        name.isupper() or name.lower() in NOT_GIVEN))):
+                continue
+            add(name, c, given=family.group(1).strip() if family else words[-1])
     return dict(aliases)
 
 
@@ -466,10 +508,7 @@ def _kin(text: str, start: int, end: int, held: dict) -> bool:
     honorific before it ("Lieutenant Grafton") is left for the author, since
     the corpus writes those in lowercase too and cannot tell whose it is.
     """
-    line_start = text.rfind("\n", 0, start) + 1
-    line_end = text.find("\n", end)
-    line = text[line_start:line_end if line_end >= 0 else len(text)]
-    if re.fullmatch(r"\s*[-*]\s*(\*\*)?%s(\*\*)?\s*" % re.escape(text[start:end]), line):
+    if _listed_alone(text, start, end):
         return True
     if re.match(r"\s+famil(y|ies)\b", text[end:], re.I):
         return True
@@ -480,6 +519,28 @@ def _kin(text: str, start: int, end: int, held: dict) -> bool:
         if word != given and word.lower() not in _ORDINARY:
             return True
     return False
+
+
+def _listed_alone(text: str, start: int, end: int) -> bool:
+    """Whether the name is a list item on its own: a list of names, not a mention."""
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", end)
+    line = text[line_start:line_end if line_end >= 0 else len(text)]
+    return bool(re.fullmatch(r"\s*[-*]\s*(\*\*)?%s(\*\*)?\s*" % re.escape(text[start:end]),
+                             line))
+
+
+def _named_on(text: str, end: int, held: list[dict]) -> bool:
+    """Whether a given name here goes on into a surname none of them has.
+
+    "Eliana Ithiel" is not Eliana I, whose family name is Norland. A numeral
+    after it is a title's ("Eliana II"), and one the catalogue lacks is
+    somebody else too.
+    """
+    after = re.match(r"[ \t]+([A-Z][\w'-]*)", text[end:])
+    if not after or after.group(1).lower() in _ORDINARY:
+        return False
+    return after.group(1) not in {c["given"] for c in held}
 
 
 def _person_details(wa_id: str, rows: dict, lineage: dict) -> list[str]:
@@ -644,6 +705,10 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
             choices = options[lowered]
             if not choices or (not every and lowered in seen):
                 continue
+            # In Aldwin VIII's own article a bare "Aldwin" is him.
+            if own and any(c.get("given") and c["target"].endswith(own)
+                           for c in catalogue[lowered]):
+                continue
             single = len(choices) == 1 and lowered not in index["short"]
             target = choices[0] if single else next(
                 (c for c in choices if c["kind"] == PREFERRED.get(lowered)), None)
@@ -667,6 +732,9 @@ def propose(fields: dict[str, str], every: bool = False, own: str = "") -> list[
                 if not capitalised(match.group(0)):
                     continue
                 if single and target.get("surname") and _kin(text, start, end, target):
+                    continue
+                if choices[0].get("given") and (_named_on(text, end, choices)
+                                                or _listed_alone(text, start, end)):
                     continue
                 found.append({
                     "id": f"{label}:{start}",
