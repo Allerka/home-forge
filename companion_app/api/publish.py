@@ -1012,10 +1012,10 @@ def status(slug: str, listed: dict[str, str] | None = None) -> dict:
         {
             "key": key,
             "local": len(value),
-            "remote": len(live.get(key) or ""),
+            "remote": len(_as_text(live.get(key))),
         }
         for key, value in sorted(mine.items())
-        if push.normalise(value) != push.normalise(live.get(key) or "")
+        if push.normalise(value) != push.normalise(live.get(key))
     ]
     template = entities.summarise(path).template
     sidebar = push.sidebar_plan(path, template)
@@ -1188,6 +1188,16 @@ def _moved_where_it_matters(slug: str, path: pathlib.Path, wa_id: str,
     return sorted(moved & (sending | coming))
 
 
+def _as_text(value: object) -> str:
+    from wa import templates as wa_templates
+    return wa_templates.as_text(value)
+
+
+def _switch_keys(template: str) -> set[str]:
+    from wa import templates as wa_templates
+    return wa_templates.switch_keys(template)
+
+
 def _cleared_as_null(template: str) -> set[str]:
     """The short fields a push empties with null. Every empty one reads back as null.
 
@@ -1220,6 +1230,10 @@ def _payload(plan: dict, mine: dict[str, str] | None = None) -> dict:
     if mine and plan.get("slug"):
         numeric = _cleared_as_null(entities.summarise(entities.find(plan["slug"])).template)
         payload = {k: (None if v == "" and k in numeric else v) for k, v in payload.items()}
+        # A switch is held as "Yes" or empty and sent as the boolean the API
+        # keeps it as.
+        switches = _switch_keys(entities.summarise(entities.find(plan["slug"])).template)
+        payload = {k: (v == "Yes" if k in switches else v) for k, v in payload.items()}
     # A link field takes the article's id, the same shape as a category. A field
     # holding several takes a list of the same, and the write replaces the whole
     # list rather than adding to it. A row left empty clears the field: null
@@ -1512,7 +1526,8 @@ def _pull_compare(slug: str, path: pathlib.Path, wa_id: str, live: dict) -> dict
     sections, rows, blank, composed = [], [], [], []
     for key, label in list(body.items()) + list(short.items()):
         there = live.get(key)
-        there = there if isinstance(there, str) else ""
+        there = there if isinstance(there, str) else (
+            _as_text(there) if isinstance(there, bool) else "")
         here = mine.get(key, "")
         if push_module.normalise(there) == push_module.normalise(here):
             continue

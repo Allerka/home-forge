@@ -1221,7 +1221,19 @@ registry has to stay distinct.
 428 fields compared across the thirteen templates in use, 352 already matching.
 The four the capture never had — `location.parentLocation`,
 `militaryconflict.name`, `rank.weight`, `species.isExtinct` — are fields the
-editor shows and TEMPLATES.md does not list at all.
+editor shows and TEMPLATES.md did not list at all.
+
+`species.isExtinct` is listed now, as the registry's one `switch` input. The
+editor shows it as an on/off switch under the portrait, and every Species
+article the API returns holds it as a JSON boolean or null (`schemas/species.json`
+reads `false`). A Vital Statistics row writes it as `Is it Extinct?: Yes` or
+`No`, and the editor offers those two as a closed list. Locally a switch is
+compared as text, "Yes" for on and empty for off or null (`as_text`), so the
+check, the pull, the Sync page and the hash need nothing of their own; a row
+holding anything else is refused. `_payload` sends it as `true` or `false`.
+That the PATCH takes a boolean is read off the shape the API returns and is
+not yet confirmed by a write: the first push of the field is the test, and its
+read-back says whether it landed.
 
 **68 fields in the reference exist nowhere else.** Neither on the editor page
 nor in any article the API returns, and they carry the note "not on the editor

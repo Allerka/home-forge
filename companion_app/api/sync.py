@@ -139,7 +139,10 @@ def compare(slug: str, live: dict, title_listed: str | None = None,
         if panel and key == panel["key"] or key in composed_copies:
             continue
         here = mine.get(key)
-        there = live.get(key) if isinstance(live.get(key), str) else ""
+        held = live.get(key)
+        # A switch comes back a boolean and reads as its row would.
+        there = (held if isinstance(held, str)
+                 else wa_templates.as_text(held) if isinstance(held, bool) else "")
         if push.normalise(here or "") == push.normalise(there):
             continue
         section = key in body

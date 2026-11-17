@@ -648,6 +648,7 @@ switch, `isExtinct`). Body: Article Content, three groups, then Footnotes.
 
 | Field | Key | Input |
 |---|---|---|
+| Is it Extinct? | `isExtinct` | switch |
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
 | Parent species | `parents` | search → Species (multi) |
 | Genetic Descendants | `children` | search → Species (multi) |
