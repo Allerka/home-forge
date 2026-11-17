@@ -86,6 +86,10 @@ def other_names_are_offered_as_links() -> None:
         5: ("Edwin Galloway", "person", ""),
         7: ("Ariel I", "person", "- **Given Name:** Ariel\n- **Maiden Name:** Petrovna"),
         6: ("Malthus Galloway", "person", ""),
+        8: ("Eliana I", "person", "- **Given Name:** Eliana\n- **Family Name:** Norland"),
+        9: ("Aldwin I", "person", ""),
+        10: ("Aldwin II", "person", ""),
+        11: ("CPL Tiernan", "person", ""),
     }
     with tempfile.TemporaryDirectory() as scratch:
         rows = {}
@@ -146,6 +150,27 @@ def other_names_are_offered_as_links() -> None:
     check("but one after a rank, her own name, or none is hers",
           not kin("Lieutenant Ashcombe led") and not kin("Denia Ashcombe led")
           and not kin("the line of Ashcombe ended"))
+
+    check("a given name is offered for its article, marked with the family name",
+          [(c["title"], c.get("given")) for c in aliases.get("eliana", [])]
+          == [("Eliana I", "Norland")], str(aliases.get("eliana")))
+    check("one several people share is offered with all of them",
+          sorted(c["title"] for c in aliases.get("aldwin", [])) == ["Aldwin I", "Aldwin II"])
+    check("but not a rank, a call sign, or the given name a Hanyan title ends on",
+          not {"cpl", "savior", "wei", "chu"} & set(aliases), str(sorted(aliases)))
+
+    eliana = aliases["eliana"]
+
+    def named_on(text: str) -> bool:
+        end = text.index("Eliana") + len("Eliana")
+        return (autolink._named_on(text, end, eliana)
+                or autolink._listed_alone(text, end - len("Eliana"), end))
+
+    check("a given name going on into another surname is somebody else",
+          named_on("Eliana Ithiel came") and named_on("Eliana III came"))
+    check("and so is one alone in a list of names", named_on("- Elise\n- Eliana\n- Emma"))
+    check("but one alone, or with her own family name, is hers",
+          not named_on("a friend in Eliana, and") and not named_on("Eliana Norland came"))
 
 
 def a_titles_the_stays_outside_its_link() -> None:
