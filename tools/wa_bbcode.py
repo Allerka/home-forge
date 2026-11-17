@@ -201,8 +201,9 @@ def bb_to_md(text):
                   text, flags=re.S)
     lines = text.split("\n")
     out = []
-    ordered = False
-    counter = 0
+    # One entry per list open around this line: whether it is numbered, and
+    # how many items it has had. A sub-list sits inside an item.
+    lists = []
     for i, line in enumerate(lines):
         stripped = line.strip()
         if stripped == COLUMNS_MARK:
@@ -211,16 +212,19 @@ def bb_to_md(text):
             out.append(COLUMNS_MARK)
             continue
         if stripped in ("[ul]", "[ol]"):
-            ordered = stripped == "[ol]"
-            counter = 0
-            # A columns marker sits directly on its list, with no gap.
-            if out and out[-1].strip() and out[-1] != COLUMNS_MARK:
+            # A columns marker sits directly on its list, with no gap, and so
+            # does a sub-list on its item.
+            if not lists and out and out[-1].strip() and out[-1] != COLUMNS_MARK:
                 out.append("")
+            lists.append([stripped == "[ol]", 0])
             continue
         if stripped in ("[/ul]", "[/ol]"):
-            ordered = False
-            if i + 1 < len(lines) and lines[i + 1].strip():
+            if lists:
+                lists.pop()
+            if not lists and i + 1 < len(lines) and lines[i + 1].strip():
                 out.append("")
+            continue
+        if stripped == "[/li]" and lists:
             continue
         heading = HEADING_BB_RE.match(stripped)
         if heading:
@@ -230,14 +234,65 @@ def bb_to_md(text):
         if PASSTHROUGH_RE.match(stripped):
             out.append(stripped)
             continue
-        item = re.match(r"^\[li\](.*)\[/li\]$", stripped)
-        if item:
+        # An item on one line, or an item whose sub-list follows it, closed
+        # by a "[/li]" of its own after that.
+        item = re.match(r"^\[li\](.*?)(\[/li\])?$", stripped)
+        if item and (item.group(2) or lists):
+            ordered, counter = lists[-1] if lists else (False, 0)
             counter += 1
+            if lists:
+                lists[-1][1] = counter
             marker = "%d." % counter if ordered else "-"
-            out.append("%s %s" % (marker, inline_to_md(item.group(1))))
+            indent = INDENT * max(len(lists) - 1, 0)
+            out.append("%s%s %s" % (indent, marker, inline_to_md(item.group(1))))
             continue
         out.append(inline_to_md(line))
     return "\n".join(out)
+
+
+# A list item, at any depth: its indent, its marker, its text. A sub-list is
+# indented under its item, four spaces a level as bb_to_md writes it.
+LIST_ITEM_RE = re.compile(r"^([ \t]*)(-|\d+\.) (.*)$")
+INDENT = "    "
+
+
+def _list_to_bb(lines, i, out):
+    """The list starting at lines[i], nested lists inside their items.
+
+    A sub-list goes inside the item above it, as HTML nests one:
+    "[li]Parent", the sub-list, then "[/li]" on its own line. An item with
+    nothing under it keeps "[li]...[/li]" on one line. -> the index after
+    the list.
+    """
+    first = LIST_ITEM_RE.match(lines[i])
+    depth = len(first.group(1).expandtabs(4))
+    tag = "ul" if first.group(2) == "-" else "ol"
+    out.append("[%s]" % tag)
+    while i < len(lines):
+        item = LIST_ITEM_RE.match(lines[i])
+        if not item:
+            break
+        indent = len(item.group(1).expandtabs(4))
+        if indent < depth or (indent == depth and (item.group(2) == "-") != (tag == "ul")):
+            break
+        if indent > depth:
+            # Deeper than this list with no item of its own above it: start
+            # the sub-list anyway, inside an item of its own.
+            out.append("[li]")
+            i = _list_to_bb(lines, i, out)
+            out.append("[/li]")
+            continue
+        body = "[li]" + inline_to_bb(item.group(3))
+        i += 1
+        below = LIST_ITEM_RE.match(lines[i]) if i < len(lines) else None
+        if below and len(below.group(1).expandtabs(4)) > depth:
+            out.append(body)
+            i = _list_to_bb(lines, i, out)
+            out.append("[/li]")
+        else:
+            out.append(body + "[/li]")
+    out.append("[/%s]" % tag)
+    return i
 
 
 def md_to_bb(text):
@@ -265,18 +320,7 @@ def md_to_bb(text):
             continue
         numbered = re.match(r"^\d+\. ", line)
         if line.startswith("- ") or numbered:
-            tag = "ol" if numbered else "ul"
-            out.append("[%s]" % tag)
-            while i < len(lines):
-                nxt = re.match(r"^\d+\. ", lines[i])
-                if tag == "ul" and not lines[i].startswith("- "):
-                    break
-                if tag == "ol" and not nxt:
-                    break
-                body = lines[i][len(nxt.group(0)):] if nxt else lines[i][2:]
-                out.append("[li]" + inline_to_bb(body) + "[/li]")
-                i += 1
-            out.append("[/%s]" % tag)
+            i = _list_to_bb(lines, i, out)
             if i < len(lines) and not lines[i].strip():
                 i += 1
             continue
