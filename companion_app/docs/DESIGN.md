@@ -1590,6 +1590,15 @@ this tool. Uploading stays a thing to do in the editor.
   October 2026, read back field by field. Viana Brackley and Malthus Galloway
   were left showing at the author's choice.
 
+  On 17 November 2026 the world held 249 relationships, 225 of them showing,
+  since relationships added after the first pass start out visible. The rule
+  the author set is that a block with no text is hidden. The text is the eight
+  fields above. Two had text, Malthus Galloway with Lucilia II and Lumia Celeste
+  with Malthus Galloway, and stay showing. The other 222 were hidden the same
+  way, at 400 ms apart, each read back as hidden. The Viana and Malthus
+  marriage has no text and was left as it was, pending the author's word.
+  A relationship made later will show until it is hidden too.
+
   A hidden block is still shown to the world's owner, marked "(Hidden)"; a
   reader does not see it. The article's sidebar names the spouse from the
   relationship whether the block is hidden or not, but carries no date, so a
