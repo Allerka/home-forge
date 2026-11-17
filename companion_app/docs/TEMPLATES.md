@@ -1178,6 +1178,7 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Field | Key | Input |
 |---|---|---|
 | Sidebar Panel Top | `sidepanelcontenttop` | textarea |
+| Comparative Weight | `weight` | number |
 | Type | `type` | choicesList |
 | Status | `rankStatus` | input |
 | Creation | `rankCreation` | input |
@@ -1186,7 +1187,6 @@ Footnotes (`footnotes`), Full Width Footer, Author Notes, Type.
 | Equates to | `equatesTo` | input |
 | Source of Authority | `authoritySource` | input |
 | Length of Term | `lengthOfTerm` | input |
-| Comparative Weight | `weight` | number |
 | First Holder | `firstholder` | search → Person |
 | Current Holders | `currentHolders` | search → Person (multi) |
 | Past Holders | `pastHolders` | search → Person (multi) |
