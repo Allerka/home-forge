@@ -1687,10 +1687,24 @@ this tool. Uploading stays a thing to do in the editor.
   shown as `-1`. The earlier cap of two dozen at a time is gone; `loading="lazy"`
   already keeps the browser from fetching what is off screen.
 - **An image written into text is a picture the article shows.** The Species
-  template declares no image field at all, so a creature's portrait can only be
-  a `[img:id]` tag in Sidebar Top. `wa_images.shown` reads the image fields and
+  editor once offered no image field, so a creature's portrait was a
+  `[img:id]` tag in Sidebar Top. `wa_images.shown` reads the image fields and
   then the text ones, which is what the article panel now uses; `referenced`
   stays fields-only, since the library survey counts the two apart.
+
+  By 22 November 2026 the Species editor offered a Portrait Image. Every live
+  Species article had returned a `portrait` key all along, empty, as had
+  Settlement, Location, Landmark, Ethnicity, Material, Rank and Vehicle. The
+  registry had it only for Person, because the other templates name their
+  portrait in a sentence of `TEMPLATES.md`. `wa.templates` now reads that
+  sentence and gives each of those templates the same `portrait` image field.
+  Vehicle's reference does not mention one, so it is left out until its editor
+  is looked at.
+
+  The day the field arrived, a picture check that expected Species to refuse
+  a portrait sent `{"portrait": null}` to the basilisk and read it back. The
+  portrait was already empty, so only the article's update time moved. That
+  check now stands in for the push.
 - **The chronology can be written from the app.** `chronology.blocks` splits
   `World_Chronology.md` into its entries and `render` puts it back, and
   the pair reproduce the file byte for byte when nothing changed — asserted

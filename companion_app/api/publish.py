@@ -298,10 +298,11 @@ def set_image_details(image_id: int, values: dict[str, str]) -> dict:
 def image_slots(slug: str, live: dict | None = None) -> dict:
     """Which pictures this article can hold, and what is in each.
 
-    Three templates declare an image field — person, organization and
-    formation — and every article has a cover whatever its template says. Ten
-    of the entity templates here declare none at all, Species among them, and
-    on those the only way to show a picture is an `[img:id]` tag in the text.
+    Organization and formation declare a flag, and person, species,
+    settlement, location, landmark, ethnicity, material and rank a portrait;
+    every article has a cover whatever its template says. The rest declare
+    none, Technology among them, and on those the only way to show a picture
+    is an `[img:id]` tag in the text.
 
     Takes the article already read where there is one. It has no route of its
     own: `/api/entities/{slug}/images` was collapsed into the live reading so

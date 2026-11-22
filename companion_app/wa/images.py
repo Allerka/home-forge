@@ -121,9 +121,9 @@ def shown(wa_id: str, template: str, article: dict | None = None) -> list[dict]:
     """Every picture the article puts in front of a reader, however it got there.
 
     The image fields first, then the ones written into text as `[img:id]`.
-    Some templates have no image field at all — Species is one — so the only
-    way to give a creature a portrait is to write the tag into Sidebar Top,
-    and reading the fields alone found nothing on any of them.
+    Some templates have no image field at all — Technology is one — so the
+    only way to give one a picture is to write the tag into the text, and
+    reading the fields alone found nothing on any of them.
 
     A picture in both is named once, by its field.
     """
