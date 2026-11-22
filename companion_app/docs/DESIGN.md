@@ -1698,8 +1698,8 @@ this tool. Uploading stays a thing to do in the editor.
   registry had it only for Person, because the other templates name their
   portrait in a sentence of `TEMPLATES.md`. `wa.templates` now reads that
   sentence and gives each of those templates the same `portrait` image field.
-  Vehicle's reference does not mention one, so it is left out until its editor
-  is looked at.
+  Vehicle's reference did not mention one; the author confirmed its editor
+  has an image selector, and the reference now says so.
 
   The day the field arrived, a picture check that expected Species to refuse
   a portrait sent `{"portrait": null}` to the basilisk and read it back. The
