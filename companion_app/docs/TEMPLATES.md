@@ -924,6 +924,8 @@ No Portrait Image on this template.
 
 ## Vehicle — Vehicle
 
+Portrait Image is available on this template (`portrait`).
+
 ### Body
 
 | Field | Key |
