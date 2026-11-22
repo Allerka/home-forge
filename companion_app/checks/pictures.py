@@ -28,6 +28,9 @@ from .report import check, pick, stand_in, warn  # noqa: E402
 RIVERMOUTH = stand_in("rivermouth", "settlement")
 NORLAND = stand_in("norland", "organization")
 BASILISK = stand_in("basilisk", "species")
+# A template with no image field of its own. Species was one until World
+# Anvil gave it a portrait.
+MEDICINE = stand_in("ascended-medicine", "technology")
 
 
 
@@ -382,20 +385,37 @@ def the_picture_library_is_crossed_with_the_articles() -> None:
     keys = [s["key"] for s in slots["slots"]]
     check("an organization can hold a flag and a cover",
           keys == ["flag", "cover"], str(keys))
-    bare = [s["key"] for s in pub.image_slots(BASILISK, live={})["slots"]]
-    check("a species has only a cover, since its template declares no image field",
+    creature = [s["key"] for s in pub.image_slots(BASILISK, live={})["slots"]]
+    check("a species can hold a portrait and a cover",
+          creature == ["portrait", "cover"], str(creature))
+    bare = [s["key"] for s in pub.image_slots(MEDICINE, live={})["slots"]]
+    check("a technology has only a cover, since its template declares no image field",
           bare == ["cover"], str(bare))
 
-    refused = []
-    for slug, key in ((BASILISK, "portrait"), (NORLAND, "portrait"),
-                      (NORLAND, "filename")):
-        try:
-            pub.set_article_image(slug, key, None)
-            refused.append(f"{slug}.{key} went through")
-        except pub.PublishError:
-            pass
+    # Refused before anything is sent. The push is stood in for all the same:
+    # when Species gained its portrait, this loop's species case stopped being
+    # refused and patched the live basilisk.
+    refused, sent = [], []
+
+    class Nowhere:
+        def patch(self, *args, **kwargs):  # noqa: ANN002, ANN003, ANN201
+            sent.append(args)
+            raise pub.PublishError("stood in: nothing is sent from a check")
+
+    was = pub._push_module
+    try:
+        pub._push_module = lambda: Nowhere()
+        for slug, key in ((MEDICINE, "portrait"), (NORLAND, "portrait"),
+                          (NORLAND, "filename")):
+            try:
+                pub.set_article_image(slug, key, None)
+                refused.append(f"{slug}.{key} went through")
+            except pub.PublishError:
+                pass
+    finally:
+        pub._push_module = was
     check("a field the template does not have is refused before anything is sent",
-          not refused, "; ".join(refused))
+          not refused and not sent, "; ".join(refused) + f" sent={sent}")
 
     try:
         pub.set_image_details(1, {"filename": "mine.png"})

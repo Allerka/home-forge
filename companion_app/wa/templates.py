@@ -233,6 +233,13 @@ def _normalise(section: str) -> str:
     return SECTION_ALIASES.get(section.strip().lower(), "body")
 
 
+# Templates whose reference says they carry a Portrait Image, filled by
+# `_parse`. Every one of them returns a `portrait` key on a live read, the same
+# key Person's table gives.
+WITH_PORTRAIT: set[str] = set()
+PORTRAIT = ("Portrait Image", "portrait", "image")
+
+
 def _parse() -> dict[str, list[Field]]:
     text = TEMPLATES_MD.read_text(encoding="utf-8")
     out: dict[str, list[Field]] = {}
@@ -251,6 +258,12 @@ def _parse() -> dict[str, list[Field]]:
             section = sub.group(1).strip()
             group = ""
             continue
+        # Most templates name their portrait in a sentence, not a table:
+        # "Sidebar Top as common (with Portrait Image)". "No Portrait Image on
+        # this template" says the opposite.
+        if (current and not line.startswith("|") and "Portrait Image" in line
+                and not re.search(r"\bNo Portrait Image\b", line)):
+            WITH_PORTRAIT.add(current)
         named = re.match(r"^\*\*(.+?)\*\* — group\s*$", line)
         if named:
             group = named.group(1).strip()
@@ -318,6 +331,12 @@ def _complete(template: str, fields: list[Field]) -> list[Field]:
     if template not in BARE:
         fields = fields + [Field(label, key, "sidebar", "textarea")
                            for label, key in ALL_OPEN_BLOCKS if key not in keys]
+    keys = {f.key for f in fields}
+    if template in WITH_PORTRAIT and PORTRAIT[1] not in keys:
+        # First in the sidebar, above Sidebar Top, where the editor has it.
+        label, key, kind = PORTRAIT
+        at = next((i for i, f in enumerate(fields) if f.section == "sidebar"), len(fields))
+        fields = fields[:at] + [Field(label, key, "sidebar", kind)] + fields[at:]
     keys = {f.key for f in fields}
     body = [f for f in fields if f.section == "body"]
     rest = [f for f in fields if f.section != "body"]
