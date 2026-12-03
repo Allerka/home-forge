@@ -48,6 +48,49 @@ of the code before it fits yours; see [Status](#status).
 - The command-line tools that write to World Anvil do nothing until you add
   `--write`.
 
+## The pages
+
+The buttons along the top of the app open each page. Every page has its own
+address, so reloading the browser returns to the same place.
+
+- **Article editor.** The main screen. The list on the left shows every article
+  under its World Anvil category, with a search box above it that searches the
+  text of every file. Opening an article shows each template field as its own
+  text box, the sidebar values, the frontmatter, the article's pictures and, for
+  characters, their parents. From here you check an article against World
+  Anvil, publish it, pull changes back from the site, rename it, delete the
+  local copy, or create a new article.
+- **Publish.** Checks every article against World Anvil at once, lists the ones
+  with changes to send, and publishes the ones you select. It also sends new and
+  changed timeline entries. A long check or publish runs in the background, and
+  a bar at the top of every page shows its progress.
+- **Sync.** Lists every difference between your files and World Anvil and lets
+  you choose which side to keep for each one. Its second tab, **Only on World
+  Anvil**, lists articles made on the site that have no local file yet, and
+  brings them in.
+- **Dates.** The chronology editor. Entries are kept in a markdown file and
+  sorted by date, and each can be linked to the articles it involves. A world
+  with two calendars gets a tab for each, and each publishes to its own World
+  Anvil timeline.
+- **World.** The world's own descriptive text, its settings as World Anvil
+  stores them (era names, the current date and so on), and the list of recently
+  changed articles that Home Forge can keep on the world's front page.
+- **Categories.** The world's categories as a tree. Create, rename and move
+  them, and delete one that is empty and unpublished. A rename or move also
+  updates every file filed under that category, and the page shows how many
+  files will change before it starts.
+- **Maps.** Each of the world's maps with its pins. Change a pin's title or the
+  article it links to, and link pins to articles that did not exist when the
+  pin was placed.
+- **Boards.** The world's discussion boards, with every thread and reply.
+  Posts are written in markdown and sent as BBCode.
+- **Pictures.** Every image uploaded to the world, showing which ones no
+  article, map or cover uses. Sort them, filter by folder, and edit each image's
+  title, description and credits.
+- **To do.** What is left to write: empty fields, thin articles and stubs,
+  worked out from the files each time the page opens, along with the world's
+  own to-do list from World Anvil and your own working notes.
+
 ## Limitations
 
 Some things can only be done in the World Anvil editor, because the API does
