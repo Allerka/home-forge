@@ -2371,7 +2371,7 @@ def creating_sends_the_rest() -> None:
         pushes: list[tuple[str, bool]] = []
         recorded: list[str] = []
         was = (publish._push_module, publish.push, publish.record, entities.find,
-               requests.put)
+               requests.put, publish.ensure_category)
 
         def outcome(answer):  # noqa: ANN001, ANN202
             def push(slug, commit=True, force=False, homepage=True):  # noqa: ANN001, ARG001
@@ -2385,6 +2385,10 @@ def creating_sends_the_rest() -> None:
             publish._push_module = lambda: site
             publish.record = recorded.append
             entities.find = lambda slug: canon
+            # Making the category asks the site which ones it has, whenever the
+            # local list lacks it, as it does in a copy with no world beside it.
+            # creating_makes_its_category checks that part.
+            publish.ensure_category = lambda path: []
             sent: list[dict] = []
             requests.put = lambda *a, **k: (sent.append(k.get("json") or {}),
                                             SimpleNamespace(
@@ -2418,7 +2422,7 @@ def creating_sends_the_rest() -> None:
             check("and nothing records the file as sent", recorded == [])
         finally:
             (publish._push_module, publish.push, publish.record, entities.find,
-             requests.put) = was
+             requests.put, publish.ensure_category) = was
 
 
 def creating_makes_its_category() -> None:
