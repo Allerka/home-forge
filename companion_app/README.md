@@ -56,7 +56,7 @@ companion_app/
   schemas/      cached articles and lists copied from the World Anvil editor
   state/        records the app writes; never edited by hand
   selftest.py, selftest_live.py, selftest_writes.py
-  start.bat, deploy.bat
+  start.bat
 ```
 
 ### `api/`
@@ -177,8 +177,7 @@ it would do, until you add `--write`.
 | `python tools/wa_bbcode.py seed <article>` | Creates `canon.md` from an existing `.bbcode`. |
 | `python tools/wa_bbcode.py selftest` | Confirms every `.bbcode` regenerates exactly from its `canon.md`. |
 
-`scripts/README.md` covers the remaining scripts, which are for deploying to a
-server or are no longer used.
+`scripts/README.md` covers the remaining script, which is no longer used.
 
 ## Tests
 
@@ -218,14 +217,6 @@ A check must fail only because of a problem in the code. A check that needs a
 particular kind of article takes the first one that fits, or builds a temporary
 one, and skips with a warning when none exists. Problems in the world's own
 content, such as a repeated link, are reported as warnings.
-
-## Deploying to a server
-
-The author runs the live app on a home server, from its own copy of the
-repository. `deploy.bat` sends the desktop's commits to the server and brings
-the server's commits back, and the server runs `selftest.py` before accepting
-a deploy. `docs/HOSTING.md` describes what the server needs, and
-`docs/DEPLOYMENT.md` the setup as built.
 
 ## Further reading
 
